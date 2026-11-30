@@ -65,6 +65,40 @@ Não versionar o arquivo local preenchido.
 
 Execute com a mesma conexão/credencial read-only já homologada. É preferível reutilizar o destino e os secrets selados do runtime em vez de digitar credenciais.
 
+## Gate de permissão Firebird
+
+A Fase B depende de `SELECT` em cinco superfícies adicionais que não fazem parte do reader v2 atual:
+
+- `IMPLSALDOCTB`;
+- `PLANOESPECPLANOANTERIOR`;
+- `ZERAMENTOCTBMOEDA`;
+- `STATUSEXERCSOCIALCTB`;
+- `CFGEMPRESACTB`.
+
+Se o usuário read-only homologado receber SQLSTATE `28000` nessas tabelas, **não** trocar o Connector para `SYSDBA` e **não** conceder escrita.
+
+Um administrador Firebird pode executar, em uma sessão separada e temporária:
+
+```sql
+GRANT SELECT ON IMPLSALDOCTB TO <READ_ONLY_USER>;
+GRANT SELECT ON PLANOESPECPLANOANTERIOR TO <READ_ONLY_USER>;
+GRANT SELECT ON ZERAMENTOCTBMOEDA TO <READ_ONLY_USER>;
+GRANT SELECT ON STATUSEXERCSOCIALCTB TO <READ_ONLY_USER>;
+GRANT SELECT ON CFGEMPRESACTB TO <READ_ONLY_USER>;
+COMMIT;
+```
+
+O nome real do usuário deve ser obtido localmente do runtime/credencial instalada e não deve ser registrado em Issue, PR, log compartilhado ou chat.
+
+Depois do grant:
+
+1. encerrar a sessão administrativa;
+2. remover senha administrativa de variáveis de ambiente da sessão;
+3. repetir a Fase B usando **o mesmo usuário read-only do Connector**;
+4. confirmar que o runtime continua sem permissões de `INSERT`, `UPDATE`, `DELETE`, DDL ou execução administrativa.
+
+O grant é infraestrutura de leitura do Questor. Ele não muda o contrato canônico, não autoriza escrita em dados contábeis e não deve ser embutido no Connector.
+
 ## Saída permitida
 
 A saída contém nomes técnicos de dependências/triggers, códigos técnicos, datas mínimas/máximas, contagens e classificações `BATE/DIFERENTE`. Igualdade de valores aparece apenas como contagem.
