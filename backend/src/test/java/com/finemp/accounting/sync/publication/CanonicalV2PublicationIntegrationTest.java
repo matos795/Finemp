@@ -445,6 +445,20 @@ class CanonicalV2PublicationIntegrationTest {
         assertThat(movementIdAfter).isEqualTo(movementIdBefore);
         assertThat(history).isEqualTo("Changed synthetic history");
         assertThat(count("accounting_movements")).isEqualTo(2);
+
+        var replay=claim();
+        var replayBase=batch(replay,"Origin A",false);
+        publication.publishConnectorV2(
+                replay,
+                withFirstEntry(
+                        replayBase,
+                        new CanonicalAccountingEntry(
+                                "entry-1",start,"100","200",new BigDecimal("10.0000"),"1","Changed synthetic history")));
+
+        assertThat(run(replay).getStatus()).isEqualTo(SyncRunStatus.SUCCEEDED);
+        assertThat(run(replay).getImportedCount()).isZero();
+        assertThat(run(replay).getSkippedCount()).isEqualTo(2);
+        assertThat(count("accounting_movements")).isEqualTo(2);
     }
 
     @Test
