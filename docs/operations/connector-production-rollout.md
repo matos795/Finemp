@@ -300,9 +300,9 @@ Aceite:
 Objetivo: provar que o Connector não depende da sessão interativa.
 
 1. Com o task em `Running`, faça logoff da conta operacional.
-2. Sem entrar novamente na máquina, crie pelo FINEMP uma SyncRun controlada para um período já homologado.
-3. Depois, entre novamente no Windows.
-4. Confira:
+2. Em outro dispositivo/sessão, sem entrar novamente na máquina, crie pelo FINEMP uma SyncRun controlada para um período já homologado.
+3. Ainda com a conta operacional deslogada, aguarde a SyncRun atingir estado terminal no FINEMP e confirme que ela foi processada com sucesso/idempotência.
+4. Só depois entre novamente no Windows e confira:
 
 ```powershell
 $control = "C:\\ProgramData\\FINEMP\\Connector\\connector-windows-control.ps1"
@@ -318,7 +318,7 @@ PASS quando:
 - a reexecução é idempotente;
 - não houve intervenção manual no JAR.
 
-Se não houver outro dispositivo/sessão para criar a SyncRun enquanto a conta está deslogada, registre o gate como **não executado**; não substitua por inferência.
+Se não houver outro dispositivo/sessão para criar **e acompanhar até a conclusão** a SyncRun enquanto a conta está deslogada, registre o gate como **não executado**; não substitua por inferência.
 
 ### 10.3 Reboot/startup automático antes do login
 
@@ -326,7 +326,7 @@ Objetivo: provar o trigger `AtStartup`.
 
 Antes do reboot, salve qualquer trabalho aberto. Reinicie a máquina pelo procedimento operacional normal.
 
-Após o Windows voltar, **antes de entrar na conta operacional**, crie no FINEMP uma SyncRun controlada para um período já homologado. Depois conecte-se à máquina e confira:
+Após o Windows voltar, **antes de entrar na conta operacional**, use outro dispositivo/sessão para criar no FINEMP uma SyncRun controlada para um período já homologado. Ainda sem login na máquina operacional, aguarde a SyncRun atingir estado terminal e confirme que ela foi processada. Só então conecte-se à máquina e confira:
 
 ```powershell
 $control = "C:\\ProgramData\\FINEMP\\Connector\\connector-windows-control.ps1"
