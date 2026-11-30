@@ -31,7 +31,8 @@ public class AccountingPublicationTransaction {
             AccountingDataset.MOVEMENTS,
             AccountingDataset.DAILY_TOTALS,
             AccountingDataset.MONTHLY_TOTALS,
-            AccountingDataset.ORIGIN_CATALOG);
+            AccountingDataset.ORIGIN_CATALOG,
+            AccountingDataset.TRIAL_BALANCE);
     private final SyncRunRepository runs;
     private final AccountingSourceRepository sources;
     private final AccountingAccountRepository accounts;
@@ -327,6 +328,9 @@ public class AccountingPublicationTransaction {
             for (var entry : batch.originCatalog()) {
                 canonicalV2Store.persistOriginCatalogEntry(sourceId, entry);
             }
+        }
+        if (batch.trialBalance() != null) {
+            canonicalV2Store.persistTrialBalance(sourceId, batch.trialBalance());
         }
     }
 
