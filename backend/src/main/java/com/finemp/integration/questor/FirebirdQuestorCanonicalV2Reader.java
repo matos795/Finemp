@@ -116,6 +116,184 @@ public final class FirebirdQuestorCanonicalV2Reader implements CanonicalAccounti
             """;
 
     /*
+     * Balancete operacional oficial usado pelo escritório. A fórmula é específica
+     * da origem Questor e fica encapsulada no adapter; não é regra contábil
+     * universal do FINEMP. A consulta consolida estabelecimentos por empresa.
+     */
+    private static final String TRIAL_BALANCE_SQL = """
+            WITH
+            PARAMS AS (
+              SELECT
+                CAST(? AS INTEGER) AS CODIGOEMPRESA,
+                CAST(? AS DATE) AS DT_INI,
+                CAST(? AS DATE) AS DT_FIM
+              FROM RDB$DATABASE
+            ),
+            PL AS (
+              SELECT
+                P.CONTACTB,
+                CASE
+                  WHEN UPPER(CAST(P.TIPOCONTA AS VARCHAR(10))) IN ('S','1') THEN 1
+                  WHEN UPPER(CAST(P.TIPOCONTA AS VARCHAR(10))) IN ('A','2') THEN 2
+                  ELSE 2
+                END AS S_A_NUM,
+                P.CLASSIFCONTA,
+                P.DESCRCONTA,
+                CASE
+                  WHEN P.NATURSALDO = -1 THEN 'C'
+                  ELSE 'D'
+                END AS NAT_DC
+              FROM PLANOESPEC P
+              WHERE P.CODIGOEMPRESA = (SELECT CODIGOEMPRESA FROM PARAMS)
+            ),
+            ANT AS (
+              SELECT
+                S.CONTACTB,
+                SUM(S.VALORDEB) AS ANT_DEB,
+                SUM(S.VALORCRED) AS ANT_CRED
+              FROM SALDOCTBMENSAL S
+              WHERE S.CODIGOEMPRESA = (SELECT CODIGOEMPRESA FROM PARAMS)
+                AND S.TIPOLANCAMENTO IN ('LN','LS')
+                AND S.DATASALDO < (SELECT DT_INI FROM PARAMS)
+              GROUP BY S.CONTACTB
+            ),
+            MOV AS (
+              SELECT
+                S.CONTACTB,
+                SUM(S.VALORDEB) AS MOV_DEB,
+                SUM(S.VALORCRED) AS MOV_CRED
+              FROM SALDOCTB S
+              WHERE S.CODIGOEMPRESA = (SELECT CODIGOEMPRESA FROM PARAMS)
+                AND S.DATASALDO BETWEEN (SELECT DT_INI FROM PARAMS) AND (SELECT DT_FIM FROM PARAMS)
+                AND S.TIPOLANCAMENTO IN ('LN','LS')
+              GROUP BY S.CONTACTB
+            ),
+            VAL_A AS (
+              SELECT
+                PL.CONTACTB,
+                PL.CLASSIFCONTA,
+                PL.DESCRCONTA,
+                PL.NAT_DC,
+                2 AS S_A_NUM,
+                COALESCE(ANT.ANT_DEB,0) AS ANT_DEB,
+                COALESCE(ANT.ANT_CRED,0) AS ANT_CRED,
+                COALESCE(MOV.MOV_DEB,0) AS MOV_DEB,
+                COALESCE(MOV.MOV_CRED,0) AS MOV_CRED
+              FROM PL
+              LEFT JOIN ANT ON ANT.CONTACTB = PL.CONTACTB
+              LEFT JOIN MOV ON MOV.CONTACTB = PL.CONTACTB
+              WHERE PL.S_A_NUM = 2
+            ),
+            VAL_S AS (
+              SELECT
+                P.CONTACTB,
+                P.CLASSIFCONTA,
+                P.DESCRCONTA,
+                P.NAT_DC,
+                1 AS S_A_NUM,
+                SUM(A.ANT_DEB) AS ANT_DEB,
+                SUM(A.ANT_CRED) AS ANT_CRED,
+                SUM(A.MOV_DEB) AS MOV_DEB,
+                SUM(A.MOV_CRED) AS MOV_CRED
+              FROM PL P
+              JOIN VAL_A A
+                ON (A.CLASSIFCONTA = P.CLASSIFCONTA
+                    OR A.CLASSIFCONTA LIKE P.CLASSIFCONTA || '.%')
+              WHERE P.S_A_NUM = 1
+              GROUP BY P.CONTACTB, P.CLASSIFCONTA, P.DESCRCONTA, P.NAT_DC
+            ),
+            VAL_ALL AS (
+              SELECT * FROM VAL_A
+              UNION ALL
+              SELECT * FROM VAL_S
+            )
+            SELECT
+              V.CONTACTB AS SOURCE_ACCOUNT_ID,
+              CAST(
+                CASE
+                  WHEN V.DESCRCONTA LIKE '%(%-%' AND
+                       CASE
+                         WHEN V.NAT_DC = 'C' THEN (V.ANT_CRED - V.ANT_DEB)
+                         WHEN V.NAT_DC = 'D' AND (V.CLASSIFCONTA LIKE '3%' OR V.CLASSIFCONTA LIKE '4%')
+                           THEN -1 * (V.ANT_DEB - V.ANT_CRED)
+                         ELSE (V.ANT_DEB - V.ANT_CRED)
+                       END > 0
+                  THEN -1 * CASE
+                              WHEN V.NAT_DC = 'C' THEN (V.ANT_CRED - V.ANT_DEB)
+                              WHEN V.NAT_DC = 'D' AND (V.CLASSIFCONTA LIKE '3%' OR V.CLASSIFCONTA LIKE '4%')
+                                THEN -1 * (V.ANT_DEB - V.ANT_CRED)
+                              ELSE (V.ANT_DEB - V.ANT_CRED)
+                            END
+                  ELSE CASE
+                         WHEN V.NAT_DC = 'C' THEN (V.ANT_CRED - V.ANT_DEB)
+                         WHEN V.NAT_DC = 'D' AND (V.CLASSIFCONTA LIKE '3%' OR V.CLASSIFCONTA LIKE '4%')
+                           THEN -1 * (V.ANT_DEB - V.ANT_CRED)
+                         ELSE (V.ANT_DEB - V.ANT_CRED)
+                       END
+                END AS NUMERIC(18,2)) AS OPENING_BALANCE,
+              CAST(V.MOV_DEB AS NUMERIC(18,2)) AS DEBIT_TOTAL,
+              CAST(V.MOV_CRED AS NUMERIC(18,2)) AS CREDIT_TOTAL,
+              CAST(
+                CASE
+                  WHEN V.DESCRCONTA LIKE '%(%-%' AND
+                       CASE
+                         WHEN V.NAT_DC = 'C' THEN (V.MOV_CRED - V.MOV_DEB)
+                         WHEN V.NAT_DC = 'D' AND (V.CLASSIFCONTA LIKE '3%' OR V.CLASSIFCONTA LIKE '4%')
+                           THEN -1 * (V.MOV_DEB - V.MOV_CRED)
+                         ELSE (V.MOV_DEB - V.MOV_CRED)
+                       END > 0
+                  THEN -1 * CASE
+                              WHEN V.NAT_DC = 'C' THEN (V.MOV_CRED - V.MOV_DEB)
+                              WHEN V.NAT_DC = 'D' AND (V.CLASSIFCONTA LIKE '3%' OR V.CLASSIFCONTA LIKE '4%')
+                                THEN -1 * (V.MOV_DEB - V.MOV_CRED)
+                              ELSE (V.MOV_DEB - V.MOV_CRED)
+                            END
+                  ELSE CASE
+                         WHEN V.NAT_DC = 'C' THEN (V.MOV_CRED - V.MOV_DEB)
+                         WHEN V.NAT_DC = 'D' AND (V.CLASSIFCONTA LIKE '3%' OR V.CLASSIFCONTA LIKE '4%')
+                           THEN -1 * (V.MOV_DEB - V.MOV_CRED)
+                         ELSE (V.MOV_DEB - V.MOV_CRED)
+                       END
+                END AS NUMERIC(18,2)) AS MOVEMENT,
+              CAST(
+                CASE
+                  WHEN V.DESCRCONTA LIKE '%(%-%' AND
+                       CASE
+                         WHEN V.NAT_DC = 'C' THEN ((V.ANT_CRED + V.MOV_CRED) - (V.ANT_DEB + V.MOV_DEB))
+                         WHEN V.NAT_DC = 'D' AND (V.CLASSIFCONTA LIKE '3%' OR V.CLASSIFCONTA LIKE '4%')
+                           THEN -1 * ((V.ANT_DEB + V.MOV_DEB) - (V.ANT_CRED + V.MOV_CRED))
+                         ELSE ((V.ANT_DEB + V.MOV_DEB) - (V.ANT_CRED + V.MOV_CRED))
+                       END > 0
+                  THEN -1 * CASE
+                              WHEN V.NAT_DC = 'C' THEN ((V.ANT_CRED + V.MOV_CRED) - (V.ANT_DEB + V.MOV_DEB))
+                              WHEN V.NAT_DC = 'D' AND (V.CLASSIFCONTA LIKE '3%' OR V.CLASSIFCONTA LIKE '4%')
+                                THEN -1 * ((V.ANT_DEB + V.MOV_DEB) - (V.ANT_CRED + V.MOV_CRED))
+                              ELSE ((V.ANT_DEB + V.MOV_DEB) - (V.ANT_CRED + V.MOV_CRED))
+                            END
+                  ELSE CASE
+                         WHEN V.NAT_DC = 'C' THEN ((V.ANT_CRED + V.MOV_CRED) - (V.ANT_DEB + V.MOV_DEB))
+                         WHEN V.NAT_DC = 'D' AND (V.CLASSIFCONTA LIKE '3%' OR V.CLASSIFCONTA LIKE '4%')
+                           THEN -1 * ((V.ANT_DEB + V.MOV_DEB) - (V.ANT_CRED + V.MOV_CRED))
+                         ELSE ((V.ANT_DEB + V.MOV_DEB) - (V.ANT_CRED + V.MOV_CRED))
+                       END
+                END AS NUMERIC(18,2)) AS CLOSING_BALANCE
+            FROM VAL_ALL V
+            WHERE NOT (
+                COALESCE(
+                  CASE
+                    WHEN V.NAT_DC = 'C' THEN (V.ANT_CRED - V.ANT_DEB)
+                    WHEN V.NAT_DC = 'D' AND (V.CLASSIFCONTA LIKE '3%' OR V.CLASSIFCONTA LIKE '4%')
+                      THEN -1 * (V.ANT_DEB - V.ANT_CRED)
+                    ELSE (V.ANT_DEB - V.ANT_CRED)
+                  END, 0
+                ) = 0
+                AND COALESCE(V.MOV_DEB, 0) = 0
+                AND COALESCE(V.MOV_CRED, 0) = 0
+            )
+            ORDER BY V.CLASSIFCONTA, V.CONTACTB
+            """;
+
+    /*
      * C1 confirmou ORIGEMLCTOCTB com exatamente duas colunas: o código
      * (CODIGOORIGLCTOCTB) e uma descrição de catálogo cujo nome não foi
      * registrado. Lê pela forma confirmada, sem inventar o nome da coluna.
@@ -227,6 +405,12 @@ public final class FirebirdQuestorCanonicalV2Reader implements CanonicalAccounti
                     AccountingDataset.DAILY_TOTALS);
 
             var dailyTotals = readDailyTotalsOn(session.connection(), companyCode, request);
+            var trialBalance = readTrialBalanceOn(
+                    session.connection(),
+                    companyCode,
+                    request,
+                    accountIds);
+            datasets.add(AccountingDataset.TRIAL_BALANCE);
 
             List<CanonicalAccountMonthlyDebitCreditTotals> monthlyTotals = null;
             var months = completeMonths(request.startDate(), request.endDate());
@@ -254,7 +438,8 @@ public final class FirebirdQuestorCanonicalV2Reader implements CanonicalAccounti
                     monthlyTotals,
                     originCatalog,
                     null,
-                    null);
+                    null,
+                    trialBalance);
 
             try {
                 return CanonicalV2BatchValidator.validate(
@@ -450,6 +635,46 @@ public final class FirebirdQuestorCanonicalV2Reader implements CanonicalAccounti
             }
         }
         return totals;
+    }
+
+    CanonicalTrialBalanceSnapshot readTrialBalanceOn(
+            Connection connection,
+            int companyCode,
+            AccountingReadRequest request,
+            Set<String> chartAccountIds) throws SQLException {
+        List<CanonicalTrialBalanceRow> rows = new ArrayList<>();
+
+        try (PreparedStatement statement = connection.prepareStatement(TRIAL_BALANCE_SQL)) {
+            statement.setInt(1, companyCode);
+            statement.setDate(2, Date.valueOf(request.startDate()));
+            statement.setDate(3, Date.valueOf(request.endDate()));
+            statement.setMaxRows(maxChartRecords + 1);
+            statement.setQueryTimeout(timeoutSeconds);
+
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    if (rows.size() >= maxChartRecords) {
+                        throw new AccountingReadLimitExceededException();
+                    }
+                    String sourceAccountId = required(result.getString("SOURCE_ACCOUNT_ID"));
+                    if (!chartAccountIds.contains(sourceAccountId)) {
+                        throw new QuestorUnexpectedSourceDataException();
+                    }
+                    rows.add(new CanonicalTrialBalanceRow(
+                            sourceAccountId,
+                            requiredTotal(result.getBigDecimal("OPENING_BALANCE")),
+                            requiredTotal(result.getBigDecimal("DEBIT_TOTAL")),
+                            requiredTotal(result.getBigDecimal("CREDIT_TOTAL")),
+                            requiredTotal(result.getBigDecimal("MOVEMENT")),
+                            requiredTotal(result.getBigDecimal("CLOSING_BALANCE"))));
+                }
+            }
+        }
+
+        return new CanonicalTrialBalanceSnapshot(
+                request.startDate(),
+                request.endDate(),
+                rows);
     }
 
     /**
