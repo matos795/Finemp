@@ -67,4 +67,8 @@ public class AccountingAccount {
     public String getDescription() {
         return description;
     }
+
+    public void synchronizeDescriptionFromSource(String description) {
+        this.description = java.util.Objects.requireNonNull(description);
+    }
 }
