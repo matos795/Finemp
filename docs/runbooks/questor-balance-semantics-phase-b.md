@@ -8,7 +8,7 @@ A Fase A localizou candidatos. A Fase B existe para **provar semântica**, não 
 
 ### `IMPLSALDOCTB`
 
-É o candidato principal de âncora de saldo porque possui empresa, estabelecimento, moeda, tipo de lançamento, conta, `DATASALDO`, `NATUREZASALDO`, `VALORSALDO`, origem e data-hora de implantação.
+É o candidato principal de âncora de saldo porque possui empresa, estabelecimento, moeda, tipo de lançamento, conta, `DATASALDO`, `NATUREZASALDO`, `VALORSALDO`, origem e data-hora de implantação. O estabelecimento permanece dimensão do dado; a Fase B não limita a leitura ao estabelecimento usado na prova de identidade do Connector.
 
 Sua PK é `(CODIGOEMPRESA, CODIGOESTAB, CODIGOMOEDA, TIPOLANCAMENTO, CONTACTB)`; `DATASALDO` não faz parte da identidade.
 
@@ -36,6 +36,8 @@ Existem também procedures `TOTALIZARSALDO*` e `SUBTRAIRSALDO*` com parâmetros 
 
 Nenhuma tabela entra no contrato canônico só pelo nome.
 
+O reader atual de movimentos filtra por empresa + período e preserva `CODIGOESTAB` no payload; por isso a descoberta de saldo também cobre todos os estabelecimentos da empresa e trata estabelecimento como parte do grão quando a origem o exige.
+
 Para aceitar `IMPLSALDOCTB` como âncora, queremos observar:
 
 1. cobertura útil de contas;
@@ -48,17 +50,15 @@ Para aceitar `IMPLSALDOCTB` como âncora, queremos observar:
 
 ## Como executar
 
-O arquivo `questor-balance-semantics-phase-b.sql` possui quatro marcadores:
+O arquivo `questor-balance-semantics-phase-b.sql` possui três marcadores:
 
 - `CAST(-1 AS INTEGER) AS EMP`;
-- `CAST(-1 AS INTEGER) AS ESTAB`;
 - `DATE '1900-01-01' AS INI`;
 - `DATE '1900-01-31' AS FIM`.
 
 Substitua localmente:
 
 - `EMP` pelo mesmo código interno usado na descoberta C1/C1b;
-- `ESTAB` pelo estabelecimento homologado no Connector;
 - `INI/FIM` por uma janela de 12 meses que inclua um dezembro e, quando possível, o período de controle já homologado.
 
 Não versionar o arquivo local preenchido.
