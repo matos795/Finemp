@@ -284,9 +284,12 @@ public class AccountingPublicationTransaction {
             if (existing == null) {
                 toInsert.add(row);
             } else {
-                var diagnostic = movementConflictDiagnostic(existing, row);
+                var diagnostic = financialMovementConflictDiagnostic(existing, row);
                 if (diagnostic != null) {
                     throw conflict(diagnostic);
+                }
+                if (!Objects.equals(existing.getHistory(), row.history())) {
+                    existing.synchronizeHistoryFromSource(row.history());
                 }
             }
         }
@@ -446,7 +449,7 @@ public class AccountingPublicationTransaction {
                     throw conflict(AccountingConflictDiagnosticCode.MOVEMENT_IDENTITY_DUPLICATE);
         return result;
     }
-    private AccountingConflictDiagnosticCode movementConflictDiagnostic(
+    private AccountingConflictDiagnosticCode financialMovementConflictDiagnostic(
             AccountingMovement existing,
             ImportedAccountingMovement row) {
         if (!existing.getAccount().getExternalAccountId().equals(row.externalAccountId())) {
@@ -457,9 +460,6 @@ public class AccountingPublicationTransaction {
         }
         if (existing.getAmount().compareTo(row.amount()) != 0) {
             return AccountingConflictDiagnosticCode.MOVEMENT_AMOUNT_MISMATCH;
-        }
-        if (!Objects.equals(existing.getHistory(), row.history())) {
-            return AccountingConflictDiagnosticCode.MOVEMENT_HISTORY_MISMATCH;
         }
         return null;
     }
