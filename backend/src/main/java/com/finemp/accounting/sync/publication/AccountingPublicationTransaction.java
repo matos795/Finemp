@@ -388,11 +388,11 @@ public class AccountingPublicationTransaction {
     }
 
     private boolean sameLegacyDescription(String existing, String canonical) {
-        return Objects.equals(stripLegacyRightPadding(existing), stripLegacyRightPadding(canonical));
+        return Objects.equals(normalizeLegacyDescription(existing), normalizeLegacyDescription(canonical));
     }
 
-    private String stripLegacyRightPadding(String value) {
-        return value == null ? null : value.stripTrailing();
+    private String normalizeLegacyDescription(String value) {
+        return value == null ? null : value.trim();
     }
 
     private String legacyAccountKey(CanonicalAccountDescriptor descriptor) {
