@@ -17,18 +17,24 @@ public class CanonicalV2DatasetStore {
     private final AccountingDailyDebitCreditTotalsRepository dailyTotals;
     private final AccountingMonthlyDebitCreditTotalsRepository monthlyTotals;
     private final AccountingOriginCatalogEntryRepository originCatalog;
+    private final AccountingTrialBalanceSnapshotRepository trialBalanceSnapshots;
+    private final AccountingTrialBalanceRowRepository trialBalanceRows;
 
     public CanonicalV2DatasetStore(
             AccountingAccountSourceAttributesRepository accountAttributes,
             AccountingEntrySourceMetadataRepository entryMetadata,
             AccountingDailyDebitCreditTotalsRepository dailyTotals,
             AccountingMonthlyDebitCreditTotalsRepository monthlyTotals,
-            AccountingOriginCatalogEntryRepository originCatalog) {
+            AccountingOriginCatalogEntryRepository originCatalog,
+            AccountingTrialBalanceSnapshotRepository trialBalanceSnapshots,
+            AccountingTrialBalanceRowRepository trialBalanceRows) {
         this.accountAttributes = accountAttributes;
         this.entryMetadata = entryMetadata;
         this.dailyTotals = dailyTotals;
         this.monthlyTotals = monthlyTotals;
         this.originCatalog = originCatalog;
+        this.trialBalanceSnapshots = trialBalanceSnapshots;
+        this.trialBalanceRows = trialBalanceRows;
     }
 
     public AccountingAccountSourceAttributes persistAccountSourceAttributes(
@@ -174,6 +180,70 @@ public class CanonicalV2DatasetStore {
                 accountingSourceId,
                 entry.originCode(),
                 entry.description()));
+    }
+
+    public AccountingTrialBalanceSnapshot persistTrialBalance(
+            UUID accountingSourceId,
+            CanonicalTrialBalanceSnapshot snapshot) {
+        Objects.requireNonNull(accountingSourceId, "accountingSourceId");
+        Objects.requireNonNull(snapshot, "snapshot");
+
+        var existing = trialBalanceSnapshots.findByAccountingSourceIdAndPeriodStartAndPeriodEnd(
+                accountingSourceId,
+                snapshot.startDate(),
+                snapshot.endDate());
+
+        if (existing.isPresent()) {
+            var storedRows = trialBalanceRows.findAllBySnapshotIdOrderBySourceAccountIdAsc(existing.get().getId());
+            if (!sameTrialBalance(storedRows, snapshot.rows())) {
+                throw new CanonicalPersistenceConflictException();
+            }
+            return existing.get();
+        }
+
+        var persisted = trialBalanceSnapshots.saveAndFlush(new AccountingTrialBalanceSnapshot(
+                accountingSourceId,
+                snapshot.startDate(),
+                snapshot.endDate()));
+
+        trialBalanceRows.saveAllAndFlush(snapshot.rows().stream()
+                .map(row -> new AccountingTrialBalanceRow(
+                        persisted,
+                        accountingSourceId,
+                        row.sourceAccountId(),
+                        row.openingBalance(),
+                        row.debitTotal(),
+                        row.creditTotal(),
+                        row.movement(),
+                        row.closingBalance()))
+                .toList());
+        return persisted;
+    }
+
+    private boolean sameTrialBalance(
+            java.util.List<AccountingTrialBalanceRow> stored,
+            java.util.List<CanonicalTrialBalanceRow> incoming) {
+        if (stored.size() != incoming.size()) {
+            return false;
+        }
+        var incomingByAccount = new java.util.HashMap<String, CanonicalTrialBalanceRow>();
+        for (var row : incoming) {
+            if (incomingByAccount.putIfAbsent(row.sourceAccountId(), row) != null) {
+                return false;
+            }
+        }
+        for (var row : stored) {
+            var candidate = incomingByAccount.get(row.getSourceAccountId());
+            if (candidate == null
+                    || !sameMoney(row.getOpeningBalance(), candidate.openingBalance())
+                    || !sameMoney(row.getDebitTotal(), candidate.debitTotal())
+                    || !sameMoney(row.getCreditTotal(), candidate.creditTotal())
+                    || !sameMoney(row.getMovement(), candidate.movement())
+                    || !sameMoney(row.getClosingBalance(), candidate.closingBalance())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean sameAccountAttributes(
