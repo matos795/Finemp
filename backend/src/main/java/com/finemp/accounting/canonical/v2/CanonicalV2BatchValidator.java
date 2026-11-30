@@ -38,6 +38,7 @@ public final class CanonicalV2BatchValidator {
         requireDatasetPresence(capabilities, AccountingDataset.DAILY_TOTALS, batch.dailyTotals());
         requireDatasetPresence(capabilities, AccountingDataset.MONTHLY_TOTALS, batch.monthlyTotals());
         requireDatasetPresence(capabilities, AccountingDataset.ORIGIN_CATALOG, batch.originCatalog());
+        requireDatasetPresence(capabilities, AccountingDataset.TRIAL_BALANCE, batch.trialBalance());
         requireDatasetPresence(capabilities, AccountingDataset.PARTICIPANTS, batch.participants());
         requireDatasetPresence(capabilities, AccountingDataset.COST_ALLOCATIONS, batch.costAllocations());
 
@@ -69,6 +70,12 @@ public final class CanonicalV2BatchValidator {
                 expectedEndDate,
                 maxRecordsPerDataset);
         validateOriginCatalog(batch.originCatalog(), maxRecordsPerDataset);
+        validateTrialBalance(
+                batch.trialBalance(),
+                accountAuthority,
+                expectedStartDate,
+                expectedEndDate,
+                maxRecordsPerDataset);
         validateParticipants(batch.participants(), entries, maxRecordsPerDataset);
         validateCostAllocations(batch.costAllocations(), entries, accountAuthority, maxRecordsPerDataset);
 
@@ -305,6 +312,53 @@ public final class CanonicalV2BatchValidator {
                 throw conflict();
             }
         }
+    }
+
+    private static void validateTrialBalance(
+            CanonicalTrialBalanceSnapshot snapshot,
+            Map<String, ? extends CanonicalAccountDescriptor> accounts,
+            LocalDate expectedStartDate,
+            LocalDate expectedEndDate,
+            int maxRecords) {
+        if (snapshot == null) {
+            return;
+        }
+        if (snapshot.startDate() == null
+                || snapshot.endDate() == null
+                || !snapshot.startDate().equals(expectedStartDate)
+                || !snapshot.endDate().equals(expectedEndDate)
+                || snapshot.rows() == null
+                || snapshot.rows().size() > maxRecords) {
+            throw invalid();
+        }
+
+        Map<String, CanonicalTrialBalanceRow> unique = new LinkedHashMap<>();
+        for (var row : snapshot.rows()) {
+            if (row == null || !identity(row.sourceAccountId())) {
+                throw invalid();
+            }
+            requireAccount(accounts, row.sourceAccountId());
+            validateAmount(row.openingBalance());
+            validateNonNegativeTotal(row.debitTotal());
+            validateNonNegativeTotal(row.creditTotal());
+            validateAmount(row.movement());
+            validateAmount(row.closingBalance());
+
+            var previous = unique.putIfAbsent(row.sourceAccountId(), row);
+            if (previous != null && !sameTrialBalanceRow(previous, row)) {
+                throw conflict();
+            }
+        }
+    }
+
+    private static boolean sameTrialBalanceRow(
+            CanonicalTrialBalanceRow first,
+            CanonicalTrialBalanceRow second) {
+        return sameAmount(first.openingBalance(), second.openingBalance())
+                && sameAmount(first.debitTotal(), second.debitTotal())
+                && sameAmount(first.creditTotal(), second.creditTotal())
+                && sameAmount(first.movement(), second.movement())
+                && sameAmount(first.closingBalance(), second.closingBalance());
     }
 
     private static void validateOriginCatalog(
