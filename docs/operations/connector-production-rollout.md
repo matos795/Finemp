@@ -305,6 +305,7 @@ Objetivo: provar que o Connector não depende da sessão interativa.
 4. Confira:
 
 ```powershell
+$control = "C:\\ProgramData\\FINEMP\\Connector\\connector-windows-control.ps1"
 & $control -Action Status
 ```
 
@@ -328,6 +329,7 @@ Antes do reboot, salve qualquer trabalho aberto. Reinicie a máquina pelo proced
 Após o Windows voltar, **antes de entrar na conta operacional**, crie no FINEMP uma SyncRun controlada para um período já homologado. Depois conecte-se à máquina e confira:
 
 ```powershell
+$control = "C:\\ProgramData\\FINEMP\\Connector\\connector-windows-control.ps1"
 & $control -Action Status
 Get-ScheduledTask -TaskName "FINEMP Connector" | Select-Object TaskName, State
 Get-ScheduledTaskInfo -TaskName "FINEMP Connector" | Select-Object LastRunTime, LastTaskResult
