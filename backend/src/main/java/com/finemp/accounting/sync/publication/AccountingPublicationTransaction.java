@@ -436,7 +436,7 @@ public class AccountingPublicationTransaction {
         for (int from = 0; from < keys.size(); from += LOOKUP_CHUNK)
             for (var movement : movements.findAllForPublication(sourceId, keys.subList(from, Math.min(from + LOOKUP_CHUNK, keys.size()))))
                 if (result.putIfAbsent(new ValidatedAccountingBatch.MovementIdentity(movement.getSourceEntryKey(), movement.getSide()), movement) != null)
-                    throw conflict(AccountingConflictDiagnosticCode.ACCOUNT_AUTHORITY_DUPLICATE);
+                    throw conflict(AccountingConflictDiagnosticCode.MOVEMENT_IDENTITY_DUPLICATE);
         return result;
     }
     private boolean same(AccountingMovement existing, ImportedAccountingMovement row) {
