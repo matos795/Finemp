@@ -14,6 +14,9 @@ import org.springframework.transaction.annotation.*;
 @Service
 @ConditionalOnProperty(prefix = "finemp.connector.protocol", name = "enabled", havingValue = "true")
 public class ConnectorCompletionService {
+    private static final System.Logger LOGGER =
+            System.getLogger(ConnectorCompletionService.class.getName());
+
     private final ConnectorCompletionContext context;
     private final ConnectorBatchDecoder decoder;
     private final ConnectorCanonicalV2Decoder v2Decoder;
@@ -37,7 +40,10 @@ public class ConnectorCompletionService {
         var batch = decoder.decode(input); // No PostgreSQL transaction or lock is held during parsing.
         try { publication.publishConnector(claim, batch.observedIdentity(), batch.movements()); }
         catch (StaleSyncClaimException stale) { throw new ConnectorWorkNotCurrentException(); }
-        catch (SyncPublicationRejectedException rejected) { return failed(identity, attemptId, claim, rejected.getCode()); }
+        catch (SyncPublicationRejectedException rejected) {
+            logConflictDiagnostic(rejected);
+            return failed(identity, attemptId, claim, rejected.getCode());
+        }
         catch (RuntimeException unavailable) { return failed(identity, attemptId, claim, SyncFailureCode.PUBLICATION_FAILED); }
         return new ConnectorCompletionOutcome(200, context.result(identity, attemptId));
     }
@@ -47,9 +53,22 @@ public class ConnectorCompletionService {
         var batch = v2Decoder.decode(input);
         try { publication.publishConnectorV2(claim, batch); }
         catch (StaleSyncClaimException stale) { throw new ConnectorWorkNotCurrentException(); }
-        catch (SyncPublicationRejectedException rejected) { return failed(identity, attemptId, claim, rejected.getCode()); }
+        catch (SyncPublicationRejectedException rejected) {
+            logConflictDiagnostic(rejected);
+            return failed(identity, attemptId, claim, rejected.getCode());
+        }
         catch (RuntimeException unavailable) { return failed(identity, attemptId, claim, SyncFailureCode.PUBLICATION_FAILED); }
         return new ConnectorCompletionOutcome(200, context.result(identity, attemptId));
+    }
+
+    private void logConflictDiagnostic(SyncPublicationRejectedException rejected) {
+        if (rejected.getDiagnosticCode() == null) {
+            return;
+        }
+        LOGGER.log(
+                System.Logger.Level.WARNING,
+                "FINEMP accounting publication conflict diagnostic={0}",
+                rejected.getDiagnosticCode().name());
     }
 
     @Transactional(propagation = Propagation.NEVER)

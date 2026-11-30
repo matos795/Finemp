@@ -232,7 +232,52 @@ class CanonicalV2PublicationIntegrationTest {
         assertThatThrownBy(() -> publication.publishConnectorV2(v2,batch(v2,"Origin A",false)))
                 .isInstanceOfSatisfying(
                         SyncPublicationRejectedException.class,
-                        error -> assertThat(error.getCode()).isEqualTo(SyncFailureCode.DATA_CONFLICT));
+                        error -> {
+                            assertThat(error.getCode()).isEqualTo(SyncFailureCode.DATA_CONFLICT);
+                            assertThat(error.getDiagnosticCode())
+                                    .isEqualTo(AccountingConflictDiagnosticCode.ACCOUNT_DESCRIPTION_MISMATCH);
+                        });
+    }
+
+    @Test
+    void shouldClassifyRealLegacyAccountKeyChangeSeparately(){
+        var legacy=claim();
+        var observed=new ExternalCompanyIdentity(
+                legacy.request().externalCompanyReference(),
+                legacy.request().expectedCompanyCnpj());
+        publication.publishConnector(
+                legacy,
+                observed,
+                List.of(
+                        new com.finemp.accounting.ingestion.ImportedAccountingMovement(
+                                "legacy-entry",
+                                start,
+                                "100",
+                                "9.9.100",
+                                "Synthetic Asset",
+                                com.finemp.accounting.movement.AccountingMovementSide.DEBIT,
+                                new BigDecimal("10.0000"),
+                                "Synthetic history"),
+                        new com.finemp.accounting.ingestion.ImportedAccountingMovement(
+                                "legacy-entry",
+                                start,
+                                "200",
+                                "3.2.200",
+                                "Synthetic Revenue",
+                                com.finemp.accounting.movement.AccountingMovementSide.CREDIT,
+                                new BigDecimal("10.0000"),
+                                "Synthetic history")));
+
+        var v2=claim();
+
+        assertThatThrownBy(() -> publication.publishConnectorV2(v2,batch(v2,"Origin A",false)))
+                .isInstanceOfSatisfying(
+                        SyncPublicationRejectedException.class,
+                        error -> {
+                            assertThat(error.getCode()).isEqualTo(SyncFailureCode.DATA_CONFLICT);
+                            assertThat(error.getDiagnosticCode())
+                                    .isEqualTo(AccountingConflictDiagnosticCode.ACCOUNT_KEY_MISMATCH);
+                        });
     }
 
     @Test

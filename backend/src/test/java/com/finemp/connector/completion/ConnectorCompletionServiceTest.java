@@ -57,6 +57,22 @@ class ConnectorCompletionServiceTest {
         verifyNoInteractions(lifecycle);
     }
 
+    @Test void shouldKeepV2ConflictDiagnosticInternalWhileReturningGenericFailure() {
+        doThrow(new SyncPublicationRejectedException(
+                SyncFailureCode.DATA_CONFLICT,
+                AccountingConflictDiagnosticCode.ACCOUNT_KEY_MISMATCH))
+                .when(publication).publishConnectorV2(any(), any());
+        when(context.result(identity, attemptId))
+                .thenReturn(receipt(SyncRunStatus.FAILED, SyncFailureCode.DATA_CONFLICT));
+
+        var result = service.completeV2(identity, attemptId, input);
+
+        assertThat(result.httpStatus()).isEqualTo(422);
+        assertThat(result.result().attemptFailureCode()).isEqualTo(SyncFailureCode.DATA_CONFLICT);
+        assertThat(result.toString()).doesNotContain("ACCOUNT_KEY_MISMATCH");
+        verify(lifecycle).failIfCurrent(claim, SyncFailureCode.DATA_CONFLICT);
+    }
+
     @Test void shouldLeaveTheRunUntouchedWhenTheEnvelopeCannotBeParsed() {
         when(decoder.decode(input)).thenThrow(new InvalidConnectorBatchException());
         assertThatThrownBy(() -> service.complete(identity, attemptId, input)).isInstanceOf(InvalidConnectorBatchException.class);
