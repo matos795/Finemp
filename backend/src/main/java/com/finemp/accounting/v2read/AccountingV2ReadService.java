@@ -2,6 +2,7 @@ package com.finemp.accounting.v2read;
 
 import com.finemp.accounting.canonical.v2.AccountingDataset;
 import com.finemp.accounting.coverage.AccountingDatasetCoverageService;
+import com.finemp.accounting.canonical.persistence.AccountingTrialBalanceSnapshotRepository;
 import com.finemp.accounting.source.AccountingSourceRepository;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -24,24 +25,31 @@ public class AccountingV2ReadService {
 
     static final int MAX_CHART_PAGE_SIZE = 100;
     static final int MAX_TOTALS_PAGE_SIZE = 200;
+    static final int MAX_TRIAL_BALANCE_PAGE_SIZE = 200;
 
     private final AccountingSourceRepository sources;
     private final AccountingDatasetCoverageService coverage;
     private final AccountingChartReadRepository chart;
     private final AccountingDebitCreditTotalsReadRepository totals;
     private final AccountingOriginCatalogReadRepository originCatalog;
+    private final AccountingTrialBalanceSnapshotRepository trialBalanceSnapshots;
+    private final AccountingTrialBalanceReadRepository trialBalance;
 
     public AccountingV2ReadService(
             AccountingSourceRepository sources,
             AccountingDatasetCoverageService coverage,
             AccountingChartReadRepository chart,
             AccountingDebitCreditTotalsReadRepository totals,
-            AccountingOriginCatalogReadRepository originCatalog) {
+            AccountingOriginCatalogReadRepository originCatalog,
+            AccountingTrialBalanceSnapshotRepository trialBalanceSnapshots,
+            AccountingTrialBalanceReadRepository trialBalance) {
         this.sources = sources;
         this.coverage = coverage;
         this.chart = chart;
         this.totals = totals;
         this.originCatalog = originCatalog;
+        this.trialBalanceSnapshots = trialBalanceSnapshots;
+        this.trialBalance = trialBalance;
     }
 
     public AccountingChartPageResponse chart(UUID companyId, UUID accountingSourceId, String search, int page, int size) {
@@ -103,6 +111,49 @@ public class AccountingV2ReadService {
                         .map(row -> AccountingDebitCreditTotalsPageResponse.Item.from(granularity, row))
                         .toList(),
                 result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
+    }
+
+    public AccountingTrialBalancePageResponse trialBalance(
+            UUID companyId,
+            UUID accountingSourceId,
+            LocalDate startDate,
+            LocalDate endDate,
+            int page,
+            int size) {
+        requirePage(page, size, MAX_TRIAL_BALANCE_PAGE_SIZE);
+        if (startDate == null || endDate == null || startDate.isAfter(endDate)) {
+            throw new InvalidAccountingV2ReadRequestException("Invalid accounting period.");
+        }
+        requireSourceOfCompany(companyId, accountingSourceId);
+
+        var snapshot = trialBalanceSnapshots.findByAccountingSourceIdAndPeriodStartAndPeriodEnd(
+                accountingSourceId,
+                startDate,
+                endDate);
+        if (snapshot.isEmpty()) {
+            return new AccountingTrialBalancePageResponse(
+                    accountingSourceId,
+                    startDate,
+                    endDate,
+                    AccountingTrialBalancePageResponse.Availability.NOT_PUBLISHED,
+                    List.of(),
+                    page,
+                    size,
+                    0,
+                    0);
+        }
+
+        var result = trialBalance.findBySnapshotId(snapshot.get().getId(), PageRequest.of(page, size));
+        return new AccountingTrialBalancePageResponse(
+                accountingSourceId,
+                startDate,
+                endDate,
+                AccountingTrialBalancePageResponse.Availability.AVAILABLE,
+                result.getContent().stream().map(AccountingTrialBalancePageResponse.Item::from).toList(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages());
     }
 
     public AccountingDatasetCoverageResponse datasetCoverage(
