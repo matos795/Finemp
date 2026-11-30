@@ -416,19 +416,60 @@ class CanonicalV2PublicationIntegrationTest {
     }
 
     @Test
-    void shouldClassifyExistingMovementHistoryMismatchSeparately(){
+    void shouldSynchronizeMovementHistoryWithoutReplacingFinancialMovement(){
         var legacy=claim();
         publishLegacyEntry(legacy);
+
+        UUID movementIdBefore=jdbc.queryForObject(
+                "SELECT id FROM accounting_movements WHERE accounting_source_id = ? AND source_entry_key = 'entry-1' AND side = 'DEBIT'",
+                UUID.class,
+                sourceId);
 
         var v2=claim();
         var base=batch(v2,"Origin A",false);
         var changed=new CanonicalAccountingEntry(
                 "entry-1",start,"100","200",new BigDecimal("10.0000"),"1","Changed synthetic history");
 
-        assertMovementConflict(
-                v2,
-                withFirstEntry(base,changed),
-                AccountingConflictDiagnosticCode.MOVEMENT_HISTORY_MISMATCH);
+        publication.publishConnectorV2(v2,withFirstEntry(base,changed));
+
+        UUID movementIdAfter=jdbc.queryForObject(
+                "SELECT id FROM accounting_movements WHERE accounting_source_id = ? AND source_entry_key = 'entry-1' AND side = 'DEBIT'",
+                UUID.class,
+                sourceId);
+        String history=jdbc.queryForObject(
+                "SELECT history FROM accounting_movements WHERE accounting_source_id = ? AND source_entry_key = 'entry-1' AND side = 'DEBIT'",
+                String.class,
+                sourceId);
+
+        assertThat(run(v2).getStatus()).isEqualTo(SyncRunStatus.SUCCEEDED);
+        assertThat(movementIdAfter).isEqualTo(movementIdBefore);
+        assertThat(history).isEqualTo("Changed synthetic history");
+        assertThat(count("accounting_movements")).isEqualTo(2);
+    }
+
+    @Test
+    void shouldRollbackMovementHistoryRefreshWhenLaterDatasetConflicts(){
+        var first=claim();
+        publication.publishConnectorV2(first,batch(first,"Origin A",false));
+
+        var conflicting=claim();
+        var base=batch(conflicting,"Origin changed",false);
+        var changed=new CanonicalAccountingEntry(
+                "entry-1",start,"100","200",new BigDecimal("10.0000"),"1","Changed synthetic history");
+
+        assertThatThrownBy(() -> publication.publishConnectorV2(
+                conflicting,
+                withFirstEntry(base,changed)))
+                .isInstanceOfSatisfying(
+                        SyncPublicationRejectedException.class,
+                        error -> assertThat(error.getCode()).isEqualTo(SyncFailureCode.DATA_CONFLICT));
+
+        String history=jdbc.queryForObject(
+                "SELECT history FROM accounting_movements WHERE accounting_source_id = ? AND source_entry_key = 'entry-1' AND side = 'DEBIT'",
+                String.class,
+                sourceId);
+        assertThat(history).isEqualTo("Synthetic history");
+        assertThat(run(conflicting).getStatus()).isEqualTo(SyncRunStatus.RUNNING);
     }
 
     @Test
