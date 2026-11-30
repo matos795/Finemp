@@ -109,11 +109,20 @@ public class AccountingPublicationTransaction {
         var attempt = authorized.attempt();
 
         try {
-            var validated = CanonicalV2BatchValidator.validate(
-                    batch,
-                    run.getStartDate(),
-                    run.getEndDate(),
-                    maxRecords);
+            CanonicalAccountingBatch validated;
+            try {
+                validated = CanonicalV2BatchValidator.validate(
+                        batch,
+                        run.getStartDate(),
+                        run.getEndDate(),
+                        maxRecords);
+            } catch (SyncPublicationRejectedException rejected) {
+                if (rejected.getCode() == SyncFailureCode.DATA_CONFLICT
+                        && rejected.getDiagnosticCode() == null) {
+                    throw conflict(AccountingConflictDiagnosticCode.PAYLOAD_CONFLICT);
+                }
+                throw rejected;
+            }
             if (!SUPPORTED_V2_DATASETS.containsAll(validated.capabilities().datasets())) {
                 throw rejected(SyncFailureCode.INVALID_PAYLOAD);
             }
@@ -140,7 +149,7 @@ public class AccountingPublicationTransaction {
             events.save(new SyncRunEvent(run, SyncRunActorType.SYSTEM, null, clock.instant()));
             runs.flush();
         } catch (CanonicalPersistenceConflictException conflict) {
-            throw rejected(SyncFailureCode.DATA_CONFLICT);
+            throw conflict(AccountingConflictDiagnosticCode.CANONICAL_DATASET_CONFLICT);
         }
     }
 
@@ -200,7 +209,7 @@ public class AccountingPublicationTransaction {
             for (var account : batch.chart().accounts()) {
                 var previous = accounts.putIfAbsent(account.sourceAccountId(), account);
                 if (previous != null && !previous.equals(account)) {
-                    throw rejected(SyncFailureCode.DATA_CONFLICT);
+                    throw conflict(AccountingConflictDiagnosticCode.ACCOUNT_AUTHORITY_DUPLICATE);
                 }
             }
             return accounts;
@@ -210,7 +219,7 @@ public class AccountingPublicationTransaction {
             for (var account : batch.observedAccountDescriptors()) {
                 var previous = accounts.putIfAbsent(account.sourceAccountId(), account);
                 if (previous != null && !previous.equals(account)) {
-                    throw rejected(SyncFailureCode.DATA_CONFLICT);
+                    throw conflict(AccountingConflictDiagnosticCode.ACCOUNT_AUTHORITY_DUPLICATE);
                 }
             }
         }
@@ -229,9 +238,11 @@ public class AccountingPublicationTransaction {
             String accountKey = legacyAccountKey(descriptor);
             var existing = knownAccounts.get(descriptor.sourceAccountId());
             if (existing != null) {
-                if (!sameLegacyAccountKey(existing.getAccountKey(), accountKey)
-                        || !sameLegacyDescription(existing.getDescription(), descriptor.description())) {
-                    throw rejected(SyncFailureCode.DATA_CONFLICT);
+                if (!sameLegacyAccountKey(existing.getAccountKey(), accountKey)) {
+                    throw conflict(AccountingConflictDiagnosticCode.ACCOUNT_KEY_MISMATCH);
+                }
+                if (!sameLegacyDescription(existing.getDescription(), descriptor.description())) {
+                    throw conflict(AccountingConflictDiagnosticCode.ACCOUNT_DESCRIPTION_MISMATCH);
                 }
             } else {
                 newAccounts.add(new AccountingAccount(
@@ -269,7 +280,7 @@ public class AccountingPublicationTransaction {
             if (existing == null) {
                 toInsert.add(row);
             } else if (!same(existing, row)) {
-                throw rejected(SyncFailureCode.DATA_CONFLICT);
+                throw conflict(AccountingConflictDiagnosticCode.MOVEMENT_CONTENT_MISMATCH);
             }
         }
 
@@ -415,7 +426,8 @@ public class AccountingPublicationTransaction {
         for (int from = 0; from < list.size(); from += LOOKUP_CHUNK)
             for (var account : accounts.findAllByAccountingSourceIdAndExternalAccountIdIn(sourceId,
                     list.subList(from, Math.min(from + LOOKUP_CHUNK, list.size()))))
-                if (result.putIfAbsent(account.getExternalAccountId(), account) != null) throw rejected(SyncFailureCode.DATA_CONFLICT);
+                if (result.putIfAbsent(account.getExternalAccountId(), account) != null)
+                    throw conflict(AccountingConflictDiagnosticCode.EXISTING_ACCOUNT_DUPLICATE);
         return result;
     }
     private Map<ValidatedAccountingBatch.MovementIdentity, AccountingMovement> loadMovements(UUID sourceId, List<ImportedAccountingMovement> rows) {
@@ -424,13 +436,16 @@ public class AccountingPublicationTransaction {
         for (int from = 0; from < keys.size(); from += LOOKUP_CHUNK)
             for (var movement : movements.findAllForPublication(sourceId, keys.subList(from, Math.min(from + LOOKUP_CHUNK, keys.size()))))
                 if (result.putIfAbsent(new ValidatedAccountingBatch.MovementIdentity(movement.getSourceEntryKey(), movement.getSide()), movement) != null)
-                    throw rejected(SyncFailureCode.DATA_CONFLICT);
+                    throw conflict(AccountingConflictDiagnosticCode.ACCOUNT_AUTHORITY_DUPLICATE);
         return result;
     }
     private boolean same(AccountingMovement existing, ImportedAccountingMovement row) {
         return existing.getAccount().getExternalAccountId().equals(row.externalAccountId())
                 && existing.getAccountingDate().equals(row.accountingDate())
                 && existing.getAmount().compareTo(row.amount()) == 0 && Objects.equals(existing.getHistory(), row.history());
+    }
+    private SyncPublicationRejectedException conflict(AccountingConflictDiagnosticCode diagnosticCode) {
+        return new SyncPublicationRejectedException(SyncFailureCode.DATA_CONFLICT, diagnosticCode);
     }
     private SyncPublicationRejectedException rejected(SyncFailureCode code) { return new SyncPublicationRejectedException(code); }
 }
