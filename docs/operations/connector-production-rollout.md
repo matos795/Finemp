@@ -272,7 +272,144 @@ Antes de marcar este mecanismo como aceito:
 - Java 8 do Questor deve permanecer inalterado;
 - secrets não podem aparecer na linha de comando nem nos logs.
 
-## 10. Critério para chamar de homologado
+## 10. Aceite físico final do runtime Windows
+
+Esta etapa fecha os gates operacionais restantes da #310. Execute somente na máquina já instalada e homologada, com o runtime apontando para a fonte correta.
+
+### 10.1 Baseline antes dos testes
+
+Em PowerShell elevado:
+
+```powershell
+$control = "C:\ProgramData\FINEMP\Connector\connector-windows-control.ps1"
+& $control -Action Status
+
+$runtime = Get-Content "C:\ProgramData\FINEMP\Connector\connector-windows-runtime.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+& $runtime.javaExePath -version
+```
+
+Aceite:
+
+- task `FINEMP Connector` está `Running`;
+- o Java do runtime é 21;
+- o Java padrão do Questor/Windows não foi alterado;
+- nenhuma linha de comando ou saída contém segredo.
+
+### 10.2 Logoff/login sem interromper o runtime
+
+Objetivo: provar que o Connector não depende da sessão interativa.
+
+1. Com o task em `Running`, faça logoff da conta operacional.
+2. Em outro dispositivo/sessão, sem entrar novamente na máquina, crie pelo FINEMP uma SyncRun controlada para um período já homologado.
+3. Ainda com a conta operacional deslogada, aguarde a SyncRun atingir estado terminal no FINEMP e confirme que ela foi processada com sucesso/idempotência.
+4. Só depois entre novamente no Windows e confira:
+
+```powershell
+$control = "C:\\ProgramData\\FINEMP\\Connector\\connector-windows-control.ps1"
+& $control -Action Status
+```
+
+5. Confira no FINEMP o resultado da SyncRun.
+
+PASS quando:
+
+- o task permaneceu operacional sem sessão interativa;
+- a SyncRun foi processada pelo runtime instalado;
+- a reexecução é idempotente;
+- não houve intervenção manual no JAR.
+
+Se não houver outro dispositivo/sessão para criar **e acompanhar até a conclusão** a SyncRun enquanto a conta está deslogada, registre o gate como **não executado**; não substitua por inferência.
+
+### 10.3 Reboot/startup automático antes do login
+
+Objetivo: provar o trigger `AtStartup`.
+
+Antes do reboot, salve qualquer trabalho aberto. Reinicie a máquina pelo procedimento operacional normal.
+
+Após o Windows voltar, **antes de entrar na conta operacional**, use outro dispositivo/sessão para criar no FINEMP uma SyncRun controlada para um período já homologado. Ainda sem login na máquina operacional, aguarde a SyncRun atingir estado terminal e confirme que ela foi processada. Só então conecte-se à máquina e confira:
+
+```powershell
+$control = "C:\\ProgramData\\FINEMP\\Connector\\connector-windows-control.ps1"
+& $control -Action Status
+Get-ScheduledTask -TaskName "FINEMP Connector" | Select-Object TaskName, State
+Get-ScheduledTaskInfo -TaskName "FINEMP Connector" | Select-Object LastRunTime, LastTaskResult
+```
+
+PASS quando:
+
+- o task iniciou pelo `AtStartup` sem login interativo;
+- a SyncRun foi processada;
+- o Connector continuou usando o Java 21 explícito;
+- o Java 8 padrão do Questor permaneceu intacto.
+
+### 10.4 Falha controlada de saída HTTPS e recuperação
+
+Objetivo: provar que uma indisponibilidade de rede não exige reinstalação e não produz duplicação.
+
+**DECISÃO:** bloquear somente o tráfego TCP/443 do executável Java 21 usado pelo Connector. Não desabilitar a placa de rede, não alterar DNS do cliente e não bloquear a porta/conexão Firebird/Questor.
+
+Primeiro capture o caminho do Java a partir do runtime instalado:
+
+```powershell
+$runtime = Get-Content "C:\ProgramData\FINEMP\Connector\connector-windows-runtime.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+$java = $runtime.javaExePath
+```
+
+Crie uma regra temporária de firewall:
+
+```powershell
+$ruleName = "FINEMP Connector homologacao - bloqueio temporario"
+New-NetFirewallRule -DisplayName $ruleName -Direction Outbound -Program $java -Protocol TCP -RemotePort 443 -Action Block
+```
+
+Com a regra ativa:
+
+1. confirme que o task continua `Running`;
+2. crie no FINEMP uma SyncRun controlada;
+3. confirme que ela não é concluída enquanto a saída HTTPS estiver bloqueada;
+4. não altere configuração, secrets ou banco.
+
+Remova **sempre** a regra temporária:
+
+```powershell
+Remove-NetFirewallRule -DisplayName $ruleName
+```
+
+Depois da remoção:
+
+1. confirme que o Connector recupera o polling sem reinstalação;
+2. confira que a SyncRun é processada/reprocessada conforme o protocolo;
+3. repita um período já conhecido e confirme idempotência;
+4. confira os logs sanitizados em:
+
+```powershell
+$runtime.logDirectory
+```
+
+PASS quando:
+
+- o Connector recupera comunicação após a regra ser removida;
+- não há duplicação;
+- nenhum secret aparece nos logs;
+- não foi necessário editar `connector.properties`, DPAPI ou Task Scheduler.
+
+Se a política corporativa não permitir criar regra local de firewall, **não contorne a política**: registre este gate como pendente e use um procedimento de indisponibilidade aprovado pela TI do cliente.
+
+### 10.5 Registro sanitizado na #310
+
+Registrar somente:
+
+- `logoff/login: PASS|FAIL|NÃO EXECUTADO`;
+- `reboot/startup: PASS|FAIL|NÃO EXECUTADO`;
+- `falha de rede/recuperação: PASS|FAIL|NÃO EXECUTADO`;
+- resultado sanitizado da SyncRun (status e contagens);
+- `Java padrão Questor intacto: PASS|FAIL`;
+- `Connector Java 21 explícito: PASS|FAIL`;
+- `logs sanitizados: PASS|FAIL`.
+
+Nunca registrar senha Windows, segredo do Connector, credencial Firebird, CNPJ, razão social, histórico ou valores contábeis.
+
+## 11. Critério para chamar de homologado
 
 Somente marcar o Connector como homologado quando os itens da #310 forem executados no ambiente real e a evidência sanitizada estiver registrada.
 
