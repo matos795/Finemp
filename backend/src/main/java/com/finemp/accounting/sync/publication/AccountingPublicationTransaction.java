@@ -392,7 +392,7 @@ public class AccountingPublicationTransaction {
     }
 
     private String normalizeLegacyDescription(String value) {
-        return value == null ? null : value.strip();
+        return value == null ? null : value.trim();
     }
 
     private String legacyAccountKey(CanonicalAccountDescriptor descriptor) {
