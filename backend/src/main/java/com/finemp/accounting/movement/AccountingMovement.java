@@ -103,4 +103,8 @@ public class AccountingMovement {
     public String getHistory() {
         return history;
     }
+
+    public void synchronizeHistoryFromSource(String history) {
+        this.history = history;
+    }
 }
