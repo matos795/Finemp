@@ -233,6 +233,8 @@ public class AccountingPublicationTransaction {
             CanonicalAccountingBatch batch) {
         var knownAccounts = loadAccounts(sourceId, descriptors.keySet());
         var newAccounts = new ArrayList<AccountingAccount>();
+        boolean authoritativeChart =
+                batch.capabilities().datasets().contains(AccountingDataset.CHART);
 
         for (var descriptor : descriptors.values()) {
             String accountKey = legacyAccountKey(descriptor);
@@ -241,7 +243,9 @@ public class AccountingPublicationTransaction {
                 if (!sameLegacyAccountKey(existing.getAccountKey(), accountKey)) {
                     throw conflict(AccountingConflictDiagnosticCode.ACCOUNT_KEY_MISMATCH);
                 }
-                if (!sameLegacyDescription(existing.getDescription(), descriptor.description())) {
+                if (authoritativeChart) {
+                    existing.synchronizeDescriptionFromSource(descriptor.description());
+                } else if (!sameLegacyDescription(existing.getDescription(), descriptor.description())) {
                     throw conflict(AccountingConflictDiagnosticCode.ACCOUNT_DESCRIPTION_MISMATCH);
                 }
             } else {
