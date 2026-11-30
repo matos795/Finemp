@@ -235,7 +235,7 @@ class CanonicalV2PublicationIntegrationTest {
     }
 
     @Test
-    void shouldKeepRejectingRealAccountDescriptionChangeAfterLegacyPublication(){
+    void shouldSynchronizeAuthoritativeChartDescriptionWithoutReplacingLegacyAccount(){
         var legacy=claim();
         var observed=new ExternalCompanyIdentity(
                 legacy.request().externalCompanyReference(),
@@ -249,7 +249,58 @@ class CanonicalV2PublicationIntegrationTest {
                                 start,
                                 "100",
                                 "1.1.100",
-                                "Different Asset",
+                                "Legacy Asset Name",
+                                com.finemp.accounting.movement.AccountingMovementSide.DEBIT,
+                                new BigDecimal("10.0000"),
+                                "Synthetic history"),
+                        new com.finemp.accounting.ingestion.ImportedAccountingMovement(
+                                "legacy-entry",
+                                start,
+                                "200",
+                                "3.2.200",
+                                "Synthetic Revenue",
+                                com.finemp.accounting.movement.AccountingMovementSide.CREDIT,
+                                new BigDecimal("10.0000"),
+                                "Synthetic history")));
+
+        UUID accountIdBefore=jdbc.queryForObject(
+                "SELECT id FROM accounting_accounts WHERE accounting_source_id = ? AND external_account_id = '100'",
+                UUID.class,
+                sourceId);
+
+        var v2=claim();
+        publication.publishConnectorV2(v2,batch(v2,"Origin A",false));
+
+        UUID accountIdAfter=jdbc.queryForObject(
+                "SELECT id FROM accounting_accounts WHERE accounting_source_id = ? AND external_account_id = '100'",
+                UUID.class,
+                sourceId);
+        String description=jdbc.queryForObject(
+                "SELECT description FROM accounting_accounts WHERE accounting_source_id = ? AND external_account_id = '100'",
+                String.class,
+                sourceId);
+
+        assertThat(run(v2).getStatus()).isEqualTo(SyncRunStatus.SUCCEEDED);
+        assertThat(accountIdAfter).isEqualTo(accountIdBefore);
+        assertThat(description).isEqualTo("Synthetic Asset");
+    }
+
+    @Test
+    void shouldKeepRejectingDescriptionMismatchWithoutAuthoritativeChart(){
+        var legacy=claim();
+        var observed=new ExternalCompanyIdentity(
+                legacy.request().externalCompanyReference(),
+                legacy.request().expectedCompanyCnpj());
+        publication.publishConnector(
+                legacy,
+                observed,
+                List.of(
+                        new com.finemp.accounting.ingestion.ImportedAccountingMovement(
+                                "legacy-entry",
+                                start,
+                                "100",
+                                "1.1.100",
+                                "Legacy Asset Name",
                                 com.finemp.accounting.movement.AccountingMovementSide.DEBIT,
                                 new BigDecimal("10.0000"),
                                 "Synthetic history"),
@@ -265,7 +316,7 @@ class CanonicalV2PublicationIntegrationTest {
 
         var v2=claim();
 
-        assertThatThrownBy(() -> publication.publishConnectorV2(v2,batch(v2,"Origin A",false)))
+        assertThatThrownBy(() -> publication.publishConnectorV2(v2,observedOnlyBatch(v2)))
                 .isInstanceOfSatisfying(
                         SyncPublicationRejectedException.class,
                         error -> {
@@ -432,6 +483,39 @@ class CanonicalV2PublicationIntegrationTest {
                 List.of(new CanonicalAccountMonthlyDebitCreditTotals(
                         "1","100",YearMonth.of(2026,7),"LN",new BigDecimal("10.0000"),BigDecimal.ZERO)),
                 List.of(new CanonicalOriginCatalogEntry("FI",originDescription)),
+                null,
+                null);
+    }
+
+    private CanonicalAccountingBatch observedOnlyBatch(ClaimedSyncRun claim){
+        return new CanonicalAccountingBatch(
+                CanonicalAccountingBatch.VERSION,
+                new ExternalCompanyIdentity(
+                        claim.request().externalCompanyReference(),
+                        claim.request().expectedCompanyCnpj()),
+                new SourceCapabilities(
+                        Set.of(AccountingDataset.MOVEMENTS),
+                        AmountSignPolicy.NON_NEGATIVE_WITH_SIDE,
+                        true),
+                null,
+                List.of(
+                        new CanonicalObservedAccountDescriptor("100","1.1","Synthetic Asset"),
+                        new CanonicalObservedAccountDescriptor("200","3.2","Synthetic Revenue")),
+                new CanonicalEntriesDataset(
+                        start,
+                        end,
+                        List.of(new CanonicalAccountingEntry(
+                                "observed-entry",
+                                start,
+                                "100",
+                                "200",
+                                new BigDecimal("10.0000"),
+                                "1",
+                                "Synthetic history")),
+                        List.of()),
+                null,
+                null,
+                null,
                 null,
                 null);
     }
