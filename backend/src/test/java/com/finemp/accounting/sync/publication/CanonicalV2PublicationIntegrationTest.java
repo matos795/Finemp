@@ -368,6 +368,70 @@ class CanonicalV2PublicationIntegrationTest {
     }
 
     @Test
+    void shouldClassifyExistingMovementAccountMismatchSeparately(){
+        var legacy=claim();
+        publishLegacyEntry(legacy);
+
+        var v2=claim();
+        var base=batch(v2,"Origin A",true);
+        var changed=new CanonicalAccountingEntry(
+                "entry-1",start,"300","200",new BigDecimal("10.0000"),"1","Synthetic history");
+
+        assertMovementConflict(
+                v2,
+                withFirstEntry(base,changed),
+                AccountingConflictDiagnosticCode.MOVEMENT_ACCOUNT_MISMATCH);
+    }
+
+    @Test
+    void shouldClassifyExistingMovementDateMismatchSeparately(){
+        var legacy=claim();
+        publishLegacyEntry(legacy);
+
+        var v2=claim();
+        var base=batch(v2,"Origin A",false);
+        var changed=new CanonicalAccountingEntry(
+                "entry-1",start.plusDays(1),"100","200",new BigDecimal("10.0000"),"1","Synthetic history");
+
+        assertMovementConflict(
+                v2,
+                withFirstEntry(base,changed),
+                AccountingConflictDiagnosticCode.MOVEMENT_DATE_MISMATCH);
+    }
+
+    @Test
+    void shouldClassifyExistingMovementAmountMismatchSeparately(){
+        var legacy=claim();
+        publishLegacyEntry(legacy);
+
+        var v2=claim();
+        var base=batch(v2,"Origin A",false);
+        var changed=new CanonicalAccountingEntry(
+                "entry-1",start,"100","200",new BigDecimal("11.0000"),"1","Synthetic history");
+
+        assertMovementConflict(
+                v2,
+                withFirstEntry(base,changed),
+                AccountingConflictDiagnosticCode.MOVEMENT_AMOUNT_MISMATCH);
+    }
+
+    @Test
+    void shouldClassifyExistingMovementHistoryMismatchSeparately(){
+        var legacy=claim();
+        publishLegacyEntry(legacy);
+
+        var v2=claim();
+        var base=batch(v2,"Origin A",false);
+        var changed=new CanonicalAccountingEntry(
+                "entry-1",start,"100","200",new BigDecimal("10.0000"),"1","Changed synthetic history");
+
+        assertMovementConflict(
+                v2,
+                withFirstEntry(base,changed),
+                AccountingConflictDiagnosticCode.MOVEMENT_HISTORY_MISMATCH);
+    }
+
+    @Test
     void shouldRollbackEarlierV2WritesWhenALaterDatasetConflicts(){
         var first=claim();
         publication.publishConnectorV2(first,batch(first,"Origin A",false));
@@ -414,6 +478,70 @@ class CanonicalV2PublicationIntegrationTest {
         assertThat(count("accounting_movements")).isZero();
         assertThat(count("accounting_account_source_attributes")).isZero();
         assertThat(coverage.read(sourceId,AccountingDataset.MOVEMENTS).intervals()).isEmpty();
+    }
+
+    private void publishLegacyEntry(ClaimedSyncRun legacy){
+        var observed=new ExternalCompanyIdentity(
+                legacy.request().externalCompanyReference(),
+                legacy.request().expectedCompanyCnpj());
+        publication.publishConnector(
+                legacy,
+                observed,
+                List.of(
+                        new com.finemp.accounting.ingestion.ImportedAccountingMovement(
+                                "entry-1",
+                                start,
+                                "100",
+                                "1.1.100",
+                                "Synthetic Asset",
+                                com.finemp.accounting.movement.AccountingMovementSide.DEBIT,
+                                new BigDecimal("10.0000"),
+                                "Synthetic history"),
+                        new com.finemp.accounting.ingestion.ImportedAccountingMovement(
+                                "entry-1",
+                                start,
+                                "200",
+                                "3.2.200",
+                                "Synthetic Revenue",
+                                com.finemp.accounting.movement.AccountingMovementSide.CREDIT,
+                                new BigDecimal("10.0000"),
+                                "Synthetic history")));
+    }
+
+    private CanonicalAccountingBatch withFirstEntry(
+            CanonicalAccountingBatch base,
+            CanonicalAccountingEntry firstEntry){
+        var entries=new ArrayList<>(base.entries().entries());
+        entries.set(0,firstEntry);
+        return new CanonicalAccountingBatch(
+                base.contractVersion(),
+                base.observedIdentity(),
+                base.capabilities(),
+                base.chart(),
+                base.observedAccountDescriptors(),
+                new CanonicalEntriesDataset(
+                        base.entries().startDate(),
+                        base.entries().endDate(),
+                        entries,
+                        base.entries().metadata()),
+                base.dailyTotals(),
+                base.monthlyTotals(),
+                base.originCatalog(),
+                base.participants(),
+                base.costAllocations());
+    }
+
+    private void assertMovementConflict(
+            ClaimedSyncRun claim,
+            CanonicalAccountingBatch batch,
+            AccountingConflictDiagnosticCode expected){
+        assertThatThrownBy(() -> publication.publishConnectorV2(claim,batch))
+                .isInstanceOfSatisfying(
+                        SyncPublicationRejectedException.class,
+                        error -> {
+                            assertThat(error.getCode()).isEqualTo(SyncFailureCode.DATA_CONFLICT);
+                            assertThat(error.getDiagnosticCode()).isEqualTo(expected);
+                        });
     }
 
     private ClaimedSyncRun claim(){
