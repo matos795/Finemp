@@ -283,8 +283,11 @@ public class AccountingPublicationTransaction {
             var existing = knownMovements.get(identity);
             if (existing == null) {
                 toInsert.add(row);
-            } else if (!same(existing, row)) {
-                throw conflict(AccountingConflictDiagnosticCode.MOVEMENT_CONTENT_MISMATCH);
+            } else {
+                var diagnostic = movementConflictDiagnostic(existing, row);
+                if (diagnostic != null) {
+                    throw conflict(diagnostic);
+                }
             }
         }
 
@@ -443,10 +446,22 @@ public class AccountingPublicationTransaction {
                     throw conflict(AccountingConflictDiagnosticCode.MOVEMENT_IDENTITY_DUPLICATE);
         return result;
     }
-    private boolean same(AccountingMovement existing, ImportedAccountingMovement row) {
-        return existing.getAccount().getExternalAccountId().equals(row.externalAccountId())
-                && existing.getAccountingDate().equals(row.accountingDate())
-                && existing.getAmount().compareTo(row.amount()) == 0 && Objects.equals(existing.getHistory(), row.history());
+    private AccountingConflictDiagnosticCode movementConflictDiagnostic(
+            AccountingMovement existing,
+            ImportedAccountingMovement row) {
+        if (!existing.getAccount().getExternalAccountId().equals(row.externalAccountId())) {
+            return AccountingConflictDiagnosticCode.MOVEMENT_ACCOUNT_MISMATCH;
+        }
+        if (!existing.getAccountingDate().equals(row.accountingDate())) {
+            return AccountingConflictDiagnosticCode.MOVEMENT_DATE_MISMATCH;
+        }
+        if (existing.getAmount().compareTo(row.amount()) != 0) {
+            return AccountingConflictDiagnosticCode.MOVEMENT_AMOUNT_MISMATCH;
+        }
+        if (!Objects.equals(existing.getHistory(), row.history())) {
+            return AccountingConflictDiagnosticCode.MOVEMENT_HISTORY_MISMATCH;
+        }
+        return null;
     }
     private SyncPublicationRejectedException conflict(AccountingConflictDiagnosticCode diagnosticCode) {
         return new SyncPublicationRejectedException(SyncFailureCode.DATA_CONFLICT, diagnosticCode);
