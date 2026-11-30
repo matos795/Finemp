@@ -344,7 +344,7 @@ PASS quando:
 
 Objetivo: provar que uma indisponibilidade de rede não exige reinstalação e não produz duplicação.
 
-**DECISÃO:** bloquear somente o executável Java 21 usado pelo Connector. Não desabilitar a placa de rede, não alterar DNS do cliente e não bloquear o Firebird/Questor.
+**DECISÃO:** bloquear somente o tráfego TCP/443 do executável Java 21 usado pelo Connector. Não desabilitar a placa de rede, não alterar DNS do cliente e não bloquear a porta/conexão Firebird/Questor.
 
 Primeiro capture o caminho do Java a partir do runtime instalado:
 
@@ -357,7 +357,7 @@ Crie uma regra temporária de firewall:
 
 ```powershell
 $ruleName = "FINEMP Connector homologacao - bloqueio temporario"
-New-NetFirewallRule -DisplayName $ruleName -Direction Outbound -Program $java -Action Block
+New-NetFirewallRule -DisplayName $ruleName -Direction Outbound -Program $java -Protocol TCP -RemotePort 443 -Action Block
 ```
 
 Com a regra ativa:
