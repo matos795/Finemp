@@ -1,6 +1,6 @@
 import { ApiError } from "../../../lib/api/api-client.ts"
 
-export type FinancialEntryOperation = "list" | "create" | "update" | "settle" | "reverse"
+export type FinancialEntryOperation = "list" | "create" | "update" | "settle" | "reverse" | "delete"
 
 /**
  * Mensagem para o usuário a partir do status e do `code` do ProblemDetail.
@@ -14,6 +14,28 @@ export function describeFinancialEntryError(
         return operation === "list"
             ? "Não foi possível carregar os lançamentos."
             : "Não foi possível salvar. Verifique a conexão e tente de novo."
+    }
+
+    if (operation === "delete") {
+        if (error.code === "STALE_VERSION" || error.code === "IDEMPOTENCY_MISMATCH") {
+            return "Este lançamento foi alterado por outra operação. Recarregue a lista e tente de novo."
+        }
+
+        if (error.code === "FINANCIAL_PERIOD_CLOSED") {
+            return "O período financeiro deste lançamento está fechado. A exclusão não pode ser realizada."
+        }
+
+        if (error.status === 403) {
+            return "Você não tem permissão para excluir lançamentos nesta empresa."
+        }
+
+        if (error.status === 404) {
+            return "Este lançamento já foi excluído ou não existe mais. Recarregue a lista."
+        }
+
+        if (error.status === 400) {
+            return "O sistema recusou o pedido. Recarregue a lista e tente de novo."
+        }
     }
 
     if (operation === "reverse") {

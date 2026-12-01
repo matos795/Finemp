@@ -149,3 +149,25 @@ export function reverseFinancialEntrySettlement(
         },
     )
 }
+
+/**
+ * `DELETE …/financial-entries/{entryId}?expectedVersion=` (#591): exclui o
+ * lançamento (e, numa série, as ocorrências seguintes ainda em aberto, decididas
+ * pelo backend). A versão vai só na query; não há corpo.
+ */
+export function deleteFinancialEntry(
+    companyId: string,
+    entryId: string,
+    expectedVersion: number,
+    idempotencyKey: string,
+): Promise<FinancialEntryCommandReceipt> {
+    const query = new URLSearchParams({ expectedVersion: String(expectedVersion) })
+
+    return apiRequest<FinancialEntryCommandReceipt>(
+        `${financialEntriesPath(companyId)}/${encodeURIComponent(entryId)}?${query}`,
+        {
+            method: "DELETE",
+            headers: { "Idempotency-Key": idempotencyKey },
+        },
+    )
+}
