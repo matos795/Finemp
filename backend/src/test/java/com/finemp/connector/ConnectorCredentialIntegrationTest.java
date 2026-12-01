@@ -62,6 +62,13 @@ class ConnectorCredentialIntegrationTest {
         var company = companies.findById(companyId).orElseThrow();
         var fileSource = sources.saveAndFlush(
                 new AccountingSource(company, AccountingSourceType.FILE_IMPORT, null, true));
+        sourcePermissions.saveAndFlush(new AccountingSourceUserPermission(
+                firmId,
+                fileSource.getId(),
+                actor.getId(),
+                AccountingSourcePermission.QUESTOR_SYNC,
+                actor.getId(),
+                now));
 
         assertThatThrownBy(() -> service.issue(
                 actor.getId(),
