@@ -70,9 +70,13 @@ interface ConnectorManagerProfileInstaller {
                         "-ExecutionPolicy", "Bypass",
                         "-Command", command));
 
-                return elevated.exitCode() == 0
-                        ? new ConnectorManagerProcessInvoker.Result(0, "", "")
-                        : new ConnectorManagerProcessInvoker.Result(3, "", "");
+                if (elevated.exitCode() == 0) {
+                    return new ConnectorManagerProcessInvoker.Result(0, "", "");
+                }
+                return new ConnectorManagerProcessInvoker.Result(
+                        elevated.exitCode() == 4 ? 4 : 3,
+                        "",
+                        "");
             } catch (IOException unavailable) {
                 return new ConnectorManagerProcessInvoker.Result(3, "", "");
             } finally {
