@@ -102,7 +102,10 @@ export function MovementsScreen(props: MovementsScreenProps) {
             }),
         enabled:
             companyId !== null && access.ledger && period.valid && !sources.loading && !coverage.isLoading && !ledgerPending,
-        placeholderData: (previous) => previous,
+        // Só mantém a página anterior para a mesma fonte e conta (ex.: troca de página ou período);
+        // outra conta nunca exibe linhas/totais do filtro anterior como se fossem dela.
+        placeholderData: (previous, previousQuery) =>
+            previousQuery?.queryKey[5] === sourceId && previousQuery?.queryKey[6] === accountId ? previous : undefined,
         retry: false,
     })
 
