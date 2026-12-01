@@ -10,6 +10,8 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.WindowConstants;
@@ -19,6 +21,7 @@ final class ConnectorManagerFrame extends JFrame {
     private final JLabel stateValue = new JLabel("Carregando…");
     private final JLabel lastRunValue = new JLabel("—");
     private final JLabel lastResultValue = new JLabel("—");
+    private final JLabel sourcesValue = new JLabel("—");
     private final JLabel message = new JLabel(" ");
     private final JButton refresh = new JButton("Atualizar status");
     private final JButton validate = new JButton("Validar configuração");
@@ -27,7 +30,9 @@ final class ConnectorManagerFrame extends JFrame {
     private final JButton start = new JButton("Iniciar");
     private final JButton stop = new JButton("Parar");
     private final JButton restart = new JButton("Reiniciar");
+    private final JButton sourcesDetails = new JButton("Ver fontes");
     private ConnectorManagerStatus lastStatus;
+    private ConnectorManagerConfiguredSources lastSources = ConnectorManagerConfiguredSources.unavailable();
     private boolean lifecycleInFlight;
 
     ConnectorManagerFrame(ConnectorManagerService service) {
@@ -35,7 +40,7 @@ final class ConnectorManagerFrame extends JFrame {
         this.service = service;
 
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
-        setSize(700, 360);
+        setSize(720, 410);
         setLocationByPlatform(true);
         setLayout(new BorderLayout(12, 12));
 
@@ -57,9 +62,14 @@ final class ConnectorManagerFrame extends JFrame {
         status.add(row("Runtime", stateValue));
         status.add(row("Última execução", lastRunValue));
         status.add(row("Último resultado", lastResultValue));
+        var sourcesRow = row("Fontes configuradas", sourcesValue);
+        sourcesDetails.setEnabled(false);
+        sourcesRow.add(sourcesDetails);
+        status.add(sourcesRow);
         status.add(row("Diretório", new JLabel(service.runtimeRoot().toString())));
         add(status, BorderLayout.CENTER);
 
+        sourcesDetails.addActionListener(event -> showConfiguredSources());
         refresh.addActionListener(event -> refreshStatus());
         validate.addActionListener(event -> validateConfiguration());
         install.addActionListener(event -> installRuntime());
@@ -92,16 +102,18 @@ final class ConnectorManagerFrame extends JFrame {
 
     private void refreshStatus() {
         busy(true, "Consultando o runtime…");
-        new SwingWorker<ConnectorManagerStatus, Void>() {
+        new SwingWorker<RefreshSnapshot, Void>() {
             @Override
-            protected ConnectorManagerStatus doInBackground() {
-                return service.status();
+            protected RefreshSnapshot doInBackground() {
+                return new RefreshSnapshot(service.status(), service.configuredSources());
             }
 
             @Override
             protected void done() {
                 try {
-                    applyStatus(get());
+                    var snapshot = get();
+                    applyStatus(snapshot.status());
+                    applyConfiguredSources(snapshot.sources());
                     message.setText(switch (lastStatus.state()) {
                         case STATUS_UNAVAILABLE -> "Abra o Manager como administrador para consultar o runtime.";
                         case INSTALLATION_INCOMPLETE -> "A instalação não foi concluída. Revise os arquivos e tente novamente.";
@@ -109,7 +121,9 @@ final class ConnectorManagerFrame extends JFrame {
                     });
                 } catch (Exception unavailable) {
                     lastStatus = null;
+                    lastSources = ConnectorManagerConfiguredSources.unavailable();
                     stateValue.setText("Indisponível");
+                    applyConfiguredSources(lastSources);
                     message.setText("Não foi possível consultar o runtime local.");
                 } finally {
                     busy(false, null);
@@ -272,6 +286,46 @@ final class ConnectorManagerFrame extends JFrame {
         }.execute();
     }
 
+    private void showConfiguredSources() {
+        if (!lastSources.available() || lastSources.sources().isEmpty()) {
+            return;
+        }
+
+        var text = new StringBuilder();
+        int index = 1;
+        for (var source : lastSources.sources()) {
+            text.append("Fonte ").append(index++).append('\n')
+                    .append("ID da fonte FINEMP: ").append(source.sourceId()).append('\n')
+                    .append("FINEMP: ").append(source.finempHost()).append("\n\n");
+        }
+
+        var area = new JTextArea(text.toString().trim());
+        area.setEditable(false);
+        area.setLineWrap(false);
+        area.setRows(Math.min(12, Math.max(4, lastSources.sources().size() * 3)));
+        area.setColumns(52);
+        area.setCaretPosition(0);
+
+        JOptionPane.showMessageDialog(
+                this,
+                new JScrollPane(area),
+                "Fontes configuradas",
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void applyConfiguredSources(ConnectorManagerConfiguredSources sources) {
+        lastSources = sources == null ? ConnectorManagerConfiguredSources.unavailable() : sources;
+        if (!lastSources.available()) {
+            sourcesValue.setText("Indisponível");
+            sourcesDetails.setEnabled(false);
+            return;
+        }
+
+        int count = lastSources.sources().size();
+        sourcesValue.setText(count == 1 ? "1 fonte" : count + " fontes");
+        sourcesDetails.setEnabled(count > 0 && !lifecycleInFlight);
+    }
+
     private void applyStatus(ConnectorManagerStatus status) {
         lastStatus = status;
         stateValue.setText(switch (status.state()) {
@@ -305,6 +359,7 @@ final class ConnectorManagerFrame extends JFrame {
     private void busy(boolean busy, String text) {
         refresh.setEnabled(!busy);
         validate.setEnabled(!busy);
+        sourcesDetails.setEnabled(!busy && lastSources.available() && !lastSources.sources().isEmpty());
         var controls = ConnectorManagerControlAvailability.forStatus(lastStatus);
         install.setEnabled(!busy && controls.installEnabled());
         update.setEnabled(!busy && controls.updateEnabled());
@@ -318,5 +373,10 @@ final class ConnectorManagerFrame extends JFrame {
         if (text != null) {
             message.setText(text);
         }
+    }
+
+    private record RefreshSnapshot(
+            ConnectorManagerStatus status,
+            ConnectorManagerConfiguredSources sources) {
     }
 }
