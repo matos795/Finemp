@@ -62,7 +62,7 @@ if (-not (Test-Path -LiteralPath $runtimeConfigPath -PathType Leaf)) {
     throw "Runtime do FINEMP Connector não encontrado."
 }
 
-$runtime = Get-Content -LiteralPath $runtimeConfigPath -Raw | ConvertFrom-Json
+$runtime = Get-Content -LiteralPath $runtimeConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ([string]::IsNullOrWhiteSpace($runtime.javaExePath) -or
     [string]::IsNullOrWhiteSpace($runtime.connectorJarPath) -or
     [string]::IsNullOrWhiteSpace($runtime.connectorPropertiesPath) -or
