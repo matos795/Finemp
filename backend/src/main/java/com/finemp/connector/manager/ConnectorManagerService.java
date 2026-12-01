@@ -408,6 +408,12 @@ final class ConnectorManagerService {
 
         var installation = profileInstaller.install(change);
         var observedStatus = status();
+        if (installation.exitCode() == 4) {
+            return new ConnectorManagerAddProfileResult(
+                    false,
+                    "A nova empresa não foi concluída e a restauração automática não pôde ser confirmada. Não sincronize até revisar o runtime local.",
+                    observedStatus);
+        }
         if (installation.exitCode() != 0) {
             return new ConnectorManagerAddProfileResult(
                     false,
