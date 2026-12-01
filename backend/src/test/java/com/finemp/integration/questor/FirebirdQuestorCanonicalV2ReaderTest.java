@@ -152,7 +152,7 @@ class FirebirdQuestorCanonicalV2ReaderTest {
                 assertThat(metadata.originEstablishmentCode()).isNull();
             });
 
-            assertThat(checked).hasValue(3);
+            assertThat(checked).hasValue(4);
             verify(provider).openConnection();
             verify(connection).rollback();
             verify(connection).close();
