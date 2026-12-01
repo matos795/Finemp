@@ -187,7 +187,7 @@ export function FinancialEntriesTable({
                                             Editar
                                         </button>
                                     ) : null}
-                                    {onDelete && canDelete(entry) ? (
+                                    {canManage && onDelete && canDelete(entry) ? (
                                         <>
                                             {" "}
                                             <button
@@ -213,7 +213,7 @@ export function FinancialEntriesTable({
                     <td colSpan={4}>Totais do filtro</td>
                     <td
                         className="n"
-                        colSpan={canManage ? 3 : 2}
+                        colSpan={showActions ? 3 : 2}
                         style={{ textAlign: "left" }}
                         title={PENDING_TITLE}
                     >
