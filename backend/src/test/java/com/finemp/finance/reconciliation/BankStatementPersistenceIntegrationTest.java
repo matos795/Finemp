@@ -53,7 +53,7 @@ class BankStatementPersistenceIntegrationTest {
     }
     @AfterEach void cleanup(){
         for(var company:List.of(owner,other)){
-            for(var table:List.of("financial_statement_action_receipts","financial_statement_import_receipts","financial_bank_statement_items","financial_entry_events","financial_entry_command_receipts","financial_entry_command_keys","financial_entries","business_partners","financial_periods","financial_bank_accounts","financial_categories","access_audit_events"))jdbc.update("DELETE FROM "+table+" WHERE company_id=?",company.getId());
+            for(var table:List.of("financial_statement_action_receipts","financial_statement_import_receipts","financial_bank_statement_items","financial_entry_events","financial_entry_command_receipts","financial_entry_command_keys","financial_entries","business_partners","operational_result_centers","financial_periods","financial_bank_accounts","financial_categories","access_audit_events"))jdbc.update("DELETE FROM "+table+" WHERE company_id=?",company.getId());
             jdbc.update("DELETE FROM company_access_grant_permissions WHERE company_access_grant_id IN (SELECT id FROM company_access_grants WHERE company_id=?)",company.getId());jdbc.update("DELETE FROM company_access_grants WHERE company_id=?",company.getId());companies.deleteById(company.getId());
         }
         for(var id:clientIds)clients.deleteById(id);for(var id:firmIds)firms.deleteById(id);users.deleteById(actor.getId());
@@ -602,6 +602,27 @@ class BankStatementPersistenceIntegrationTest {
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
     }
     private com.finemp.finance.reporting.OperationalDreMonthlyReadService.Line dreLine(com.finemp.finance.reporting.OperationalDreMonthlyReadService.Report report,OperationalDreLine line){return report.lines().stream().filter(l->l.line()==line).findFirst().orElseThrow();}
+    @Test void openTitlesListCarriesPartnerAndResultCenterNamesOfTheSameCompany()throws Exception{
+        var named=partners.saveAndFlush(new BusinessPartner(owner,new BusinessPartnerProfile(PartnerPersonType.LEGAL_ENTITY,"12ABC34501DE35","Synthetic Legal Name","Synthetic Trade",PartnerRole.BOTH,"","","","","","","","","","","","","","",true)));
+        var plain=partner(owner,"98ZYX76543WV39",true);var center=UUID.randomUUID();var base=LocalDate.of(2026,7,1);
+        jdbc.update("INSERT INTO operational_result_centers(id,company_id,parent_id,code,name,search_name,sort_key,active,version,type) VALUES(?,?,NULL,'7','Synthetic Center','synthetic center','0007',true,0,'ANALYTICAL')",center,owner.getId());
+        var withNames=entry(owner,bank);var withPlainPartner=entry(owner,bank);
+        jdbc.update("UPDATE financial_entries SET partner_id=?,result_center_id=?,due_date=? WHERE id=?",named.getId(),center,base.minusDays(2),withNames.getId());
+        jdbc.update("UPDATE financial_entries SET partner_id=?,due_date=? WHERE id=?",plain.getId(),base.minusDays(1),withPlainPartner.getId());
+        var items=openTitles.list(actor.getId(),owner.getId(),FinancialDirection.EXPENSE,base,com.finemp.finance.reporting.OpenTitlesAgingService.Scope.ALL,0,10).items();
+        var first=items.stream().filter(i->i.id().equals(withNames.getId())).findFirst().orElseThrow();
+        assertThat(first.partnerName()).isEqualTo("Synthetic Trade");assertThat(first.resultCenterCode()).isEqualTo("7");assertThat(first.resultCenterName()).isEqualTo("Synthetic Center");
+        var second=items.stream().filter(i->i.id().equals(withPlainPartner.getId())).findFirst().orElseThrow();
+        assertThat(second.partnerName()).isEqualTo("Synthetic homonym");assertThat(second.resultCenterCode()).isNull();assertThat(second.resultCenterName()).isNull();
+        var unassigned=items.stream().filter(i->i.id().equals(entry.getId())).findFirst().orElseThrow();assertThat(unassigned.partnerName()).isNull();
+        // Nomes nunca vêm de outra Company, mesmo com o mesmo documento.
+        var foreignPartner=partner(other,"12ABC34501DE35",true);jdbc.update("UPDATE financial_entries SET partner_id=? WHERE id=?",foreignPartner.getId(),foreignEntry.getId());
+        assertThat(items).noneMatch(i->i.id().equals(foreignEntry.getId()));
+        var route="/api/companies/"+owner.getId()+"/financial-reports/open-titles";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(route).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(new com.finemp.security.UserAccountPrincipal(actor))).param("direction","EXPENSE").param("asOf","2026-07-01").param("partnerId",named.getId().toString()))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].partnerName").value("Synthetic Trade"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].resultCenterCode").value("7")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].resultCenterName").value("Synthetic Center"));
+    }
     @Test void partnerSubtotalsSeparateHomonymsKeepUnassignedAndApplyTheSameFilters()throws Exception{
         var a=partner(owner,"12ABC34501DE35",true);var b=partner(owner,"98ZYX76543WV39",false);var foreign=partner(other,"12ABC34501DE35",true);
         var first=entry(owner,bank);var secondEntry=entry(owner,bank);var third=entry(owner,bank);var base=LocalDate.of(2026,7,1);

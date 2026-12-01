@@ -2117,6 +2117,9 @@ paths:
                         partnerId: {type: string, format: uuid, nullable: true}
                         resultCenterId: {type: string, format: uuid, nullable: true}
                         version: {type: integer, format: int64}
+                        partnerName: {type: string, nullable: true, description: Nome fantasia ou razão social do parceiro da mesma Company (mesma regra de listOpenTitlePartnerTotals).}
+                        resultCenterCode: {type: string, nullable: true, description: Código do centro de resultado da mesma Company.}
+                        resultCenterName: {type: string, nullable: true, description: Nome do centro de resultado da mesma Company.}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}

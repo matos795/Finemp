@@ -31,7 +31,7 @@ public class OpenTitlesReadService {
         if(partnerId!=null){where+=" AND partner_id=:partner";args.addValue("partner",partnerId);}
         if(unassignedPartner)where+=" AND partner_id IS NULL";
         long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(*)"+where,args,Long.class));args.addValue("limit",size).addValue("offset",(long)page*size);
-        var rows=jdbc.query("SELECT *,CAST(:asOf AS date)-due_date AS days_late"+where+" ORDER BY due_date ASC,id ASC LIMIT :limit OFFSET :offset",args,(rs,n)->view(rs));
+        var rows=jdbc.query("SELECT *,CAST(:asOf AS date)-due_date AS days_late"+NAMES+where+" ORDER BY due_date ASC,id ASC LIMIT :limit OFFSET :offset",args,(rs,n)->view(rs));
         return new PagedResponse<>(rows,page,size,total,(int)Math.min(Integer.MAX_VALUE,(total+size-1)/size));
     }
     public PagedResponse<PartnerTotal> byPartner(UUID actor,UUID company,FinancialDirection direction,LocalDate asOf,OpenTitlesAgingService.Scope scope,OpenTitlesAgingService.Band band,int page,int size){
@@ -52,7 +52,11 @@ public class OpenTitlesReadService {
         return new Selection(where,args);
     }
     private record Selection(String where,MapSqlParameterSource args){}
+    /** Nomes para exibição, sempre da mesma Company do título (mesma regra de nome do subtotal por parceiro). */
+    private static final String NAMES=",(SELECT COALESCE(NULLIF(p.trade_name,''),p.name) FROM business_partners p WHERE p.company_id=financial_entries.company_id AND p.id=financial_entries.partner_id) AS partner_name"
+            +",(SELECT c.code FROM operational_result_centers c WHERE c.company_id=financial_entries.company_id AND c.id=financial_entries.result_center_id) AS result_center_code"
+            +",(SELECT c.name FROM operational_result_centers c WHERE c.company_id=financial_entries.company_id AND c.id=financial_entries.result_center_id) AS result_center_name";
     public record PartnerTotal(UUID partnerId,String partnerName,long titleCount,@JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal nominalAmount){}
-    private View view(ResultSet rs)throws SQLException{int days=rs.getInt("days_late");return new View(rs.getObject("id",UUID.class),rs.getString("description"),FinancialDirection.valueOf(rs.getString("direction")),rs.getBigDecimal("nominal_amount"),YearMonth.parse(rs.getString("competence")).toString(),rs.getObject("due_date",LocalDate.class),rs.getObject("payment_date",LocalDate.class),days,OpenTitlesAgingService.Band.forDays(days),rs.getObject("bank_account_id",UUID.class),rs.getObject("partner_id",UUID.class),rs.getObject("result_center_id",UUID.class),rs.getLong("version"),rs.getString("document_number"),rs.getObject("document_date",LocalDate.class),rs.getObject("category_id",UUID.class));}
-    public record View(UUID id,String description,FinancialDirection direction,@JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal nominalAmount,String competence,LocalDate dueDate,LocalDate paymentDate,int daysLate,OpenTitlesAgingService.Band band,UUID bankAccountId,UUID partnerId,UUID resultCenterId,long version,String documentNumber,LocalDate documentDate,UUID categoryId){}
+    private View view(ResultSet rs)throws SQLException{int days=rs.getInt("days_late");return new View(rs.getObject("id",UUID.class),rs.getString("description"),FinancialDirection.valueOf(rs.getString("direction")),rs.getBigDecimal("nominal_amount"),YearMonth.parse(rs.getString("competence")).toString(),rs.getObject("due_date",LocalDate.class),rs.getObject("payment_date",LocalDate.class),days,OpenTitlesAgingService.Band.forDays(days),rs.getObject("bank_account_id",UUID.class),rs.getObject("partner_id",UUID.class),rs.getObject("result_center_id",UUID.class),rs.getLong("version"),rs.getString("document_number"),rs.getObject("document_date",LocalDate.class),rs.getObject("category_id",UUID.class),rs.getString("partner_name"),rs.getString("result_center_code"),rs.getString("result_center_name"));}
+    public record View(UUID id,String description,FinancialDirection direction,@JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal nominalAmount,String competence,LocalDate dueDate,LocalDate paymentDate,int daysLate,OpenTitlesAgingService.Band band,UUID bankAccountId,UUID partnerId,UUID resultCenterId,long version,String documentNumber,LocalDate documentDate,UUID categoryId,String partnerName,String resultCenterCode,String resultCenterName){}
 }
