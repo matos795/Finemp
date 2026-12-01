@@ -19,9 +19,18 @@ final class ConnectorManagerService {
     private final ConnectorManagerProcessInvoker invoker;
     private final ConnectorManagerInstaller installer;
     private final ConnectorManagerUpdater updater;
+    private final ConnectorManagerProfileEditor profileEditor;
+    private final ConnectorManagerProfileInstaller profileInstaller;
 
     ConnectorManagerService(Path runtimeRoot, String powershellExecutable, ConnectorManagerProcessInvoker invoker) {
-        this(runtimeRoot, powershellExecutable, invoker, ConnectorManagerInstaller.unavailable(), ConnectorManagerUpdater.unavailable());
+        this(
+                runtimeRoot,
+                powershellExecutable,
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable());
     }
 
     ConnectorManagerService(
@@ -29,7 +38,14 @@ final class ConnectorManagerService {
             String powershellExecutable,
             ConnectorManagerProcessInvoker invoker,
             ConnectorManagerInstaller installer) {
-        this(runtimeRoot, powershellExecutable, invoker, installer, ConnectorManagerUpdater.unavailable());
+        this(
+                runtimeRoot,
+                powershellExecutable,
+                invoker,
+                installer,
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable());
     }
 
     ConnectorManagerService(
@@ -38,12 +54,32 @@ final class ConnectorManagerService {
             ConnectorManagerProcessInvoker invoker,
             ConnectorManagerInstaller installer,
             ConnectorManagerUpdater updater) {
+        this(
+                runtimeRoot,
+                powershellExecutable,
+                invoker,
+                installer,
+                updater,
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable());
+    }
+
+    ConnectorManagerService(
+            Path runtimeRoot,
+            String powershellExecutable,
+            ConnectorManagerProcessInvoker invoker,
+            ConnectorManagerInstaller installer,
+            ConnectorManagerUpdater updater,
+            ConnectorManagerProfileEditor profileEditor,
+            ConnectorManagerProfileInstaller profileInstaller) {
         if (runtimeRoot == null
                 || powershellExecutable == null
                 || powershellExecutable.isBlank()
                 || invoker == null
                 || installer == null
-                || updater == null) {
+                || updater == null
+                || profileEditor == null
+                || profileInstaller == null) {
             throw new IllegalArgumentException("Invalid Connector Manager local configuration.");
         }
         this.runtimeRoot = runtimeRoot.toAbsolutePath().normalize();
@@ -51,6 +87,8 @@ final class ConnectorManagerService {
         this.invoker = invoker;
         this.installer = installer;
         this.updater = updater;
+        this.profileEditor = profileEditor;
+        this.profileInstaller = profileInstaller;
     }
 
     static ConnectorManagerService system(Path runtimeRoot, Path powershellExecutable, Path distributionRoot) {
@@ -79,6 +117,20 @@ final class ConnectorManagerService {
                                 .resolve("windows")
                                 .resolve("connector-windows-update.ps1"),
                         runtimeRoot,
+                        ConnectorManagerProcessInvoker.installationSystem()),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.system(
+                        normalizedPowershell,
+                        distributionRoot.toAbsolutePath().normalize()
+                                .resolve("windows")
+                                .resolve("connector-windows-add-profile.ps1"),
+                        runtimeRoot,
+                        ConnectorManagerSecretStager.system(
+                                normalizedPowershell,
+                                distributionRoot.toAbsolutePath().normalize()
+                                        .resolve("windows")
+                                        .resolve("connector-manager-stage-profile-secret.ps1"),
+                                invoker),
                         ConnectorManagerProcessInvoker.installationSystem()));
     }
 
@@ -312,6 +364,85 @@ final class ConnectorManagerService {
                 existingStatus.state() == ConnectorManagerStatus.State.RUNNING
                         ? "Runtime atualizado e em execução."
                         : "Runtime atualizado. O estado parado foi preservado.",
+                observedStatus);
+    }
+
+    ConnectorManagerAddProfileResult addProfile(ConnectorManagerAddProfileRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Add-profile request is required.");
+        }
+
+        var existingStatus = status();
+        if (existingStatus.state() == ConnectorManagerStatus.State.NOT_INSTALLED
+                || existingStatus.state() == ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE) {
+            return new ConnectorManagerAddProfileResult(
+                    false,
+                    "Instale o runtime do FINEMP Connector antes de adicionar outra empresa.",
+                    existingStatus);
+        }
+        if (existingStatus.state() == ConnectorManagerStatus.State.STATUS_UNAVAILABLE
+                || existingStatus.state() == ConnectorManagerStatus.State.UNKNOWN) {
+            return new ConnectorManagerAddProfileResult(
+                    false,
+                    "Não foi possível confirmar o runtime. Abra o Manager como administrador e tente novamente.",
+                    existingStatus);
+        }
+
+        Path configPath = runtimeRoot.resolve(PROPERTIES);
+        if (!Files.isRegularFile(configPath)) {
+            return new ConnectorManagerAddProfileResult(
+                    false,
+                    "A configuração instalada do Connector não foi encontrada.",
+                    existingStatus);
+        }
+
+        ConnectorManagerProfileEditor.ProfileChange change;
+        try {
+            change = profileEditor.prepare(configPath, request);
+        } catch (IllegalArgumentException invalid) {
+            return new ConnectorManagerAddProfileResult(
+                    false,
+                    "Não foi possível preparar a nova empresa. Confira a fonte selecionada e a configuração local.",
+                    existingStatus);
+        }
+
+        var installation = profileInstaller.install(change);
+        var observedStatus = status();
+        if (installation.exitCode() == 4) {
+            return new ConnectorManagerAddProfileResult(
+                    false,
+                    "A nova empresa não foi concluída e a restauração automática não pôde ser confirmada. Não sincronize até revisar o runtime local.",
+                    observedStatus);
+        }
+        if (installation.exitCode() != 0) {
+            return new ConnectorManagerAddProfileResult(
+                    false,
+                    "A nova empresa não foi adicionada. A configuração anterior foi preservada ou restaurada.",
+                    observedStatus);
+        }
+
+        if (existingStatus.state() == ConnectorManagerStatus.State.RUNNING
+                && observedStatus.state() != ConnectorManagerStatus.State.RUNNING) {
+            return new ConnectorManagerAddProfileResult(
+                    false,
+                    "A nova empresa foi aplicada, mas o Connector não voltou a executar. Revise o status local.",
+                    observedStatus);
+        }
+
+        if (existingStatus.state() != ConnectorManagerStatus.State.RUNNING
+                && observedStatus.state() != ConnectorManagerStatus.State.STOPPED
+                && observedStatus.state() != ConnectorManagerStatus.State.FAILED) {
+            return new ConnectorManagerAddProfileResult(
+                    false,
+                    "A nova empresa foi aplicada, mas não foi possível confirmar o estado parado do Connector.",
+                    observedStatus);
+        }
+
+        return new ConnectorManagerAddProfileResult(
+                true,
+                existingStatus.state() == ConnectorManagerStatus.State.RUNNING
+                        ? "Empresa adicionada ao Connector e runtime em execução."
+                        : "Empresa adicionada ao Connector. O estado parado foi preservado.",
                 observedStatus);
     }
 

@@ -74,6 +74,8 @@ jobs:
           mkdir -p target/connector-distribution/windows
           cp ../scripts/windows/connector-windows-install.ps1 target/connector-distribution/windows/
           cp ../scripts/windows/connector-manager-stage-secrets.ps1 target/connector-distribution/windows/
+          cp ../scripts/windows/connector-manager-stage-profile-secret.ps1 target/connector-distribution/windows/
+          cp ../scripts/windows/connector-windows-add-profile.ps1 target/connector-distribution/windows/
           cp ../scripts/windows/connector-windows-run.ps1 target/connector-distribution/windows/
           cp ../scripts/windows/connector-windows-control.ps1 target/connector-distribution/windows/
           cp ../scripts/windows/connector-windows-update.ps1 target/connector-distribution/windows/
