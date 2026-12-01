@@ -6,9 +6,44 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class ConnectorManagerProcessInvokerTest {
+
+    @Test
+    void environmentOverrideReachesOnlyTheChildProcess() {
+        var invoker = new ConnectorManagerProcessInvoker.SystemProcessInvoker(
+                Duration.ofSeconds(5), 64 * 1024);
+        String secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        var command = List.of(
+                javaExecutable(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                EnvironmentProbe.class.getName());
+
+        var result = invoker.invoke(
+                command,
+                Map.of("FINEMP_CONNECTOR_TEST_TOKEN", secret));
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout().trim()).isEqualTo("present:43");
+        assertThat(String.join(" ", command)).doesNotContain(secret);
+        assertThat(System.getenv("FINEMP_CONNECTOR_TEST_TOKEN")).isNull();
+    }
+
+    @Test
+    void rejectsArbitraryEnvironmentNames() {
+        var invoker = new ConnectorManagerProcessInvoker.SystemProcessInvoker(
+                Duration.ofSeconds(5), 64 * 1024);
+
+        var result = invoker.invoke(
+                List.of(javaExecutable(), "-version"),
+                Map.of("PATH", "private"));
+
+        assertThat(result.exitCode()).isEqualTo(3);
+        assertThat(result.toString()).doesNotContain("private");
+    }
 
     @Test
     void timeoutTerminatesDescendantsThatKeepOutputPipesOpen() {
@@ -31,6 +66,13 @@ class ConnectorManagerProcessInvokerTest {
                 ? "java.exe"
                 : "java";
         return Path.of(System.getProperty("java.home"), "bin", executable).toString();
+    }
+
+    public static final class EnvironmentProbe {
+        public static void main(String[] args) {
+            String value = System.getenv("FINEMP_CONNECTOR_TEST_TOKEN");
+            System.out.print(value == null ? "missing" : "present:" + value.length());
+        }
     }
 
     public static final class PipeHoldingParent {
