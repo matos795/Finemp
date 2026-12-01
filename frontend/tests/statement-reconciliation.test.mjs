@@ -150,3 +150,14 @@ test("create-entry endpoint receives classification fields but never reconstruct
   assert.equal("nominalAmount" in body.values, false)
   assert.equal("bankAccountId" in body.values, false)
 })
+
+
+test("statements screen does not advertise unavailable bulk reconciliation", () => {
+  const screen = readFileSync(
+    new URL("../src/features/statements/pages/statements-page.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.doesNotMatch(screen, /Aceitar todas as sugestões/)
+  assert.doesNotMatch(screen, /Conciliação em lote ainda não está disponível/)
+})
