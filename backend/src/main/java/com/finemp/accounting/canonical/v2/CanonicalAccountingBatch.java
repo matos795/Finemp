@@ -50,6 +50,33 @@ public record CanonicalAccountingBatch(
             ExternalCompanyIdentity observedIdentity,
             SourceCapabilities capabilities,
             CanonicalChartSnapshot chart,
+            CanonicalEntriesDataset entries,
+            List<CanonicalAccountDailyDebitCreditTotals> dailyTotals,
+            List<CanonicalAccountMonthlyDebitCreditTotals> monthlyTotals,
+            List<CanonicalOriginCatalogEntry> originCatalog,
+            List<CanonicalEntryParticipants> participants,
+            List<CanonicalEntryCostAllocation> costAllocations,
+            CanonicalTrialBalanceSnapshot trialBalance) {
+        this(
+                contractVersion,
+                observedIdentity,
+                capabilities,
+                chart,
+                null,
+                entries,
+                dailyTotals,
+                monthlyTotals,
+                originCatalog,
+                participants,
+                costAllocations,
+                trialBalance);
+    }
+
+    public CanonicalAccountingBatch(
+            int contractVersion,
+            ExternalCompanyIdentity observedIdentity,
+            SourceCapabilities capabilities,
+            CanonicalChartSnapshot chart,
             List<CanonicalObservedAccountDescriptor> observedAccountDescriptors,
             CanonicalEntriesDataset entries,
             List<CanonicalAccountDailyDebitCreditTotals> dailyTotals,
