@@ -156,7 +156,7 @@ final class ConnectorManagerFrame extends JFrame {
             return;
         }
 
-        var java = chooseFile(
+        var javaExe = chooseFile(
                 "Selecione o Java 21 (java.exe)",
                 java.nio.file.Path.of(
                         System.getProperty("java.home"),
@@ -164,7 +164,7 @@ final class ConnectorManagerFrame extends JFrame {
                         System.getProperty("os.name", "").toLowerCase().contains("windows")
                                 ? "java.exe"
                                 : "java"));
-        if (java == null) return;
+        if (javaExe == null) return;
 
         var connectorJar = chooseFile(
                 "Selecione o Connector JAR",
@@ -186,7 +186,7 @@ final class ConnectorManagerFrame extends JFrame {
             return;
         }
 
-        installRuntime(new ConnectorManagerInstallRequest(java, connectorJar, config));
+        installRuntime(new ConnectorManagerInstallRequest(javaExe, connectorJar, config));
     }
 
     private java.nio.file.Path chooseFile(String title, java.nio.file.Path suggested) {
