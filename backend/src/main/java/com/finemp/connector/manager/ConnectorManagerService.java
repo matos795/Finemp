@@ -12,6 +12,7 @@ final class ConnectorManagerService {
     private static final String RUNNER = "connector-windows-run.ps1";
     private static final String INSTALLER = "connector-windows-install.ps1";
     private static final String RUNTIME = "connector-windows-runtime.json";
+    private static final String INSTALL_STATE = "connector-windows-install.state";
     private static final Pattern JAVA_21 = Pattern.compile("\\bversion\\s+\\\"21(?:\\.|\\\")");
 
     private final Path runtimeRoot;
@@ -66,7 +67,7 @@ final class ConnectorManagerService {
     }
 
     ConnectorManagerStatus status() {
-        if (!runtimeFilesPresent()) {
+        if (!runtimeFilesPresent() || pendingInstallation()) {
             return new ConnectorManagerStatus(
                     ConnectorManagerStatus.State.NOT_INSTALLED, null, null, runtimeRoot);
         }
@@ -93,7 +94,7 @@ final class ConnectorManagerService {
     }
 
     ConnectorManagerInstallResult installRuntime(ConnectorManagerInstallRequest request) {
-        if (runtimeFilesPresent()) {
+        if (runtimeFilesPresent() && !pendingInstallation()) {
             return new ConnectorManagerInstallResult(
                     false,
                     "O runtime já está instalado. Use os controles de ciclo de vida.",
@@ -246,6 +247,19 @@ final class ConnectorManagerService {
         return Files.isRegularFile(runtimeRoot.resolve(CONTROL))
                 && Files.isRegularFile(runtimeRoot.resolve(RUNNER))
                 && Files.isRegularFile(runtimeRoot.resolve(RUNTIME));
+    }
+
+    private boolean pendingInstallation() {
+        Path state = runtimeRoot.resolve(INSTALL_STATE);
+        if (!Files.isRegularFile(state)) {
+            return false;
+        }
+        try {
+            return "pending".equalsIgnoreCase(Files.readString(state).trim());
+        } catch (IOException unavailable) {
+            // Fail conservative: an unreadable state marker never authorizes reinstall.
+            return false;
+        }
     }
 
     private boolean distributionFilesPresent() {
