@@ -42,7 +42,7 @@ public class ConnectorCompletionService {
         catch (StaleSyncClaimException stale) { throw new ConnectorWorkNotCurrentException(); }
         catch (SyncPublicationRejectedException rejected) {
             logConflictDiagnostic(rejected);
-            return failed(identity, attemptId, claim, rejected.getCode());
+            return failed(identity, attemptId, claim, rejected.getCode(), rejected.getDiagnosticCode());
         }
         catch (RuntimeException unavailable) { return failed(identity, attemptId, claim, SyncFailureCode.PUBLICATION_FAILED); }
         return new ConnectorCompletionOutcome(200, context.result(identity, attemptId));
@@ -77,7 +77,15 @@ public class ConnectorCompletionService {
         return failed(identity, attemptId, claim, decoder.decodeFailure(input));
     }
     private ConnectorCompletionOutcome failed(ConnectorIdentity identity, UUID attemptId, ClaimedSyncRun claim, SyncFailureCode code) {
-        var disposition = lifecycle.failIfCurrent(claim, code); // A separate transaction after the publication rolled back.
+        return failed(identity, attemptId, claim, code, null);
+    }
+    private ConnectorCompletionOutcome failed(
+            ConnectorIdentity identity,
+            UUID attemptId,
+            ClaimedSyncRun claim,
+            SyncFailureCode code,
+            AccountingConflictDiagnosticCode diagnosticCode) {
+        var disposition = lifecycle.failIfCurrent(claim, code, diagnosticCode); // A separate transaction after the publication rolled back.
         if (disposition == SyncFailureDisposition.STALE) throw new ConnectorWorkNotCurrentException();
         return new ConnectorCompletionOutcome(disposition == SyncFailureDisposition.RETRY_SCHEDULED ? 202 : 422, context.result(identity, attemptId));
     }
