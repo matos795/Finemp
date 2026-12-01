@@ -328,6 +328,30 @@ test("trial balance is an available exact-snapshot screen and never computes bal
   assert.match(source, /NOT_PUBLISHED/)
 })
 
+test("trial balance requests the header competence without confusing the selected published snapshot", () => {
+  const source = readFileSync(
+    new URL("../src/features/accounting-area/pages/trial-balance-screen.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.match(source, /permissions\.includes\("QUESTOR_SYNC"\)/)
+  assert.match(source, /selectedSource\?\.active === true/)
+  assert.match(source, /selectedSource\.type === "QUESTOR"/)
+  assert.match(source, /selectedSource\.connectionMode === "CONNECTOR"/)
+  assert.match(source, /targetStartDate = \`\$\{props\.competence\}-01\`/)
+  assert.match(source, /targetEndDate = lastDayOf\(props\.competence\)/)
+  assert.match(
+    source,
+    /requestSourceSync\([\s\S]*?submitted\.sourceId,[\s\S]*?submitted\.startDate,[\s\S]*?submitted\.endDate/,
+  )
+  assert.match(source, /targetSelectionKeyRef\.current === submitted\.selectionKey/)
+  assert.match(source, /targetSelectionKeyRef\.current !== submitted\.selectionKey/)
+  assert.match(source, /disabled=\{requestSync\.isPending \|\| requestSync\.isSuccess\}/)
+  assert.match(source, /Sincronizar competência/)
+  assert.match(source, /Atualizar períodos/)
+  assert.match(source, /getTrialBalancePeriods\(/)
+  assert.doesNotMatch(source, /requestSourceSync\([\s\S]*?period\?\.startDate/)
+})
+
 test("exact decimals are formatted in pt-BR without rounding", async () => {
   const { formatExactDecimal, isNegativeDecimal } = await import("../src/features/accounting-area/lib/exact-decimal.ts")
 
