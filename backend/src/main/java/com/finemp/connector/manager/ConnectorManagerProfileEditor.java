@@ -129,8 +129,42 @@ final class ConnectorManagerProfileEditor {
 
     private String render(LinkedHashMap<String, String> values) {
         var out = new StringBuilder();
-        values.forEach((key, value) -> out.append(key).append('=').append(value).append('\n'));
+        values.forEach((key, value) -> out
+                .append(escapeProperty(key, true))
+                .append('=')
+                .append(escapeProperty(value, false))
+                .append('\n'));
         return out.toString();
+    }
+
+    private String escapeProperty(String value, boolean key) {
+        var escaped = new StringBuilder(value.length() + 16);
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            switch (character) {
+                case '\\' -> escaped.append("\\\\");
+                case '\t' -> escaped.append("\\t");
+                case '\n' -> escaped.append("\\n");
+                case '\r' -> escaped.append("\\r");
+                case '\f' -> escaped.append("\\f");
+                case '=', ':', '#', '!' -> escaped.append('\\').append(character);
+                case ' ' -> {
+                    if (key || index == 0) {
+                        escaped.append("\\ ");
+                    } else {
+                        escaped.append(' ');
+                    }
+                }
+                default -> {
+                    if (character < 0x20) {
+                        escaped.append(String.format("\\u%04x", (int) character));
+                    } else {
+                        escaped.append(character);
+                    }
+                }
+            }
+        }
+        return escaped.toString();
     }
 
     record ProfileChange(String propertiesContent, String tokenReference, String connectorCredential) {
