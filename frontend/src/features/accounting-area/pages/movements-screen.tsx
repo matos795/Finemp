@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useSearchParams } from "react-router"
 import { Pager } from "../../../components/finemp/pager"
@@ -51,13 +51,28 @@ export function MovementsScreen(props: MovementsScreenProps) {
     // Razão por conta (#583): conta e fonte vêm da URL para abrir a partir de outras telas.
     const [searchParams, setSearchParams] = useSearchParams()
     const ledger = readLedgerParams(searchParams)
-    const accountId = ledger.accountId
+    // Só vale filtro de conta de uma fonte desta empresa (URL antiga de outra empresa não filtra).
+    const sourceKnown = ledger.sourceId !== null && sources.options.some((option) => option.id === ledger.sourceId)
+    const accountId = sourceKnown ? ledger.accountId : null
     const [accountLabel, setAccountLabel] = useState<{ accountId: string; label: string | null } | null>(null)
     const [chosenSource, setChosenSource] = useState<string | null>(null)
     // A fonte da URL (razão da conta) prevalece: Voltar/Avançar do navegador restauram conta e fonte juntas.
     const sourceId = effectiveSource(sources.options, ledger.sourceId ?? chosenSource)
     const [chosenRange, setRange] = useState<{ from: string; to: string } | null>(null)
-    const [page, setPage] = useState(0)
+    // A página pertence ao filtro: outra conta/fonte (inclusive por Voltar/Avançar) começa na página 1.
+    const filterKey = `${accountId ?? "-"}|${sourceId ?? "-"}`
+    const [pageState, setPageState] = useState({ key: filterKey, page: 0 })
+    const page = pageState.key === filterKey ? pageState.page : 0
+    const setPage = (next: number) => setPageState({ key: filterKey, page: next })
+
+    // Conta/fonte que não pertencem às fontes desta empresa saem da URL.
+    useEffect(() => {
+        if (sources.loading || sourceKnown || (ledger.accountId === null && ledger.sourceId === null)) return
+        const next = new URLSearchParams(searchParams)
+        next.delete("conta")
+        next.delete("fonte")
+        setSearchParams(next, { replace: true })
+    }, [sources.loading, sourceKnown, ledger.accountId, ledger.sourceId, searchParams, setSearchParams])
     const [open, setOpen] = useState<string | null>(null)
     const [composition, setComposition] = useState<MovementItem | null>(null)
     // Mesma chave do CoverageStatus: uma só consulta para a faixa e o período inicial.
