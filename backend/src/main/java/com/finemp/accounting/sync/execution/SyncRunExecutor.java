@@ -65,7 +65,10 @@ public class SyncRunExecutor {
             ClaimedSyncRun claim,
             SyncFailureCode code,
             AccountingConflictDiagnosticCode diagnosticCode) {
-        return switch (lifecycle.failIfCurrent(claim, code, diagnosticCode)) {
+        var disposition = diagnosticCode == null
+                ? lifecycle.failIfCurrent(claim, code)
+                : lifecycle.failIfCurrent(claim, code, diagnosticCode);
+        return switch (disposition) {
             case STALE -> SyncExecutionOutcome.STALE;
             case RETRY_SCHEDULED -> SyncExecutionOutcome.RETRY_SCHEDULED;
             case TERMINAL_FAILURE -> SyncExecutionOutcome.FAILED;
