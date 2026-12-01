@@ -110,7 +110,7 @@ export function ClassificationImportModal({
             onImported(
                 await confirmGestaoClassification(
                     companyId,
-                    sourceId,
+                    effectiveSourceId,
                     file,
                     preview,
                     allowReclassification,
