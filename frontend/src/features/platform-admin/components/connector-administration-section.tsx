@@ -563,15 +563,18 @@ export function ConnectorAdministrationSection({
                     confirmLabel="Revogar credencial"
                     busy={busy}
                     onCancel={() => setCredentialToRevoke(null)}
-                    onConfirm={() => void run(async () => {
-                        await revokeConnectorCredential(
-                            accountingFirmId,
-                            credentialToRevoke.id,
-                        )
+                    onConfirm={() => {
+                        const credential = credentialToRevoke
                         setCredentialToRevoke(null)
-                        await refreshCredentials()
-                        setMessage("Credencial revogada.")
-                    })}
+                        void run(async () => {
+                            await revokeConnectorCredential(
+                                accountingFirmId,
+                                credential.id,
+                            )
+                            await refreshCredentials()
+                            setMessage("Credencial revogada.")
+                        })
+                    }}
                 />
             ) : null}
         </section>
