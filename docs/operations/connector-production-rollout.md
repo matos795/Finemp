@@ -244,12 +244,14 @@ O Manager é somente a camada de preparação/UX:
 2. o Manager valida localmente que os arquivos existem;
 3. executa `java -version` e bloqueia qualquer Java diferente de 21;
 4. executa o Connector com `--validate` antes da elevação;
-5. após confirmação explícita, inicia um PowerShell separado com UAC;
-6. o processo elevado chama **somente** `windows/connector-windows-install.ps1` da mesma distribuição oficial;
-7. a senha da conta Windows continua sendo coletada pelo próprio PowerShell via `Read-Host -AsSecureString`;
-8. ao terminar, o Manager relê o status real do runtime.
+5. após confirmação explícita, chama o installer oficial em modo assistido (`-Elevate`);
+6. ainda no contexto da conta operacional, o installer sela os `FINEMP_CONNECTOR_*` em CLIXML/DPAPI temporário com ACL restrita;
+7. o próprio installer abre uma continuação PowerShell separada com UAC e passa **somente o caminho** do pacote DPAPI, nunca o valor dos secrets;
+8. a continuação elevada restaura os secrets apenas no ambiente daquele processo e executa o mesmo `windows/connector-windows-install.ps1`;
+9. a senha da conta Windows continua sendo coletada pelo próprio PowerShell via `Read-Host -AsSecureString`;
+10. o pacote DPAPI temporário é removido ao fim da tentativa e o Manager relê o status real do runtime.
 
-O Manager **não** recebe nem transporta senha Windows, token, senha Firebird ou JDBC em argumentos. Os valores `FINEMP_CONNECTOR_*` continuam no ambiente do processo da conta operacional e são selados pelo instalador/DPAPI.
+O Manager **não** recebe nem transporta senha Windows, token, senha Firebird ou JDBC em argumentos. Os valores `FINEMP_CONNECTOR_*` continuam entrando pelo ambiente da conta operacional; a travessia do UAC usa somente DPAPI da mesma conta e um caminho local não secreto.
 
 O fluxo assistido não reimplementa Task Scheduler, ACL, DPAPI, cópia de runtime ou política de restart em Java. Se os scripts oficiais `install/run/control` não estiverem juntos em `windows/`, a instalação é recusada antes de executar o binário selecionado.
 
