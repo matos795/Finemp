@@ -139,7 +139,8 @@ public class AccountingPublicationTransaction {
             var knownAccounts = publishV2Accounts(sourceId, source, accountAuthority, validated);
             int inserted = publishV2LegacyMovements(sourceId, knownAccounts, legacyRows);
 
-            persistV2Datasets(sourceId, validated);
+            var publicationAt = clock.instant();
+            persistV2Datasets(sourceId, run, validated, publicationAt);
 
             var completedAt = clock.instant();
             recordV2Coverage(sourceId, run, validated, completedAt);
@@ -308,21 +309,37 @@ public class AccountingPublicationTransaction {
         return inserts.size();
     }
 
-    private void persistV2Datasets(UUID sourceId, CanonicalAccountingBatch batch) {
+    private void persistV2Datasets(
+            UUID sourceId,
+            SyncRun run,
+            CanonicalAccountingBatch batch,
+            java.time.Instant publicationAt) {
         if (batch.entries() != null && batch.entries().metadata() != null) {
             for (var metadata : batch.entries().metadata()) {
                 canonicalV2Store.persistEntrySourceMetadata(sourceId, metadata);
             }
         }
         if (batch.dailyTotals() != null) {
-            for (var total : batch.dailyTotals()) {
-                canonicalV2Store.persistDailyTotals(sourceId, total);
-            }
+            canonicalV2Store.replaceDailyTotalsScope(
+                    sourceId,
+                    run.getStartDate(),
+                    run.getEndDate(),
+                    run.getId(),
+                    publicationAt,
+                    batch.dailyTotals());
         }
         if (batch.monthlyTotals() != null) {
-            for (var total : batch.monthlyTotals()) {
-                canonicalV2Store.persistMonthlyTotals(sourceId, total);
+            var interval = completeMonths(run.getStartDate(), run.getEndDate());
+            if (interval == null) {
+                throw rejected(SyncFailureCode.INVALID_PAYLOAD);
             }
+            canonicalV2Store.replaceMonthlyTotalsScope(
+                    sourceId,
+                    interval.from(),
+                    interval.to(),
+                    run.getId(),
+                    publicationAt,
+                    batch.monthlyTotals());
         }
         if (batch.originCatalog() != null) {
             for (var entry : batch.originCatalog()) {
@@ -330,7 +347,11 @@ public class AccountingPublicationTransaction {
             }
         }
         if (batch.trialBalance() != null) {
-            canonicalV2Store.persistTrialBalance(sourceId, batch.trialBalance());
+            canonicalV2Store.replaceTrialBalanceSnapshot(
+                    sourceId,
+                    run.getId(),
+                    publicationAt,
+                    batch.trialBalance());
         }
     }
 
