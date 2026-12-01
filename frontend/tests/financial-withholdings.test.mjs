@@ -47,6 +47,12 @@ test("withholdings modal exposes informed values without tax calculations", () =
   assert.doesNotMatch(modal, /parseFloat|Number\(|Math\./)
 })
 
+test("withholding modal has a visible close control and inline deletion confirmation", () => {
+  assert.match(modal, /aria-label="Fechar retenções"/)
+  assert.match(modal, /Excluir retenção/)
+  assert.doesNotMatch(modal, /ConfirmDialog/)
+})
+
 test("financial entries wire a real Retenções action", () => {
   assert.match(table, /Retenções/)
   assert.match(page, /FinancialEntryWithholdingsModal/)
