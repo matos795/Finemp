@@ -54,6 +54,8 @@ export function MovementsScreen(props: MovementsScreenProps) {
     // Só vale filtro de conta de uma fonte desta empresa (URL antiga de outra empresa não filtra).
     const sourceKnown = ledger.sourceId !== null && sources.options.some((option) => option.id === ledger.sourceId)
     const accountId = sourceKnown ? ledger.accountId : null
+    // Filtro na URL ainda não confirmado (fontes carregando ou com falha): não consulta sem a conta.
+    const ledgerPending = ledger.accountId !== null && !sourceKnown
     const [accountLabel, setAccountLabel] = useState<{ accountId: string; label: string | null } | null>(null)
     const [chosenSource, setChosenSource] = useState<string | null>(null)
     // A fonte da URL (razão da conta) prevalece: Voltar/Avançar do navegador restauram conta e fonte juntas.
@@ -67,12 +69,12 @@ export function MovementsScreen(props: MovementsScreenProps) {
 
     // Conta/fonte que não pertencem às fontes desta empresa saem da URL.
     useEffect(() => {
-        if (sources.loading || sourceKnown || (ledger.accountId === null && ledger.sourceId === null)) return
+        if (!sources.loaded || sourceKnown || (ledger.accountId === null && ledger.sourceId === null)) return
         const next = new URLSearchParams(searchParams)
         next.delete("conta")
         next.delete("fonte")
         setSearchParams(next, { replace: true })
-    }, [sources.loading, sourceKnown, ledger.accountId, ledger.sourceId, searchParams, setSearchParams])
+    }, [sources.loaded, sourceKnown, ledger.accountId, ledger.sourceId, searchParams, setSearchParams])
     const [open, setOpen] = useState<string | null>(null)
     const [composition, setComposition] = useState<MovementItem | null>(null)
     // Mesma chave do CoverageStatus: uma só consulta para a faixa e o período inicial.
@@ -98,7 +100,8 @@ export function MovementsScreen(props: MovementsScreenProps) {
                 page,
                 size: PAGE_SIZE,
             }),
-        enabled: companyId !== null && access.ledger && period.valid && !sources.loading && !coverage.isLoading,
+        enabled:
+            companyId !== null && access.ledger && period.valid && !sources.loading && !coverage.isLoading && !ledgerPending,
         placeholderData: (previous) => previous,
         retry: false,
     })
@@ -161,7 +164,16 @@ export function MovementsScreen(props: MovementsScreenProps) {
         )
     } else if (!period.valid) {
         body = <div className="empty">O início deve ser anterior ao fim.</div>
-    } else if (movements.isLoading || sources.loading || coverage.isLoading) {
+    } else if (ledgerPending && sources.failed) {
+        body = (
+            <div className="empty">
+                Não foi possível confirmar a fonte contábil da conta.{" "}
+                <button type="button" className="lnk" onClick={() => sources.retry()}>
+                    Tentar de novo
+                </button>
+            </div>
+        )
+    } else if (movements.isLoading || sources.loading || coverage.isLoading || ledgerPending) {
         body = <div className="empty">Carregando…</div>
     } else if (movements.isError) {
         body = (

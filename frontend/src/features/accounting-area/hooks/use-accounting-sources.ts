@@ -43,6 +43,10 @@ export function useAccountingSources(companyId: string | null, permissions: read
         options,
         items: sources.data ?? [],
         loading: companyId !== null && canReadSources && sources.isLoading,
+        /** Descoberta concluída com sucesso: só então a ausência de uma fonte é um fato. */
+        loaded: sources.isSuccess,
+        failed: sources.isError,
+        retry: () => void sources.refetch(),
     }
 }
 
