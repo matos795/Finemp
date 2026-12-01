@@ -108,6 +108,8 @@ export function DiagScreen(props: DiagScreenProps) {
     const range = diagnosticsPeriod(chosenRange, props.competence)
     const startDate = `${range.from}-01`
     const endDate = lastDayOf(range.to)
+    const trialBalanceStartDate = `${range.to}-01`
+    const trialBalanceEndDate = lastDayOf(range.to)
     const validRange = range.from <= range.to
 
     const dre = useQuery({
@@ -146,15 +148,15 @@ export function DiagScreen(props: DiagScreenProps) {
                 "trial-balance",
                 companyId,
                 source.id,
-                startDate,
-                endDate,
+                trialBalanceStartDate,
+                trialBalanceEndDate,
                 "diagnostic",
             ),
             queryFn: () =>
                 getTrialBalance(companyId as string, {
                     accountingSourceId: source.id,
-                    startDate,
-                    endDate,
+                    startDate: trialBalanceStartDate,
+                    endDate: trialBalanceEndDate,
                     page: 0,
                     size: 1,
                 }),
@@ -193,7 +195,8 @@ export function DiagScreen(props: DiagScreenProps) {
     const accountsInput = loaded(accounts, access.chart)
     const readableInput = loaded(readable, access.chart || access.ledger)
     let chartInput: Parameters<typeof chartCheck>[0]
-    if (readableInput.state !== "ok") chartInput = readableInput
+    if (!access.chart) chartInput = { state: "forbidden" }
+    else if (readableInput.state !== "ok") chartInput = readableInput
     else if (charts.some((chart) => chart.isLoading)) chartInput = { state: "loading" }
     else if (charts.some((chart) => apiErrorStatus(chart.error) === 403)) chartInput = { state: "forbidden" }
     else if (charts.some((chart) => chart.isError)) chartInput = { state: "error" }
@@ -265,7 +268,7 @@ export function DiagScreen(props: DiagScreenProps) {
                                     contas importadas e sincronizações). Nenhum valor é recalculado na tela.
                                 </p>
                                 <p className="info-p">
-                                    O Balancete oficial já pode ser verificado. As conferências Ativo = Passivo + PL e
+                                    O Balancete oficial da competência final já pode ser verificado. As conferências Ativo = Passivo + PL e
                                     DRE × resultado continuam Em breve porque ainda exigem classificação patrimonial e
                                     semântica de encerramento confirmadas.
                                 </p>
