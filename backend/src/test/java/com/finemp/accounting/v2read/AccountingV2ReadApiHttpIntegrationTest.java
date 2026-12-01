@@ -335,6 +335,110 @@ class AccountingV2ReadApiHttpIntegrationTest {
     }
 
     @Test
+    void aggregateApisExposeOnlyTheCurrentSourceRevision() throws Exception {
+        var start = LocalDate.parse("2026-03-01");
+        var end = LocalDate.parse("2026-03-31");
+        var run1 = completedSyncRun(source, start, end);
+        var run2 = completedSyncRun(source, start, end);
+
+        store.replaceDailyTotalsScope(
+                source.getId(),
+                start,
+                end,
+                run1,
+                Instant.parse("2026-04-01T10:00:00Z"),
+                java.util.List.of(new CanonicalAccountDailyDebitCreditTotals(
+                        "1", "10", LocalDate.parse("2026-03-10"), "LN",
+                        new BigDecimal("1.0000"), BigDecimal.ZERO)));
+        store.replaceDailyTotalsScope(
+                source.getId(),
+                start,
+                end,
+                run2,
+                Instant.parse("2026-04-02T10:00:00Z"),
+                java.util.List.of(new CanonicalAccountDailyDebitCreditTotals(
+                        "1", "10", LocalDate.parse("2026-03-10"), "LN",
+                        new BigDecimal("9.0000"), BigDecimal.ZERO)));
+
+        store.replaceMonthlyTotalsScope(
+                source.getId(),
+                start,
+                end,
+                run1,
+                Instant.parse("2026-04-01T10:00:00Z"),
+                java.util.List.of(new CanonicalAccountMonthlyDebitCreditTotals(
+                        "1", "10", YearMonth.of(2026, 3), "LN",
+                        new BigDecimal("1.0000"), BigDecimal.ZERO)));
+        store.replaceMonthlyTotalsScope(
+                source.getId(),
+                start,
+                end,
+                run2,
+                Instant.parse("2026-04-02T10:00:00Z"),
+                java.util.List.of(new CanonicalAccountMonthlyDebitCreditTotals(
+                        "1", "10", YearMonth.of(2026, 3), "LN",
+                        new BigDecimal("9.0000"), BigDecimal.ZERO)));
+
+        var firstBalance = new CanonicalTrialBalanceSnapshot(
+                start,
+                end,
+                java.util.List.of(new CanonicalTrialBalanceRow(
+                        "10",
+                        new BigDecimal("10.0000"),
+                        new BigDecimal("1.0000"),
+                        BigDecimal.ZERO,
+                        new BigDecimal("1.0000"),
+                        new BigDecimal("11.0000"))));
+        var revisedBalance = new CanonicalTrialBalanceSnapshot(
+                start,
+                end,
+                java.util.List.of(new CanonicalTrialBalanceRow(
+                        "10",
+                        new BigDecimal("10.0000"),
+                        new BigDecimal("9.0000"),
+                        BigDecimal.ZERO,
+                        new BigDecimal("9.0000"),
+                        new BigDecimal("19.0000"))));
+        store.replaceTrialBalanceSnapshot(
+                source.getId(), run1, Instant.parse("2026-04-01T10:00:00Z"), firstBalance);
+        store.replaceTrialBalanceSnapshot(
+                source.getId(), run2, Instant.parse("2026-04-02T10:00:00Z"), revisedBalance);
+
+        mvc.perform(totals("DAILY", "2026-03-01", "2026-03-31").with(as(ledgerReader)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].debitTotal").value("9.0000"));
+        mvc.perform(totals("MONTHLY", "2026-03-01", "2026-03-31").with(as(ledgerReader)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].debitTotal").value("9.0000"));
+
+        mvc.perform(trialBalance(source, "2026-03-01", "2026-03-31").with(as(ledgerReader)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].closingBalance").value("19.0000"));
+
+        mvc.perform(trialBalancePeriods(source).with(as(ledgerReader)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].startDate").value("2026-03-01"))
+                .andExpect(jsonPath("$.items[0].endDate").value("2026-03-31"));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM accounting_daily_debit_credit_totals WHERE accounting_source_id = ?",
+                Long.class,
+                source.getId())).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM accounting_monthly_debit_credit_totals WHERE accounting_source_id = ?",
+                Long.class,
+                source.getId())).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM accounting_trial_balance_snapshots WHERE accounting_source_id = ?",
+                Long.class,
+                source.getId())).isEqualTo(2);
+    }
+
+    @Test
     void totalsRejectAmbiguousRequests() throws Exception {
         mvc.perform(totals("MONTHLY", "2026-03-02", "2026-03-31").with(as(ledgerReader)))
                 .andExpect(status().isBadRequest());
@@ -704,6 +808,30 @@ class AccountingV2ReadApiHttpIntegrationTest {
 
     private MockHttpServletRequestBuilder movementsInMarch() {
         return get(MOVEMENTS, company.getId()).param("startDate", "2026-03-01").param("endDate", "2026-03-31");
+    }
+
+    private UUID completedSyncRun(AccountingSource target, LocalDate startDate, LocalDate endDate) {
+        var runId = UUID.randomUUID();
+        var requestedAt = Instant.parse("2026-03-01T00:00:00Z");
+        var finishedAt = requestedAt.plusSeconds(1);
+        jdbc.update(
+                """
+                INSERT INTO sync_runs(
+                    id, accounting_source_id, requested_by_user_id, idempotency_key,
+                    mode, status, start_date, end_date, requested_at, started_at, finished_at,
+                    read_count, imported_count, skipped_count, version)
+                VALUES (?, ?, ?, ?, 'INITIAL', 'SUCCEEDED', ?, ?, ?, ?, ?, 0, 0, 0, 0)
+                """,
+                runId,
+                target.getId(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                startDate,
+                endDate,
+                requestedAt,
+                requestedAt,
+                finishedAt);
+        return runId;
     }
 
     private AccountingAccount chartAccount(
