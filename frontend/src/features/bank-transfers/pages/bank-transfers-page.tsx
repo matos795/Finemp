@@ -11,6 +11,7 @@ import { useCompanyPage } from "../../../lib/api/use-company-page"
 import { formatExactCurrency, formatIsoDate } from "../../../lib/formatters/decimal"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { listBankAccounts } from "../../bank-accounts/api/bank-accounts-api"
+import { loadAllPages } from "../../financial-entries/api/financial-catalogs-api"
 import {
     createBankTransfer,
     deleteBankTransfer,
@@ -230,10 +231,11 @@ function TransferDialog({
 
     const accounts = useQuery({
         queryKey: ["bank-transfers", companyId, "accounts"] as const,
-        queryFn: () => listBankAccounts(companyId, { page: 0, size: 100 }),
+        // Todas as páginas: contas ativas podem estar além das 100 primeiras.
+        queryFn: () => loadAllPages((page) => listBankAccounts(companyId, { page, size: 100 })),
         retry: false,
     })
-    const activeAccounts = (accounts.data?.items ?? []).filter((account) => account.active)
+    const activeAccounts = (accounts.data ?? []).filter((account) => account.active)
 
     const save = useMutation({
         mutationFn: (values: BankTransferValues) => {
@@ -330,7 +332,7 @@ function TransferDialog({
             {error ? <div className="alert e">{error}</div> : null}
 
             <div className="ma">
-                <button className="btn sec" type="button" onClick={onClose}>
+                <button className="btn sec" type="button" disabled={save.isPending} onClick={onClose}>
                     Cancelar
                 </button>
                 <button className="btn" type="button" disabled={save.isPending} onClick={submit}>
