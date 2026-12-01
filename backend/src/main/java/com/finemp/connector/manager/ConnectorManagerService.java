@@ -10,6 +10,7 @@ final class ConnectorManagerService {
     private static final String RUNNER = "connector-windows-run.ps1";
     private static final String RUNTIME = "connector-windows-runtime.json";
     private static final String INSTALLATION_MARKER = "connector-windows-installation.complete";
+    private static final String INSTALLATION_PENDING_MARKER = "connector-windows-installation.pending";
 
     private final Path runtimeRoot;
     private final String powershellExecutable;
@@ -79,9 +80,11 @@ final class ConnectorManagerService {
                 "-Action", "Status"));
 
         if (result.exitCode() != 0) {
-            var state = Files.isRegularFile(runtimeRoot.resolve(INSTALLATION_MARKER))
-                    ? ConnectorManagerStatus.State.STATUS_UNAVAILABLE
-                    : ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE;
+            boolean incomplete = Files.isRegularFile(runtimeRoot.resolve(INSTALLATION_PENDING_MARKER))
+                    && !Files.isRegularFile(runtimeRoot.resolve(INSTALLATION_MARKER));
+            var state = incomplete
+                    ? ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE
+                    : ConnectorManagerStatus.State.STATUS_UNAVAILABLE;
             return new ConnectorManagerStatus(state, null, null, runtimeRoot);
         }
 
