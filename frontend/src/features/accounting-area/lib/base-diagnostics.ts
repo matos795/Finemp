@@ -40,6 +40,7 @@ const LABELS = {
     pendingAccounts: "Contas importadas classificadas",
     chart: "Plano de contas completo publicado",
     sync: "Última sincronização Questor aceita pela validação da base",
+    trialBalance: "Balancete oficial da competência final publicado",
 }
 
 /** Três verificações a partir de GET /dre do período (cobertura, classificação e cálculo). */
@@ -254,6 +255,51 @@ export function syncCheck(
     }
 }
 
+/** Snapshot oficial por fonte Questor (GET /accounting-trial-balance). */
+export function trialBalanceCheck(
+    input: Loaded<{ sources: { type: string; availability: "AVAILABLE" | "NOT_PUBLISHED" }[] }>,
+): DiagnosticCheck {
+    if (input.state !== "ok") {
+        return { id: "trialBalance", label: LABELS.trialBalance, ...NOT_VERIFIED[input.state] }
+    }
+
+    const questor = input.sources.filter((source) => source.type !== "FILE_IMPORT")
+
+    if (questor.length === 0) {
+        return {
+            id: "trialBalance",
+            label: LABELS.trialBalance,
+            status: "unavailable",
+            detail: "Não se aplica: nenhuma fonte Questor nesta empresa.",
+        }
+    }
+
+    const missing = questor.filter((source) => source.availability !== "AVAILABLE").length
+
+    if (missing > 0) {
+        return {
+            id: "trialBalance",
+            label: LABELS.trialBalance,
+            status: "attention",
+            detail:
+                missing === 1
+                    ? "Uma fonte Questor ainda não publicou o Balancete oficial da competência final analisada."
+                    : `${missing} fontes Questor ainda não publicaram o Balancete oficial da competência final analisada.`,
+            resolveScreenId: "ctbbal",
+        }
+    }
+
+    return {
+        id: "trialBalance",
+        label: LABELS.trialBalance,
+        status: "ok",
+        detail:
+            questor.length === 1
+                ? "O Balancete oficial da competência final analisada está publicado."
+                : "O Balancete oficial da competência final analisada está publicado em todas as fontes Questor.",
+    }
+}
+
 /** Painéis do protótipo: Inconsistências, Verificações aprovadas e as não verificadas. */
 export function groupChecks<T extends { status: CheckStatus }>(checks: readonly T[]) {
     return {
@@ -263,15 +309,19 @@ export function groupChecks<T extends { status: CheckStatus }>(checks: readonly 
     }
 }
 
-/** Verificações do protótipo que dependem de balanço, saldos e encerramentos (backend ainda não publica). */
-export const BALANCE_DEPENDENT_CHECKS = [
+/** Verificações que ainda exigem fundações contábeis não modeladas. */
+export const PENDING_STRUCTURAL_CHECKS = [
     {
         label: "Ativo = Passivo + PL em cada mês (tolerância R$ 0,01)",
-        reason: "Exige saldos de balanço por conta; a base ainda não publica saldo inicial nem encerramentos.",
+        reason:
+            "O Balancete já publica saldos, mas ainda falta classificação patrimonial autoritativa para separar " +
+            "Ativo, Passivo e Patrimônio Líquido sem inferir grupos pelo código da conta.",
     },
     {
         label: "DRE = variação do resultado do exercício no balanço",
-        reason: "Exige o balanço e os lançamentos de encerramento, ainda não publicados.",
+        reason:
+            "Exige mapear contas patrimoniais/de resultado e confirmar a semântica de encerramento antes de comparar " +
+            "a DRE com a variação do resultado no Balancete.",
     },
     {
         label: "Lançamentos manuais (pendente, sem contrapartida, mês fechado, não exportados)",

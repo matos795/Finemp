@@ -7,6 +7,7 @@ import {
     getAccountingChart,
     getAccountingDre,
     getReadableAccountingSources,
+    getTrialBalance,
     searchImportedAccounts,
 } from "../api/accounting-data-api"
 import { InfoButton } from "../components/accounting-info"
@@ -15,13 +16,14 @@ import { lastDayOf } from "../lib/accounting-period"
 import { findAccountingScreenById, type AccountingScreen } from "../lib/accounting-screens"
 import { accountingV2Access, formatDay } from "../lib/accounting-v2"
 import {
-    BALANCE_DEPENDENT_CHECKS,
+    PENDING_STRUCTURAL_CHECKS,
     accountsCheck,
     chartCheck,
     diagnosticsPeriod,
     dreChecks,
     groupChecks,
     syncCheck,
+    trialBalanceCheck,
     type DiagnosticCheck,
 } from "../lib/base-diagnostics"
 import { accountingQueryKey } from "../lib/query-keys"
@@ -90,8 +92,8 @@ function CheckRows({ checks, onResolve }: { checks: DiagnosticCheck[]; onResolve
 
 /**
  * Diagnóstico das Bases (`diag`, #530), parcial: verificações de integridade da
- * base contábil a partir de contratos oficiais. As verificações do protótipo que
- * dependem de balanço continuam "Em breve".
+ * base contábil a partir de contratos oficiais. O Balancete oficial entra como
+ * verificação de disponibilidade; regras patrimoniais não confirmadas continuam pendentes.
  */
 export function DiagScreen(props: DiagScreenProps) {
     const { company, companyGrant } = useAccountingContext()
@@ -106,6 +108,8 @@ export function DiagScreen(props: DiagScreenProps) {
     const range = diagnosticsPeriod(chosenRange, props.competence)
     const startDate = `${range.from}-01`
     const endDate = lastDayOf(range.to)
+    const trialBalanceStartDate = `${range.to}-01`
+    const trialBalanceEndDate = lastDayOf(range.to)
     const validRange = range.from <= range.to
 
     const dre = useQuery({
@@ -123,7 +127,7 @@ export function DiagScreen(props: DiagScreenProps) {
     const readable = useQuery({
         queryKey: accountingQueryKey(userId, "sources", companyId, "readable"),
         queryFn: () => getReadableAccountingSources(companyId as string),
-        enabled: companyId !== null && access.chart,
+        enabled: companyId !== null && (access.chart || access.ledger),
         retry: false,
     })
     const activeSources = (readable.data ?? []).filter((source) => source.active)
@@ -133,6 +137,30 @@ export function DiagScreen(props: DiagScreenProps) {
             queryFn: () =>
                 getAccountingChart(companyId as string, { accountingSourceId: source.id, search: "", page: 0, size: 1 }),
             enabled: companyId !== null && access.chart,
+            retry: false,
+        })),
+    })
+    const questorSources = activeSources.filter((source) => source.type !== "FILE_IMPORT")
+    const trialBalances = useQueries({
+        queries: questorSources.map((source) => ({
+            queryKey: accountingQueryKey(
+                userId,
+                "trial-balance",
+                companyId,
+                source.id,
+                trialBalanceStartDate,
+                trialBalanceEndDate,
+                "diagnostic",
+            ),
+            queryFn: () =>
+                getTrialBalance(companyId as string, {
+                    accountingSourceId: source.id,
+                    startDate: trialBalanceStartDate,
+                    endDate: trialBalanceEndDate,
+                    page: 0,
+                    size: 1,
+                }),
+            enabled: companyId !== null && access.ledger && validRange,
             retry: false,
         })),
     })
@@ -165,9 +193,10 @@ export function DiagScreen(props: DiagScreenProps) {
     else dreInput = { state: "loading" }
 
     const accountsInput = loaded(accounts, access.chart)
-    const readableInput = loaded(readable, access.chart)
+    const readableInput = loaded(readable, access.chart || access.ledger)
     let chartInput: Parameters<typeof chartCheck>[0]
-    if (readableInput.state !== "ok") chartInput = readableInput
+    if (!access.chart) chartInput = { state: "forbidden" }
+    else if (readableInput.state !== "ok") chartInput = readableInput
     else if (charts.some((chart) => chart.isLoading)) chartInput = { state: "loading" }
     else if (charts.some((chart) => apiErrorStatus(chart.error) === 403)) chartInput = { state: "forbidden" }
     else if (charts.some((chart) => chart.isError)) chartInput = { state: "error" }
@@ -181,12 +210,37 @@ export function DiagScreen(props: DiagScreenProps) {
             })),
         }
     }
+    let trialBalanceInput: Parameters<typeof trialBalanceCheck>[0]
+    if (!access.ledger) trialBalanceInput = { state: "forbidden" }
+    else if (!validRange) trialBalanceInput = { state: "error" }
+    else if (readableInput.state !== "ok") trialBalanceInput = readableInput
+    else if (trialBalances.some((query) => query.isLoading)) trialBalanceInput = { state: "loading" }
+    else if (trialBalances.some((query) => apiErrorStatus(query.error) === 403)) {
+        trialBalanceInput = { state: "forbidden" }
+    } else if (trialBalances.some((query) => query.isError)) {
+        trialBalanceInput = { state: "error" }
+    } else {
+        trialBalanceInput = {
+            state: "ok",
+            sources: [
+                ...questorSources.map((source, index) => ({
+                    type: source.type,
+                    availability: trialBalances[index].data?.availability ?? "NOT_PUBLISHED",
+                })),
+                ...activeSources
+                    .filter((source) => source.type === "FILE_IMPORT")
+                    .map((source) => ({ type: source.type, availability: "NOT_PUBLISHED" as const })),
+            ],
+        }
+    }
+
     const syncInput = loaded(sync, true)
 
     const checks: DiagnosticCheck[] = [
         ...dreChecks(dreInput, startDate, endDate),
         accountsCheck(accountsInput.state === "ok" ? { state: "ok", summary: accountsInput.data.summary } : accountsInput),
         chartCheck(chartInput),
+        trialBalanceCheck(trialBalanceInput),
         syncCheck(
             syncInput.state === "ok"
                 ? {
@@ -210,12 +264,13 @@ export function DiagScreen(props: DiagScreenProps) {
                             <InfoButton title="Diagnóstico das Bases">
                                 <p className="info-p">
                                     Verificações de integridade da base contábil importada de {company.legalName}, feitas
-                                    sobre dados oficiais do FINEMP (DRE, cobertura importada, plano de contas, contas
-                                    importadas e sincronizações). Nenhum valor é recalculado na tela.
+                                    sobre dados oficiais do FINEMP (DRE, cobertura importada, plano de contas, Balancete,
+                                    contas importadas e sincronizações). Nenhum valor é recalculado na tela.
                                 </p>
                                 <p className="info-p">
-                                    As verificações do protótipo que dependem do balanço (Ativo = Passivo + PL e DRE ×
-                                    balanço) ainda não têm dados publicados: Em breve.
+                                    O Balancete oficial da competência final já pode ser verificado. As conferências Ativo = Passivo + PL e
+                                    DRE × resultado continuam Em breve porque ainda exigem classificação patrimonial e
+                                    semântica de encerramento confirmadas.
                                 </p>
                             </InfoButton>
                         </h3>
@@ -273,7 +328,16 @@ export function DiagScreen(props: DiagScreenProps) {
                                 </tr>
                             </thead>
                             <tbody>
-                                <CheckRows checks={groups.inconsistencies} onResolve={(path) => navigate(path)} />
+                                <CheckRows
+                                    checks={groups.inconsistencies}
+                                    onResolve={(path) => {
+                                        const trialBalancePath = findAccountingScreenById("ctbbal")?.path
+                                        if (path === trialBalancePath) {
+                                            props.onCompetenceChange(range.to)
+                                        }
+                                        navigate(path)
+                                    }}
+                                />
                             </tbody>
                         </table>
                     </div>
@@ -324,10 +388,10 @@ export function DiagScreen(props: DiagScreenProps) {
 
             <div className="panel ctb-soon" aria-disabled="true">
                 <h3>
-                    Verificações que dependem do balanço <span className="stc info ctb-soon-tag">Em breve</span>
+                    Verificações estruturais ainda não disponíveis <span className="stc info ctb-soon-tag">Em breve</span>
                 </h3>
                 <ul className="ctb-issues">
-                    {BALANCE_DEPENDENT_CHECKS.map((check) => (
+                    {PENDING_STRUCTURAL_CHECKS.map((check) => (
                         <li key={check.label}>
                             <b>{check.label}</b> — {check.reason}
                         </li>

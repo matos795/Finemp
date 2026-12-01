@@ -155,9 +155,12 @@ test("pre-closing reads the accumulated coverage, never a sync run", () => {
   assert.match(cfpre, /unclassifiedAccountCount/)
   assert.match(cfpre, /FULL_CHART/)
   assert.doesNotMatch(cfpre, /syncedUntil|latestSucceededRun|monthAfterImportedCoverage/)
-  // Balancete e alertas sem backend continuam Em breve.
+  // Alertas continuam Em breve; Balancete usa o snapshot oficial publicado.
   assert.match(cfpre, /SoonPanel title="Alertas e recomendações"/)
-  assert.match(cfpre, /SoonPanel title="Balancete de pré-fechamento"/)
+  assert.match(cfpre, /TrialBalancePanel/)
+  assert.match(cfpre, /getTrialBalance\(/)
+  assert.match(cfpre, /Abrir Balancete/)
+  assert.doesNotMatch(cfpre, /SoonPanel title="Balancete de pré-fechamento"/)
 })
 
 test("the legacy DRE page tells 'no movement' from 'not imported'", () => {

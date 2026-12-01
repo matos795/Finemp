@@ -2,13 +2,14 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import {
-  BALANCE_DEPENDENT_CHECKS,
+  PENDING_STRUCTURAL_CHECKS,
   diagnosticsPeriod,
   accountsCheck,
   chartCheck,
   dreChecks,
   groupChecks,
   syncCheck,
+  trialBalanceCheck,
 } from "../src/features/accounting-area/lib/base-diagnostics.ts"
 import { accountingScreens, findAccountingScreenById } from "../src/features/accounting-area/lib/accounting-screens.ts"
 
@@ -127,6 +128,32 @@ test("only a completed sync approves validation; running, cancelled or missing r
   )
 })
 
+test("trial balance publication is checked per Questor source without inventing balances", () => {
+  assert.equal(
+    trialBalanceCheck({ state: "ok", sources: [{ type: "QUESTOR", availability: "AVAILABLE" }] }).status,
+    "ok",
+  )
+
+  const missing = trialBalanceCheck({
+    state: "ok",
+    sources: [
+      { type: "QUESTOR", availability: "AVAILABLE" },
+      { type: "QUESTOR", availability: "NOT_PUBLISHED" },
+      { type: "FILE_IMPORT", availability: "NOT_PUBLISHED" },
+    ],
+  })
+  assert.equal(missing.status, "attention")
+  assert.equal(missing.resolveScreenId, "ctbbal")
+  assert.match(missing.detail, /Uma fonte Questor/)
+
+  assert.equal(trialBalanceCheck({ state: "forbidden" }).status, "no-access")
+  assert.equal(trialBalanceCheck({ state: "error" }).status, "unavailable")
+  assert.equal(
+    trialBalanceCheck({ state: "ok", sources: [{ type: "FILE_IMPORT", availability: "NOT_PUBLISHED" }] }).status,
+    "unavailable",
+  )
+})
+
 test("checks are grouped as the prototype panels: inconsistencies and approved verifications", () => {
   const groups = groupChecks([
     { id: "a", status: "attention" },
@@ -139,12 +166,13 @@ test("checks are grouped as the prototype panels: inconsistencies and approved v
   assert.deepEqual(groups.notVerified.map((check) => check.id), ["c", "d"])
 })
 
-test("balance-dependent prototype checks stay explicitly 'Em breve'", () => {
-  assert.equal(BALANCE_DEPENDENT_CHECKS.length, 3)
-  assert.match(BALANCE_DEPENDENT_CHECKS[0].label, /Ativo/)
-  assert.match(BALANCE_DEPENDENT_CHECKS[1].label, /DRE/)
+test("structural prototype checks stay explicitly 'Em breve' after trial balance publication", () => {
+  assert.equal(PENDING_STRUCTURAL_CHECKS.length, 3)
+  assert.match(PENDING_STRUCTURAL_CHECKS[0].label, /Ativo/)
+  assert.match(PENDING_STRUCTURAL_CHECKS[0].reason, /classificação patrimonial/)
+  assert.match(PENDING_STRUCTURAL_CHECKS[1].label, /DRE/)
   const screen = read("features/accounting-area/pages/diag-screen.tsx")
-  assert.match(screen, /BALANCE_DEPENDENT_CHECKS/)
+  assert.match(screen, /PENDING_STRUCTURAL_CHECKS/)
   assert.match(screen, /Em breve/)
 })
 
@@ -155,10 +183,13 @@ test("the screen is partial, uses only official contracts and never says 'synchr
   assert.equal(accountingScreens.filter((screen) => screen.status === "available" && screen.prototype).length, 0)
 
   const screen = read("features/accounting-area/pages/diag-screen.tsx")
-  for (const call of ["getAccountingDre(", "searchImportedAccounts(", "getAccountingChart(", "getReadableAccountingSources("]) {
+  for (const call of ["getAccountingDre(", "searchImportedAccounts(", "getAccountingChart(", "getReadableAccountingSources(", "getTrialBalance("]) {
     assert.ok(screen.includes(call), call)
   }
   assert.match(screen, /useCompanySyncStatus\(/)
+  assert.match(screen, /trialBalanceStartDate = \`\$\{range\.to\}-01\`/)
+  assert.match(screen, /startDate: trialBalanceStartDate/)
+  assert.match(screen, /path === trialBalancePath[\s\S]*?props\.onCompetenceChange\(range\.to\)/)
   assert.doesNotMatch(screen, /sincronizad[oa] até/i)
   assert.doesNotMatch(screen, /Gravidade/)
   for (const match of screen.matchAll(/<button\b[\s\S]*?>/g)) {
