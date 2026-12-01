@@ -100,9 +100,11 @@ final class ConnectorManagerFrame extends JFrame {
             protected void done() {
                 try {
                     applyStatus(get());
-                    message.setText(lastStatus.state() == ConnectorManagerStatus.State.STATUS_UNAVAILABLE
-                            ? "Abra o Manager como administrador para consultar o runtime."
-                            : "Status atualizado.");
+                    message.setText(switch (lastStatus.state()) {
+                        case STATUS_UNAVAILABLE -> "Abra o Manager como administrador para consultar o runtime.";
+                        case INSTALLATION_INCOMPLETE -> "A instalação não foi concluída. Revise os arquivos e tente novamente.";
+                        default -> "Status atualizado.";
+                    });
                 } catch (Exception unavailable) {
                     lastStatus = null;
                     stateValue.setText("Indisponível");
@@ -235,6 +237,7 @@ final class ConnectorManagerFrame extends JFrame {
         lastStatus = status;
         stateValue.setText(switch (status.state()) {
             case NOT_INSTALLED -> "Não instalado";
+            case INSTALLATION_INCOMPLETE -> "Instalação incompleta";
             case RUNNING -> "Executando";
             case STOPPED -> "Parado";
             case FAILED -> "Falhou";
