@@ -96,7 +96,12 @@ class FirebirdQuestorCanonicalV2ReaderTest {
                             AccountingDataset.DAILY_TOTALS,
                             AccountingDataset.MONTHLY_TOTALS,
                             AccountingDataset.TRIAL_BALANCE));
-            assertThat(batch.dailyTotals()).isEmpty();
+            assertThat(batch.dailyTotals()).singleElement().satisfies(total -> {
+                assertThat(total.sourceAccountId()).isEqualTo("100");
+                assertThat(total.day()).isEqualTo(LocalDate.of(2026, 7, 5));
+                assertThat(total.debitTotal()).isEqualByComparingTo("5.0000");
+                assertThat(total.creditTotal()).isEqualByComparingTo("1.0000");
+            });
             assertThat(batch.monthlyTotals()).isEmpty();
             assertThat(batch.originCatalog()).isNull();
             assertThat(batch.trialBalance().startDate()).isEqualTo(LocalDate.of(2026, 7, 1));
@@ -250,6 +255,46 @@ class FirebirdQuestorCanonicalV2ReaderTest {
 
             verify(connection).rollback();
             verify(connection).close();
+        }
+    }
+
+    @Test
+    void shouldOmitTrialBalanceForMidMonthStartInsteadOfPublishingAWrongOpeningBalance() throws Exception {
+        try (var postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:17"))) {
+            postgres.start();
+            try (var connection = connect(postgres); var sql = connection.createStatement()) {
+                schema(sql);
+                sql.executeUpdate("""
+                        INSERT INTO PLANOESPEC VALUES
+                        (57,100,'1.1','Debit account','2','1','1','1','2',1,NULL)
+                        """);
+                sql.executeUpdate("""
+                        INSERT INTO SALDOCTBMENSAL VALUES
+                        (57,1,100,DATE '2026-07-01','LN',100.0000,0.0000)
+                        """);
+                sql.executeUpdate("""
+                        INSERT INTO SALDOCTB VALUES
+                        (57,1,100,DATE '2026-07-20','LN',5.0000,0.0000)
+                        """);
+            }
+
+            var request = new AccountingReadRequest(
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    AccountingSourceType.QUESTOR,
+                    "57",
+                    "49494949000149",
+                    LocalDate.of(2026, 7, 15),
+                    LocalDate.of(2026, 7, 31));
+
+            var batch = reader(provider(postgres), 10, 10).read(request);
+
+            assertThat(batch.capabilities().datasets()).doesNotContain(AccountingDataset.TRIAL_BALANCE);
+            assertThat(batch.trialBalance()).isNull();
+            assertThat(batch.capabilities().datasets()).contains(
+                    AccountingDataset.CHART,
+                    AccountingDataset.MOVEMENTS,
+                    AccountingDataset.DAILY_TOTALS);
         }
     }
 
