@@ -147,6 +147,20 @@ class SyncRetryIntegrationTest {
         assertThat(run().getAttemptNumber()).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sync_attempts WHERE sync_run_id = ? AND status = 'RUNNING'", Long.class, runId)).isEqualTo(1);
     }
+    @Test void shouldPersistAndExposeSanitizedConflictDiagnostic() {
+        var claim = lifecycle.claim(runId).orElseThrow();
+        assertThat(lifecycle.failIfCurrent(
+                claim,
+                SyncFailureCode.DATA_CONFLICT,
+                AccountingConflictDiagnosticCode.MOVEMENT_AMOUNT_MISMATCH))
+                .isEqualTo(SyncFailureDisposition.TERMINAL_FAILURE);
+        assertThat(last().getFailureCode()).isEqualTo(SyncFailureCode.DATA_CONFLICT);
+        assertThat(last().getDiagnosticCode())
+                .isEqualTo(AccountingConflictDiagnosticCode.MOVEMENT_AMOUNT_MISMATCH);
+        assertThat(attemptQuery.list(actor, sourceId, runId, 0, 20).items().getFirst().diagnosticCode())
+                .isEqualTo(AccountingConflictDiagnosticCode.MOVEMENT_AMOUNT_MISMATCH);
+    }
+
     @Test void shouldPageAttemptHistoryOnlyWithinAnAuthorizedSourceAndRun() {
         var first = lifecycle.claim(runId).orElseThrow();
         lifecycle.failIfCurrent(first, SyncFailureCode.READ_FAILED); at(30);
