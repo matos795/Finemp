@@ -62,6 +62,19 @@ function Wait-TaskRunning([string]$Name) {
     throw "O FINEMP Connector não voltou a executar após adicionar a fonte."
 }
 
+function Test-SameFile([string]$Expected, [string]$Actual) {
+    if (-not (Test-Path -LiteralPath $Expected -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $Actual -PathType Leaf)) {
+        return $false
+    }
+    $expectedHash = (Get-FileHash -LiteralPath $Expected -Algorithm SHA256).Hash
+    $actualHash = (Get-FileHash -LiteralPath $Actual -Algorithm SHA256).Hash
+    return [string]::Equals(
+        $expectedHash,
+        $actualHash,
+        [System.StringComparison]::OrdinalIgnoreCase)
+}
+
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw "A configuração automática de perfis do FINEMP Connector exige Windows."
 }
@@ -153,6 +166,7 @@ $configNext = "$config.next"
 $secretsNext = "$secretsPath.next"
 $wasRunning = $false
 $taskStopped = $false
+$swapStarted = $false
 
 try {
     Copy-Item -LiteralPath $config -Destination $configBackup -Force
@@ -170,6 +184,7 @@ try {
         $taskStopped = $true
     }
 
+    $swapStarted = $true
     Move-Item -LiteralPath $configNext -Destination $config -Force
     Move-Item -LiteralPath $secretsNext -Destination $secretsPath -Force
 
@@ -187,29 +202,52 @@ try {
     Remove-Item -LiteralPath $secretsBackup -Force -ErrorAction SilentlyContinue
     Write-Host "Nova fonte adicionada ao FINEMP Connector."
 } catch {
+    $rollbackConfirmed = -not $swapStarted
+
     if ($taskStopped) {
         try {
             Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
             Wait-TaskNotRunning $TaskName
         } catch {
-            # A restauração dos arquivos é prioritária mesmo se a tarefa não responder.
+            $rollbackConfirmed = $false
         }
     }
 
-    if (Test-Path -LiteralPath $configBackup -PathType Leaf) {
-        Copy-Item -LiteralPath $configBackup -Destination $config -Force
-    }
-    if (Test-Path -LiteralPath $secretsBackup -PathType Leaf) {
-        Copy-Item -LiteralPath $secretsBackup -Destination $secretsPath -Force
+    if ($swapStarted) {
+        try {
+            if (-not (Test-Path -LiteralPath $configBackup -PathType Leaf) -or
+                -not (Test-Path -LiteralPath $secretsBackup -PathType Leaf)) {
+                $rollbackConfirmed = $false
+            } else {
+                Copy-Item -LiteralPath $configBackup -Destination $config -Force
+                Copy-Item -LiteralPath $secretsBackup -Destination $secretsPath -Force
+                $rollbackConfirmed =
+                    (Test-SameFile $configBackup $config) -and
+                    (Test-SameFile $secretsBackup $secretsPath)
+            }
+        } catch {
+            $rollbackConfirmed = $false
+        }
     }
 
     if ($wasRunning) {
-        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        try {
+            Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+            Wait-TaskRunning $TaskName
+        } catch {
+            $rollbackConfirmed = $false
+        }
     }
 
     Remove-Item -LiteralPath $configNext -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $secretsNext -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $configBackup -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $secretsBackup -Force -ErrorAction SilentlyContinue
-    throw "Não foi possível adicionar a nova fonte; a configuração anterior foi restaurada."
+
+    if ($rollbackConfirmed) {
+        Remove-Item -LiteralPath $configBackup -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $secretsBackup -Force -ErrorAction SilentlyContinue
+        exit 3
+    }
+
+    # Preserve *.previous for manual recovery when automatic rollback cannot be confirmed.
+    exit 4
 }
