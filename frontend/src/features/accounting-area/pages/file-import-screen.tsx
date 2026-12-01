@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router"
+import { FileUploadField } from "../../../components/finemp/file-upload-field"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { useAccountingContext } from "../accounting-context"
 import { getReadableAccountingSources } from "../api/accounting-data-api"
@@ -83,7 +84,6 @@ export function FileImportScreen(props: FileImportScreenProps) {
     const [prepared, setPrepared] = useState<PreparedFileImportSource | null>(null)
     const [state, dispatch] = useReducer(fileImportReducer, initialFileImportState)
     const confirmingRef = useRef(false)
-    const inputRef = useRef<HTMLInputElement>(null)
 
     const readable = useQuery({
         queryKey: accountingQueryKey(userId, "file-import", companyId, "sources"),
@@ -103,7 +103,6 @@ export function FileImportScreen(props: FileImportScreenProps) {
     // Qualquer troca da fonte efetiva (escolha ou refetch da lista) invalida o preview.
     useEffect(() => {
         dispatch({ type: "source-changed", sourceId })
-        if (inputRef.current && sourceId === null) inputRef.current.value = ""
     }, [sourceId])
 
     const prepare = useMutation({
@@ -169,7 +168,6 @@ export function FileImportScreen(props: FileImportScreenProps) {
 
     function startOver() {
         dispatch({ type: "reset" })
-        if (inputRef.current) inputRef.current.value = ""
     }
 
     const movements = findAccountingScreenById("ctbmov")
@@ -319,26 +317,26 @@ export function FileImportScreen(props: FileImportScreenProps) {
                         Escolha o arquivo e clique em <b>Pré-visualizar</b>. Nada será gravado nesta etapa: a prévia só
                         lê o arquivo para você conferir antes da etapa 2.
                     </p>
-                    <div className="cf-bar">
-                        <label>
-                            Arquivo{" "}
-                            <input
-                                ref={inputRef}
-                                type="file"
-                                accept=".xls"
-                                aria-label="Arquivo do Razão (.xls)"
-                                disabled={busy}
-                                onChange={(event) => selectFile(event.target.files?.[0] ?? null)}
-                            />
-                        </label>
-                        <button
-                            type="button"
-                            className="btn sq"
-                            disabled={!state.file || busy}
-                            onClick={() => void runPreview()}
-                        >
-                            Pré-visualizar
-                        </button>
+                    <div style={{ display: "grid", gap: 12 }}>
+                        <FileUploadField
+                            id="generalLedgerFile"
+                            label="Arquivo do Razão"
+                            help="Razão Analítico em .xls · layout homologado pelo FINEMP"
+                            accept=".xls,application/vnd.ms-excel"
+                            file={state.file}
+                            disabled={busy}
+                            onFileChange={selectFile}
+                        />
+                        <div className="ctb-acts" style={{ justifyContent: "flex-start" }}>
+                            <button
+                                type="button"
+                                className="btn primary"
+                                disabled={!state.file || busy}
+                                onClick={() => void runPreview()}
+                            >
+                                Pré-visualizar
+                            </button>
+                        </div>
                     </div>
 
                     {state.status === "waiting-file" && (
