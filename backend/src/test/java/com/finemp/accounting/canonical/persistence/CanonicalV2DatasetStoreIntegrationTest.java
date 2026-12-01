@@ -228,9 +228,9 @@ class CanonicalV2DatasetStoreIntegrationTest {
         var fixture = fixture("REV-D");
         var start = LocalDate.of(2026, 7, 1);
         var end = LocalDate.of(2026, 7, 31);
-        var run1 = runningSyncRun(fixture.source(), start, end);
-        var run2 = runningSyncRun(fixture.source(), start, end);
-        var run3 = runningSyncRun(fixture.source(), start, end);
+        var run1 = completedSyncRun(fixture.source(), start, end);
+        var run2 = completedSyncRun(fixture.source(), start, end);
+        var run3 = completedSyncRun(fixture.source(), start, end);
         var firstPublishedAt = Instant.parse("2026-08-01T10:00:00Z");
         var secondPublishedAt = Instant.parse("2026-08-02T10:00:00Z");
 
@@ -294,8 +294,8 @@ class CanonicalV2DatasetStoreIntegrationTest {
         var fixture = fixture("REV-M");
         var start = LocalDate.of(2026, 7, 1);
         var end = LocalDate.of(2026, 7, 31);
-        var run1 = runningSyncRun(fixture.source(), start, end);
-        var run2 = runningSyncRun(fixture.source(), start, end);
+        var run1 = completedSyncRun(fixture.source(), start, end);
+        var run2 = completedSyncRun(fixture.source(), start, end);
 
         store.replaceMonthlyTotalsScope(
                 fixture.source().getId(),
@@ -337,9 +337,9 @@ class CanonicalV2DatasetStoreIntegrationTest {
         var fixture = fixture("REV-TB");
         var start = LocalDate.of(2026, 5, 1);
         var end = LocalDate.of(2026, 5, 31);
-        var run1 = runningSyncRun(fixture.source(), start, end);
-        var run2 = runningSyncRun(fixture.source(), start, end);
-        var run3 = runningSyncRun(fixture.source(), start, end);
+        var run1 = completedSyncRun(fixture.source(), start, end);
+        var run2 = completedSyncRun(fixture.source(), start, end);
+        var run3 = completedSyncRun(fixture.source(), start, end);
 
         var first = new CanonicalTrialBalanceSnapshot(
                 start,
@@ -400,7 +400,7 @@ class CanonicalV2DatasetStoreIntegrationTest {
         var fixture = fixture("REV-DUP");
         var start = LocalDate.of(2026, 7, 1);
         var end = LocalDate.of(2026, 7, 31);
-        var run = runningSyncRun(fixture.source(), start, end);
+        var run = completedSyncRun(fixture.source(), start, end);
 
         store.replaceDailyTotalsScope(
                 fixture.source().getId(),
@@ -521,15 +521,17 @@ class CanonicalV2DatasetStoreIntegrationTest {
                 .get().extracting(AccountingAccountSourceAttributes::getClassificationCode).isEqualTo("2");
     }
 
-    private UUID runningSyncRun(AccountingSource source, LocalDate startDate, LocalDate endDate) {
+    private UUID completedSyncRun(AccountingSource source, LocalDate startDate, LocalDate endDate) {
         var runId = UUID.randomUUID();
         var requestedAt = Instant.parse("2026-07-01T00:00:00Z");
+        var finishedAt = requestedAt.plusSeconds(1);
         jdbc.update(
                 """
                 INSERT INTO sync_runs(
                     id, accounting_source_id, requested_by_user_id, idempotency_key,
-                    mode, status, start_date, end_date, requested_at, started_at, version)
-                VALUES (?, ?, ?, ?, 'INITIAL', 'RUNNING', ?, ?, ?, ?, 0)
+                    mode, status, start_date, end_date, requested_at, started_at, finished_at,
+                    read_count, imported_count, skipped_count, version)
+                VALUES (?, ?, ?, ?, 'INITIAL', 'SUCCEEDED', ?, ?, ?, ?, ?, 0, 0, 0, 0)
                 """,
                 runId,
                 source.getId(),
@@ -538,7 +540,8 @@ class CanonicalV2DatasetStoreIntegrationTest {
                 startDate,
                 endDate,
                 requestedAt,
-                requestedAt);
+                requestedAt,
+                finishedAt);
         return runId;
     }
 
