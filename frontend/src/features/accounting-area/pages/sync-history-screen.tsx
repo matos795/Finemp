@@ -256,7 +256,11 @@ export function SyncHistoryScreen(props: SyncHistoryScreenProps) {
             </div>
 
             {detail && companyId && (
-                <SyncRunDetailModal companyId={companyId} run={detail} onClose={() => setDetail(null)} />
+                <SyncRunDetailModal
+                    companyId={companyId}
+                    run={runs.data?.items.find((run) => run.id === detail.id) ?? detail}
+                    onClose={() => setDetail(null)}
+                />
             )}
         </section>
     )

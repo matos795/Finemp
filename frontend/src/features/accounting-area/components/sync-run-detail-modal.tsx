@@ -1,11 +1,11 @@
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { listSyncRunAttempts, listSyncRunEvents } from "../api/accounting-area-api"
 import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { formatDay, formatInstant } from "../lib/accounting-v2"
 import { accountingQueryKey } from "../lib/query-keys"
-import { runChip } from "../lib/sync-labels"
+import { isRunActive, runChip } from "../lib/sync-labels"
 import { attemptStatusLabel, eventActorLabel, syncFailureLabel, type SyncRunItem } from "../lib/sync-history"
 
 interface SyncRunDetailModalProps {
@@ -33,16 +33,31 @@ function LoadError({ error, what, onRetry }: { error: unknown; what: string; onR
  */
 export function SyncRunDetailModal({ companyId, run, onClose }: SyncRunDetailModalProps) {
     const userId = useSessionUserId()
+    // Execução ativa: acompanha transições e tentativas enquanto o Connector trabalha.
+    const active = isRunActive(run)
     const events = useQuery({
         queryKey: accountingQueryKey(userId, "sync-runs", companyId, run.accountingSourceId, run.id, "events"),
         queryFn: () => listSyncRunEvents(run.accountingSourceId, run.id),
         retry: false,
+        refetchInterval: active ? 5_000 : false,
     })
     const attempts = useQuery({
         queryKey: accountingQueryKey(userId, "sync-runs", companyId, run.accountingSourceId, run.id, "attempts"),
         queryFn: () => listSyncRunAttempts(run.accountingSourceId, run.id),
         retry: false,
+        refetchInterval: active ? 5_000 : false,
     })
+    const { refetch: refetchEvents } = events
+    const { refetch: refetchAttempts } = attempts
+
+    // Mudou a situação (ex.: concluiu entre dois ciclos): lê o estado final.
+    const shownStatus = useRef(run.status)
+    useEffect(() => {
+        if (shownStatus.current === run.status) return
+        shownStatus.current = run.status
+        void refetchEvents()
+        void refetchAttempts()
+    }, [run.status, refetchEvents, refetchAttempts])
     const chip = runChip(run)
 
     useEffect(() => {
