@@ -140,7 +140,7 @@ public final class FirebirdQuestorCanonicalV2Reader implements CanonicalAccounti
                 P.CLASSIFCONTA,
                 P.DESCRCONTA,
                 CASE
-                  WHEN P.NATURSALDO = -1 THEN 'C'
+                  WHEN CAST(P.NATURSALDO AS VARCHAR(10)) = '-1' THEN 'C'
                   ELSE 'D'
                 END AS NAT_DC
               FROM PLANOESPEC P
