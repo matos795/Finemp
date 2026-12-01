@@ -51,6 +51,10 @@ export interface OpenTitle {
     partnerId: string | null
     resultCenterId: string | null
     version: number
+    /** Nome do parceiro da mesma Company (#619); ausente em API anterior. */
+    partnerName?: string | null
+    resultCenterCode?: string | null
+    resultCenterName?: string | null
 }
 
 /** Item de listOpenTitlePartnerTotals: subtotal calculado no servidor. */

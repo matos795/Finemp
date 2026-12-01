@@ -3,6 +3,7 @@ import {
     formatIsoDate,
 } from "../../../lib/formatters/decimal"
 import { formatCompetence } from "../lib/calendar-labels"
+import { openTitleCenterLabel, openTitlePartnerLabel } from "../lib/open-title-labels"
 import type { OpenTitle } from "../types/aging.types"
 
 const PENDING_NAME = "Nome ainda não disponível na lista de títulos da API"
@@ -31,11 +32,13 @@ export function OpenTitleRow({
     onSettle,
 }: OpenTitleRowProps) {
     const late = title.daysLate > 0
+    const partner = openTitlePartnerLabel(title, partnerName)
+    const center = openTitleCenterLabel(title)
 
     return (
         <tr>
-            <td title={partnerName === undefined ? PENDING_NAME : undefined}>
-                {partnerName || "—"}
+            <td title={partner === null && title.partnerId ? PENDING_NAME : undefined}>
+                {partner || "—"}
             </td>
             <td style={{ fontSize: 13 }}>{title.description}</td>
             <td style={{ fontSize: 13 }}>{title.documentNumber}</td>
@@ -46,9 +49,9 @@ export function OpenTitleRow({
             </td>
             <td
                 style={{ fontSize: 12 }}
-                title={title.resultCenterId ? PENDING_CENTER : undefined}
+                title={center === null ? PENDING_CENTER : undefined}
             >
-                {title.resultCenterId ? "—" : ""}
+                {center ?? "—"}
             </td>
             <td className="n">{formatExactDecimalCell(title.nominalAmount)}</td>
             <td style={{ whiteSpace: "nowrap" }}>
