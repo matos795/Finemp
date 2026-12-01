@@ -1,0 +1,62 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import {
+  accountFilterLabel,
+  ledgerLink,
+  readLedgerParams,
+} from "../src/features/accounting-area/lib/account-ledger.ts"
+
+// #583: razão por conta usando o filtro accountId que a API de movimentos já oferece.
+
+function read(path) {
+  return readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8")
+}
+
+test("the ledger link opens Movimentos filtered by account and source", () => {
+  assert.equal(
+    ledgerLink("acc 1", "src/2"),
+    "/contabilidade/central-de-fechamento/base-contabil/movimentos?conta=acc+1&fonte=src%2F2",
+  )
+  assert.equal(ledgerLink("acc", null), "/contabilidade/central-de-fechamento/base-contabil/movimentos?conta=acc")
+})
+
+test("URL parameters are read back, and blanks mean no filter", () => {
+  assert.deepEqual(readLedgerParams(new URLSearchParams("conta=a1&fonte=s1")), { accountId: "a1", sourceId: "s1" })
+  assert.deepEqual(readLedgerParams(new URLSearchParams("conta=%20&fonte=")), { accountId: null, sourceId: null })
+  assert.deepEqual(readLedgerParams(new URLSearchParams("")), { accountId: null, sourceId: null })
+})
+
+test("the filter label comes from the account's own lines, never invented", () => {
+  const items = [
+    { accountId: "a0", accountKey: "1.1.0.0", accountDescription: "Outra" },
+    { accountId: "a1", accountKey: "1.1.01.001", accountDescription: "Caixa sintético" },
+  ]
+  assert.equal(accountFilterLabel(items, "a1"), "Caixa sintético · 1.1.01.001")
+  assert.equal(accountFilterLabel(items, "missing"), null)
+  assert.equal(accountFilterLabel([{ accountId: "a2", accountKey: "9", accountDescription: null }], "a2"), "9")
+})
+
+test("Movimentos filters by account through the official API and the URL", () => {
+  const screen = read("features/accounting-area/pages/movements-screen.tsx")
+  assert.match(screen, /useSearchParams\(/)
+  assert.match(screen, /readLedgerParams\(/)
+  assert.match(screen, /accountId: accountId \?\? undefined/)
+  assert.match(screen, /Razão da conta/)
+  assert.match(screen, /Remover filtro/)
+  // Totais continuam vindo do backend para todo o filtro.
+  assert.match(screen, /data\.totals\.debit/)
+  assert.doesNotMatch(screen, /reduce\(/)
+  for (const match of screen.matchAll(/<button\b[\s\S]*?>/g)) {
+    assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])
+  }
+})
+
+test("Plano de Contas opens the account ledger only for users who can read movements", () => {
+  const chart = read("features/accounting-area/pages/chart-screen.tsx")
+  assert.match(chart, /ledgerLink\(/)
+  assert.match(chart, /access\.ledger &&/)
+  for (const match of chart.matchAll(/<button\b[\s\S]*?>/g)) {
+    assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])
+  }
+})
