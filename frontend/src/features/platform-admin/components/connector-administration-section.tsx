@@ -3,6 +3,11 @@ import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { ConnectorSyncControl } from "./connector-sync-control"
 import { ApiError } from "../../../lib/api/api-client"
 import {
+    connectorCredentialBadgeClass,
+    connectorCredentialState,
+    connectorCredentialStatus,
+} from "../lib/connector-credential-status"
+import {
     createAccountingSource,
     issueConnectorCredential,
     listAccountingSources,
@@ -31,43 +36,6 @@ function describeConnectorError(error: unknown) {
     }
 
     return "Não foi possível concluir a operação do FINEMP Connector."
-}
-
-type ConnectorCredentialState = "ACTIVE" | "EXPIRED" | "REVOKED"
-
-function credentialState(
-    credential: ConnectorCredential,
-    now = Date.now(),
-): ConnectorCredentialState {
-    if (credential.revokedAt) return "REVOKED"
-
-    const expiresAt = Date.parse(credential.expiresAt)
-    return Number.isFinite(expiresAt) && expiresAt > now
-        ? "ACTIVE"
-        : "EXPIRED"
-}
-
-function credentialStatus(credential: ConnectorCredential) {
-    return switchCredentialState(credentialState(credential), {
-        ACTIVE: "Ativa",
-        EXPIRED: "Expirada",
-        REVOKED: "Revogada",
-    })
-}
-
-function credentialBadgeClass(credential: ConnectorCredential) {
-    return switchCredentialState(credentialState(credential), {
-        ACTIVE: "badge b-ok",
-        EXPIRED: "badge b-gold",
-        REVOKED: "badge b-neu",
-    })
-}
-
-function switchCredentialState<T>(
-    state: ConnectorCredentialState,
-    values: Record<ConnectorCredentialState, T>,
-): T {
-    return values[state]
 }
 
 function SetupStep({
@@ -126,10 +94,10 @@ export function ConnectorAdministrationSection({
         [credentials, selectedSourceId],
     )
     const activeCredential = sourceCredentials.find(
-        (credential) => credentialState(credential) === "ACTIVE",
+        (credential) => connectorCredentialState(credential) === "ACTIVE",
     )
     const expiredCredential = sourceCredentials.find(
-        (credential) => credentialState(credential) === "EXPIRED",
+        (credential) => connectorCredentialState(credential) === "EXPIRED",
     )
     const hasQuestorCode = Boolean(selectedSource?.externalReference?.trim())
 
@@ -526,9 +494,9 @@ export function ConnectorAdministrationSection({
                                             <td>{credential.label}</td>
                                             <td>
                                                 <span
-                                                    className={credentialBadgeClass(credential)}
+                                                    className={connectorCredentialBadgeClass(credential)}
                                                 >
-                                                    {credentialStatus(credential)}
+                                                    {connectorCredentialStatus(credential)}
                                                 </span>
                                             </td>
                                             <td>
