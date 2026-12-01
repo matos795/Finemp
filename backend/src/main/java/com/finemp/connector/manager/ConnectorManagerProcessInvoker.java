@@ -19,6 +19,10 @@ interface ConnectorManagerProcessInvoker {
         return new SystemProcessInvoker(Duration.ofSeconds(60), 64 * 1024);
     }
 
+    static ConnectorManagerProcessInvoker installationSystem() {
+        return new SystemProcessInvoker(Duration.ofMinutes(10), 64 * 1024);
+    }
+
     final class SystemProcessInvoker implements ConnectorManagerProcessInvoker {
         private final Duration timeout;
         private final int outputLimitBytes;
