@@ -6,6 +6,7 @@ import { useAccountingContext } from "../accounting-context"
 import { getTrialBalance, getTrialBalancePeriods } from "../api/accounting-data-api"
 import { requestSourceSync } from "../api/accounting-area-api"
 import { SourcePicker } from "../components/source-picker"
+import { MovementDrilldownModal, type MovementDrilldownAccount } from "../components/movement-drilldown-modal"
 import { useCompanySyncStatus, useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { effectiveSource, useAccountingSources } from "../hooks/use-accounting-sources"
 import type { AccountingScreen } from "../lib/accounting-screens"
@@ -54,6 +55,10 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
     const [syncFeedback, setSyncFeedback] = useState<{ selectionKey: string; text: string } | null>(null)
     const [page, setPage] = useState(0)
     const [chosenPeriod, setChosenPeriod] = useState<string | null>(null)
+    const [drilldown, setDrilldown] = useState<{
+        account: MovementDrilldownAccount
+        period: { startDate: string; endDate: string }
+    } | null>(null)
 
     const periods = useQuery({
         queryKey: accountingQueryKey(userId, "trial-balance-periods", companyId, sourceId),
@@ -263,6 +268,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                                 <th className="r">Crédito</th>
                                 <th className="r">Movimento</th>
                                 <th className="r">Saldo atual</th>
+                                <th>Ações</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -276,11 +282,33 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                                     <Money value={row.creditTotal} />
                                     <Money value={row.movement} />
                                     <Money value={row.closingBalance} />
+                                    <td>
+                                        <button
+                                            type="button"
+                                            className="btn sq"
+                                            onClick={() =>
+                                                setDrilldown({
+                                                    account: {
+                                                        accountId: row.accountId,
+                                                        accountingSourceId: sourceId as string,
+                                                        accountKey: `${row.classificationCode}.${row.sourceAccountId}`,
+                                                        description: row.description,
+                                                    },
+                                                    period: {
+                                                        startDate: period.startDate,
+                                                        endDate: period.endDate,
+                                                    },
+                                                })
+                                            }
+                                        >
+                                            Movimentos
+                                        </button>
+                                    </td>
                                 </tr>
                             ))}
                             {data.items.length === 0 && (
                                 <tr>
-                                    <td colSpan={8} className="empty">
+                                    <td colSpan={9} className="empty">
                                         Balancete publicado sem contas para esta competência.
                                     </td>
                                 </tr>
@@ -369,6 +397,15 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                 {targetSyncPanel}
                 {body}
             </div>
+
+            {drilldown && company && (
+                <MovementDrilldownModal
+                    companyId={company.companyId}
+                    account={drilldown.account}
+                    initialPeriod={drilldown.period}
+                    onClose={() => setDrilldown(null)}
+                />
+            )}
         </section>
     )
 }
