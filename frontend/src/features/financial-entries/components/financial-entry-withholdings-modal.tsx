@@ -1,6 +1,5 @@
 import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { Modal } from "../../../components/finemp/modal"
 import { Pager } from "../../../components/finemp/pager"
 import { apiErrorCode, apiErrorStatus } from "../../../lib/api/api-errors"
@@ -238,7 +237,18 @@ export function FinancialEntryWithholdingsModal({
     return (
         <>
             <Modal width={980} labelledBy="withholdingsTitle" onClose={save.isPending || remove.isPending ? undefined : onClose}>
-                <h2 id="withholdingsTitle">Retenções — {entry.values.description}</h2>
+                <div className="mh">
+                    <h2 id="withholdingsTitle">Retenções — {entry.values.description}</h2>
+                    <button
+                        type="button"
+                        className="x"
+                        aria-label="Fechar retenções"
+                        disabled={save.isPending || remove.isPending}
+                        onClick={onClose}
+                    >
+                        ×
+                    </button>
+                </div>
                 <p className="help">
                     Valores informados. O FINEMP não calcula alíquota, base, vencimento fiscal
                     nem altera o valor do lançamento nesta tela.
@@ -272,6 +282,35 @@ export function FinancialEntryWithholdingsModal({
 
                 {message ? <div className="alert i">{message}</div> : null}
                 {error ? <div className="alert e">{error}</div> : null}
+
+                {deleteTarget ? (
+                    <section className="mbox" style={{ marginBottom: 16 }}>
+                        <h3>Excluir retenção</h3>
+                        <p>
+                            A retenção "{deleteTarget.values.taxCode}" será removida.
+                            O lançamento financeiro não será excluído.
+                        </p>
+                        <div className="mact">
+                            <button
+                                type="button"
+                                className="btn sec"
+                                disabled={remove.isPending}
+                                onClick={() => setDeleteTarget(null)}
+                                autoFocus
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                className="btn danger"
+                                disabled={remove.isPending}
+                                onClick={() => remove.mutate(deleteTarget)}
+                            >
+                                {remove.isPending ? "Excluindo…" : "Excluir"}
+                            </button>
+                        </div>
+                    </section>
+                ) : null}
 
                 {list.isError ? (
                     <div className="alert e">{listError(list.error)}</div>
@@ -470,17 +509,6 @@ export function FinancialEntryWithholdingsModal({
                     </section>
                 ) : null}
             </Modal>
-
-            {deleteTarget ? (
-                <ConfirmDialog
-                    title="Excluir retenção"
-                    message={`A retenção "${deleteTarget.values.taxCode}" será removida. O lançamento financeiro não será excluído.`}
-                    confirmLabel="Excluir"
-                    busy={remove.isPending}
-                    onConfirm={() => remove.mutate(deleteTarget)}
-                    onCancel={() => setDeleteTarget(null)}
-                />
-            ) : null}
         </>
     )
 }
