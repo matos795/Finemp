@@ -384,6 +384,27 @@ test("trial balance drills into movements using the exact published snapshot per
   assert.doesNotMatch(source, /closingBalance\s*[+\-]/)
 })
 
+test("trial balance expands synthetic-account drilldown by official classification hierarchy", () => {
+  const trial = readFileSync(
+    new URL("../src/features/accounting-area/pages/trial-balance-screen.tsx", import.meta.url),
+    "utf8",
+  )
+  const modal = readFileSync(
+    new URL("../src/features/accounting-area/components/movement-drilldown-modal.tsx", import.meta.url),
+    "utf8",
+  )
+  const api = readFileSync(
+    new URL("../src/features/accounting-area/api/accounting-data-api.ts", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(trial, /row\.accountType === "S" \|\| row\.accountType === "1"/)
+  assert.match(trial, /classificationPrefix:[\s\S]*row\.classificationCode/)
+  assert.match(modal, /account\.classificationPrefix \? undefined : account\.accountId/)
+  assert.match(modal, /accountingSourceId: account\.accountingSourceId/)
+  assert.match(api, /params\.set\("classificationPrefix", filters\.classificationPrefix\)/)
+})
+
 test("exact decimals are formatted in pt-BR without rounding", async () => {
   const { formatExactDecimal, isNegativeDecimal } = await import("../src/features/accounting-area/lib/exact-decimal.ts")
 
