@@ -85,7 +85,9 @@ public class ConnectorCompletionService {
             ClaimedSyncRun claim,
             SyncFailureCode code,
             AccountingConflictDiagnosticCode diagnosticCode) {
-        var disposition = lifecycle.failIfCurrent(claim, code, diagnosticCode); // A separate transaction after the publication rolled back.
+        var disposition = diagnosticCode == null
+                ? lifecycle.failIfCurrent(claim, code)
+                : lifecycle.failIfCurrent(claim, code, diagnosticCode); // A separate transaction after the publication rolled back.
         if (disposition == SyncFailureDisposition.STALE) throw new ConnectorWorkNotCurrentException();
         return new ConnectorCompletionOutcome(disposition == SyncFailureDisposition.RETRY_SCHEDULED ? 202 : 422, context.result(identity, attemptId));
     }
