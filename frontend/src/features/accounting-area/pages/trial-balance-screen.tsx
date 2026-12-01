@@ -3,14 +3,15 @@ import { useQuery } from "@tanstack/react-query"
 import { Pager } from "../../../components/finemp/pager"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { useAccountingContext } from "../accounting-context"
-import { getTrialBalance } from "../api/accounting-data-api"
+import { getTrialBalance, getTrialBalancePeriods } from "../api/accounting-data-api"
 import { SourcePicker } from "../components/source-picker"
 import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { effectiveSource, useAccountingSources } from "../hooks/use-accounting-sources"
 import type { AccountingScreen } from "../lib/accounting-screens"
-import { accountingV2Access, totalsPeriod } from "../lib/accounting-v2"
+import { accountingV2Access, formatDay } from "../lib/accounting-v2"
 import { formatExactDecimal, isNegativeDecimal } from "../lib/exact-decimal"
 import { accountingQueryKey } from "../lib/query-keys"
+import { pickTrialBalancePeriod, trialBalancePeriodKey, trialBalancePeriodLabel } from "../lib/trial-balance-periods"
 import { ScreenHeader } from "./accounting-screen-page"
 
 const PAGE_SIZE = 100
@@ -29,6 +30,8 @@ interface TrialBalanceScreenProps {
 /**
  * Balancete operacional (#552/#554): snapshot exato calculado pela consulta
  * oficial da origem. O frontend não deriva saldo, movimento nem sinal.
+ * #557: cada snapshot tem o período exato da sincronização; a tela escolhe entre
+ * os períodos publicados e nunca soma, recorta ou deriva outro período.
  */
 export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
     const { company, companyGrant } = useAccountingContext()
@@ -40,7 +43,16 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
     const [chosenSource, setChosenSource] = useState<string | null>(null)
     const sourceId = effectiveSource(sources.options, chosenSource)
     const [page, setPage] = useState(0)
-    const period = totalsPeriod(props.competence, props.competence)
+    const [chosenPeriod, setChosenPeriod] = useState<string | null>(null)
+
+    const periods = useQuery({
+        queryKey: accountingQueryKey(userId, "trial-balance-periods", companyId, sourceId),
+        queryFn: () => getTrialBalancePeriods(companyId as string, sourceId as string),
+        enabled: companyId !== null && sourceId !== null && access.ledger,
+        retry: false,
+    })
+    const published = periods.data?.items ?? []
+    const period = pickTrialBalancePeriod(published, props.competence, chosenPeriod)
 
     const trialBalance = useQuery({
         queryKey: accountingQueryKey(
@@ -48,19 +60,19 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
             "trial-balance",
             companyId,
             sourceId,
-            period.startDate,
-            period.endDate,
+            period?.startDate ?? null,
+            period?.endDate ?? null,
             page,
         ),
         queryFn: () =>
             getTrialBalance(companyId as string, {
                 accountingSourceId: sourceId as string,
-                startDate: period.startDate,
-                endDate: period.endDate,
+                startDate: period?.startDate as string,
+                endDate: period?.endDate as string,
                 page,
                 size: PAGE_SIZE,
             }),
-        enabled: companyId !== null && sourceId !== null && access.ledger,
+        enabled: companyId !== null && sourceId !== null && access.ledger && period !== null,
         retry: false,
     })
 
@@ -82,6 +94,33 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                 Nenhuma fonte contábil desta empresa está visível para o seu acesso.
             </div>
         )
+    } else if (periods.isLoading) {
+        body = <div className="empty">Carregando…</div>
+    } else if (periods.isError) {
+        body = (
+            <div className="empty">
+                {apiErrorStatus(periods.error) === 403
+                    ? "Sem acesso ao Balancete desta empresa."
+                    : "Não foi possível carregar os períodos publicados do Balancete."}{" "}
+                <button type="button" className="lnk" onClick={() => void periods.refetch()}>
+                    Tentar de novo
+                </button>
+            </div>
+        )
+    } else if (period === null) {
+        body =
+            published.length === 0 ? (
+                <div className="empty">
+                    Nenhum Balancete publicado por esta fonte. O Balancete é publicado pela sincronização
+                    Questor iniciada no dia 1º e cobre exatamente o período sincronizado; a fonte por arquivo
+                    não publica Balancete. Nenhum saldo é estimado pelo FINEMP.
+                </div>
+            ) : (
+                <div className="empty">
+                    Nenhum Balancete publicado termina em {formatDay(props.competence)}. Escolha um dos
+                    períodos publicados ou sincronize esse mês a partir do dia 1º.
+                </div>
+            )
     } else if (trialBalance.isLoading) {
         body = <div className="empty">Carregando…</div>
     } else if (trialBalance.isError) {
@@ -98,8 +137,8 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
     } else if (trialBalance.data?.availability === "NOT_PUBLISHED") {
         body = (
             <div className="empty">
-                O Balancete desta competência ainda não foi publicado pela fonte contábil. Solicite uma
-                sincronização exatamente para este mês; nenhum saldo é estimado pelo FINEMP.
+                O Balancete deste período não está mais publicado. Atualize a lista de períodos; nenhum
+                saldo é estimado pelo FINEMP.
             </div>
         )
     } else if (trialBalance.data) {
@@ -169,6 +208,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                             value={sourceId}
                             onChange={(value) => {
                                 setChosenSource(value)
+                                setChosenPeriod(null)
                                 setPage(0)
                             }}
                         />
@@ -181,17 +221,44 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                                 onChange={(event) => {
                                     if (event.target.value) {
                                         props.onCompetenceChange(event.target.value)
+                                        setChosenPeriod(null)
                                         setPage(0)
                                     }
                                 }}
                             />
+                        </label>
+                        <label>
+                            Período publicado{" "}
+                            <select
+                                className="search"
+                                value={period ? trialBalancePeriodKey(period) : ""}
+                                disabled={published.length === 0}
+                                onChange={(event) => {
+                                    setChosenPeriod(event.target.value || null)
+                                    setPage(0)
+                                }}
+                            >
+                                {period === null && <option value="">—</option>}
+                                {published.map((item) => (
+                                    <option key={trialBalancePeriodKey(item)} value={trialBalancePeriodKey(item)}>
+                                        {trialBalancePeriodLabel(item)}
+                                    </option>
+                                ))}
+                            </select>
                         </label>
                     </div>
                 </div>
 
                 <p className="sub">
                     Saldo anterior, débitos, créditos, movimento e saldo atual como calculados pela consulta
-                    operacional oficial da origem contábil. O FINEMP apenas apresenta o snapshot sincronizado.
+                    operacional oficial da origem contábil. O FINEMP apenas apresenta o snapshot publicado,
+                    com o período exato da sincronização
+                    {period ? (
+                        <>
+                            : <b>{trialBalancePeriodLabel(period)}</b>
+                        </>
+                    ) : null}
+                    .
                 </p>
 
                 {body}

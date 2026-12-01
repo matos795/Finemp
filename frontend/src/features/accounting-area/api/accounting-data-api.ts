@@ -263,6 +263,18 @@ export function getTrialBalance(
     return apiRequest<TrialBalancePage>(`${companyPath(companyId)}/accounting-trial-balance?${params}`)
 }
 
+/** GET /accounting-trial-balance-periods (#557): snapshots publicados, cada um com o período exato da origem. */
+export interface TrialBalancePeriods {
+    accountingSourceId: string
+    items: { startDate: string; endDate: string }[]
+}
+
+export function getTrialBalancePeriods(companyId: string, accountingSourceId: string) {
+    const params = new URLSearchParams({ accountingSourceId })
+
+    return apiRequest<TrialBalancePeriods>(`${companyPath(companyId)}/accounting-trial-balance-periods?${params}`)
+}
+
 /** GET /accounting-dataset-coverage (#509): o que já foi importado, nunca "sincronizado até". */
 export function getDatasetCoverage(
     companyId: string,

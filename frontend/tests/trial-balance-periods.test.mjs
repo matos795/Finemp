@@ -78,7 +78,7 @@ test("the screen queries the chosen published period, not the calendar month", (
   assert.match(screen, /getTrialBalancePeriods\(/)
   assert.match(screen, /pickTrialBalancePeriod\(/)
   assert.doesNotMatch(screen, /totalsPeriod\(/)
-  assert.match(screen, /startDate: period\.startDate/)
+  assert.match(screen, /startDate: period\?\.startDate/)
   assert.match(screen, /Período publicado/)
   // Sem sugerir sincronização de fonte por arquivo nem "sincronizado até".
   assert.doesNotMatch(screen, /sincronizad[oa] até/i)
