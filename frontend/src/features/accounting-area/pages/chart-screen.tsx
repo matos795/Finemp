@@ -162,7 +162,7 @@ export function ChartScreen(props: ChartScreenProps) {
                                                     type="button"
                                                     className="btn sq"
                                                     title="Lançamentos importados desta conta (razão da conta)"
-                                                    onClick={() => navigate(ledgerLink(item.accountId, sourceId))}
+                                                    onClick={() => navigate(ledgerLink(item.accountId, data.accountingSourceId))}
                                                 >
                                                     Movimentos
                                                 </button>
