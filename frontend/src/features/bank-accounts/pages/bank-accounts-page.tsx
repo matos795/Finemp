@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { Panel } from "../../../components/finemp/panel"
 import { Pager } from "../../../components/finemp/pager"
@@ -19,7 +19,14 @@ import { useCompanyAccess } from "../../companies/company-access-context"
 import { currentUserQueryKey } from "../../auth/hooks/use-current-user"
 import { useBankAccounts } from "../hooks/use-bank-accounts"
 import { useBankAccountMutations } from "../hooks/use-bank-account-mutations"
-import { getBankAccountTypeLabel } from "../lib/bank-account-type-labels"
+import { bankAccountTypes, getBankAccountTypeLabel } from "../lib/bank-account-type-labels"
+import {
+    BANK_ACCOUNT_STATUS_FILTERS,
+    bankAccountFilterActive,
+    bankAccountsEmptyMessage,
+    defaultBankAccountFilter,
+    type BankAccountFilter,
+} from "../lib/bank-account-filter"
 import { BankAccountEditRow } from "../components/bank-account-edit-row"
 import type {
     BankAccount,
@@ -80,14 +87,45 @@ export function BankAccountsPage() {
     // Esconder edição é só UX: o backend exige BANK_ACCOUNT_MANAGE ALL.
     const canManage = hasPermission("BANK_ACCOUNT_MANAGE")
 
-    const [page, setPage] =
-        useCompanyPage(companyId)
+    const [filter, setFilter] =
+        useState<BankAccountFilter>(defaultBankAccountFilter)
+    const [searchText, setSearchText] = useState("")
+    const filtered = bankAccountFilterActive(filter)
+
+    // Filtro novo começa da página 1 (useCompanyPage zera ao mudar a chave).
+    const [page, setPage] = useCompanyPage(companyId, JSON.stringify(filter))
 
     const bankAccounts =
         useBankAccounts(companyId, {
             page,
             size: PAGE_SIZE,
-        })
+        }, filter)
+
+    useEffect(() => {
+        if (searchText === filter.search) {
+            return
+        }
+
+        const timer = window.setTimeout(
+            () => setFilter((current) => ({ ...current, search: searchText })),
+            350,
+        )
+
+        return () => window.clearTimeout(timer)
+    }, [searchText, filter.search])
+
+    // Inativar ou excluir pode tirar a última linha da página atual: volta para a última válida.
+    const totalPages = bankAccounts.data?.totalPages
+    useEffect(() => {
+        if (totalPages !== undefined && page > 0 && page >= totalPages) {
+            setPage(Math.max(totalPages - 1, 0))
+        }
+    }, [totalPages, page, setPage])
+
+    function clearFilters() {
+        setSearchText("")
+        setFilter(defaultBankAccountFilter)
+    }
 
     const { create, update, remove } =
         useBankAccountMutations(companyId)
@@ -169,6 +207,60 @@ export function BankAccountsPage() {
             title="Contas bancárias e caixa"
             help="O saldo inicial é o saldo da conta na data de início do controle. Lance só os movimentos a partir dessa data."
         >
+            <div className="filters">
+                <div className="f">
+                    <label htmlFor="baBusca">Buscar</label>
+                    <input
+                        id="baBusca"
+                        type="search"
+                        placeholder="Nome da conta"
+                        value={searchText}
+                        onChange={(event) => setSearchText(event.target.value)}
+                    />
+                </div>
+
+                <div className="f">
+                    <label htmlFor="baTipo">Tipo</label>
+                    <select
+                        id="baTipo"
+                        value={filter.type}
+                        onChange={(event) =>
+                            setFilter({ ...filter, type: event.target.value as BankAccountFilter["type"] })
+                        }
+                    >
+                        <option value="">Todos</option>
+                        {bankAccountTypes.map((type) => (
+                            <option key={type} value={type}>
+                                {getBankAccountTypeLabel(type)}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                <div className="f">
+                    <label htmlFor="baSit">Situação</label>
+                    <select
+                        id="baSit"
+                        value={filter.active}
+                        onChange={(event) =>
+                            setFilter({ ...filter, active: event.target.value as BankAccountFilter["active"] })
+                        }
+                    >
+                        {BANK_ACCOUNT_STATUS_FILTERS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {(filtered || searchText) && (
+                    <button type="button" className="btn sec sm" onClick={clearFilters}>
+                        Limpar filtros
+                    </button>
+                )}
+            </div>
+
             {bankAccounts.isError ? (
                 <QueryError
                     error={bankAccounts.error}
@@ -261,7 +353,7 @@ export function BankAccountsPage() {
 
                     {data && data.items.length === 0 && (
                         <div className="empty">
-                            Nenhuma conta cadastrada.
+                            {bankAccountsEmptyMessage(filtered)}
                         </div>
                     )}
                 </div>
@@ -284,6 +376,10 @@ export function BankAccountsPage() {
                         disabled={!data || create.isPending}
                         onClick={() =>
                             create.mutate(newAccountValues(), {
+                                // Com filtro ativo, a conta nova poderia ficar fora da lista.
+                                onSuccess: () => {
+                                    if (filtered || searchText) clearFilters()
+                                },
                                 onError: handleWriteError,
                             })
                         }
