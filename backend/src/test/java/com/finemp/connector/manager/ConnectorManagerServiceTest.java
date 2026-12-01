@@ -219,6 +219,191 @@ class ConnectorManagerServiceTest {
         assertThat(result.toString()).doesNotContain("private", "password");
     }
 
+
+    @Test
+    void installationRejectsMissingFilesBeforeStartingAnyProcess() throws Exception {
+        var distribution = distribution();
+        var invoker = new FakeInvoker();
+        var installInvoker = new FakeInvoker();
+        var service = new ConnectorManagerService(
+                directory.resolve("runtime"), distribution, "powershell.exe", invoker, installInvoker);
+
+        var result = service.installRuntime(new ConnectorManagerInstallRequest(
+                directory.resolve("missing-java.exe"),
+                directory.resolve("missing-connector.jar"),
+                directory.resolve("missing.properties")));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).isEqualTo("Selecione arquivos válidos para instalar o Connector.");
+        assertThat(invoker.commands).isEmpty();
+        assertThat(installInvoker.commands).isEmpty();
+    }
+
+    @Test
+    void installationRejectsJavaOtherThan21BeforeConnectorValidation() throws Exception {
+        var distribution = distribution();
+        var java = file("java.exe");
+        var jar = file("finemp-connector.jar");
+        var config = file("connector.properties");
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0, "", "openjdk version \"17.0.12\""));
+        var installInvoker = new FakeInvoker();
+        var service = new ConnectorManagerService(
+                directory.resolve("runtime"), distribution, "powershell.exe", invoker, installInvoker);
+
+        var result = service.installRuntime(new ConnectorManagerInstallRequest(java, jar, config));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).isEqualTo("O FINEMP Connector exige Java 21 no caminho selecionado.");
+        assertThat(invoker.commands).singleElement().contains(java.toRealPath().toString(), "-version");
+        assertThat(installInvoker.commands).isEmpty();
+    }
+
+    @Test
+    void installationRejectsInvalidConnectorConfigurationBeforeElevation() throws Exception {
+        var distribution = distribution();
+        var java = file("java.exe");
+        var jar = file("finemp-connector.jar");
+        var config = file("connector.properties");
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0, "", "openjdk version \"21.0.13\""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                2, "private stdout", "password=private"));
+        var installInvoker = new FakeInvoker();
+        var service = new ConnectorManagerService(
+                directory.resolve("runtime"), distribution, "powershell.exe", invoker, installInvoker);
+
+        var result = service.installRuntime(new ConnectorManagerInstallRequest(java, jar, config));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).isEqualTo("O Connector recusou a configuração selecionada.");
+        assertThat(invoker.commands).hasSize(2);
+        assertThat(invoker.commands.get(1))
+                .contains(java.toRealPath().toString(), "-jar", jar.toRealPath().toString(), "--validate",
+                        config.toRealPath().toString());
+        assertThat(String.join(" ", invoker.commands.get(1)))
+                .doesNotContain("FINEMP_CONNECTOR_", "password=", "token=", "jdbc:firebird");
+        assertThat(installInvoker.commands).isEmpty();
+        assertThat(result.toString()).doesNotContain("private", "password");
+    }
+
+    @Test
+    void installationUsesOnlyTheOfficialDistributionInstallerWithoutSecretsInArgumentsAndRefreshesStatus()
+            throws Exception {
+        var runtime = directory.resolve("runtime");
+        var distribution = distribution();
+        var java = file("java.exe");
+        var jar = file("finemp-connector.jar");
+        var config = file("connector.properties");
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0, "", "openjdk version \"21.0.13\""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0, "Configuração local válida.", ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0, "State : Running\nLastRunTime : 01/12/2026 01:00:00\nLastTaskResult : 0\n", ""));
+        var installInvoker = new FakeInvoker();
+        installInvoker.onInvoke = () -> {
+            try {
+                Files.createDirectories(runtime);
+                Files.writeString(runtime.resolve("connector-windows-control.ps1"), "# installed");
+                Files.writeString(runtime.resolve("connector-windows-run.ps1"), "# installed");
+                Files.writeString(runtime.resolve("connector-windows-runtime.json"), "{}");
+            } catch (Exception failure) {
+                throw new RuntimeException(failure);
+            }
+        };
+        installInvoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0, "private elevated stdout", "private elevated stderr"));
+        var service = new ConnectorManagerService(
+                runtime, distribution, "powershell.exe", invoker, installInvoker);
+
+        var result = service.installRuntime(new ConnectorManagerInstallRequest(java, jar, config));
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.message()).isEqualTo("FINEMP Connector instalado e executando.");
+        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
+        assertThat(installInvoker.commands).singleElement().satisfies(command -> {
+            assertThat(command).contains("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand");
+            String joined = String.join(" ", command);
+            assertThat(joined).doesNotContain(
+                    "FINEMP_CONNECTOR_", "password=", "token=", "jdbc:firebird", "Read-Host");
+        });
+
+        String elevationScript = ConnectorManagerInstallCommand.decodeForTest(installInvoker.commands.getFirst());
+        assertThat(elevationScript)
+                .contains("Start-Process")
+                .contains("-Verb RunAs")
+                .contains(distribution.resolve("windows").resolve("connector-windows-install.ps1")
+                        .toRealPath().toString())
+                .contains(java.toRealPath().toString())
+                .contains(jar.toRealPath().toString())
+                .contains(config.toRealPath().toString())
+                .contains(runtime.toAbsolutePath().normalize().toString())
+                .doesNotContain("FINEMP_CONNECTOR_", "password=", "token=", "jdbc:firebird", "-NonInteractive");
+
+        assertThat(result.toString()).doesNotContain("private elevated");
+        assertThat(invoker.commands.getLast()).contains("-Action", "Status");
+    }
+
+    @Test
+    void installedRuntimeNeverOffersDestructiveReinstallation() throws Exception {
+        installedRuntime();
+        var distribution = distribution();
+        var java = file("java.exe");
+        var jar = file("finemp-connector.jar");
+        var config = file("connector.properties");
+        var invoker = new FakeInvoker();
+        var installInvoker = new FakeInvoker();
+        var service = new ConnectorManagerService(
+                directory, distribution, "powershell.exe", invoker, installInvoker);
+
+        var result = service.installRuntime(new ConnectorManagerInstallRequest(java, jar, config));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).isEqualTo("O runtime já está instalado. Use os controles de ciclo de vida.");
+        assertThat(invoker.commands).isEmpty();
+        assertThat(installInvoker.commands).isEmpty();
+    }
+
+    @Test
+    void incompleteDistributionBlocksInstallationBeforeAnySelectedBinaryRuns() throws Exception {
+        var distribution = directory.resolve("incomplete-distribution");
+        Files.createDirectories(distribution);
+        var java = file("java.exe");
+        var jar = file("finemp-connector.jar");
+        var config = file("connector.properties");
+        var invoker = new FakeInvoker();
+        var installInvoker = new FakeInvoker();
+        var service = new ConnectorManagerService(
+                directory.resolve("runtime"), distribution, "powershell.exe", invoker, installInvoker);
+
+        var result = service.installRuntime(new ConnectorManagerInstallRequest(java, jar, config));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).isEqualTo("Distribuição incompleta do FINEMP Connector Manager.");
+        assertThat(invoker.commands).isEmpty();
+        assertThat(installInvoker.commands).isEmpty();
+    }
+
+    private Path distribution() throws Exception {
+        var root = directory.resolve("distribution");
+        var windows = root.resolve("windows");
+        Files.createDirectories(windows);
+        Files.writeString(windows.resolve("connector-windows-install.ps1"), "# installer");
+        Files.writeString(windows.resolve("connector-windows-run.ps1"), "# runner");
+        Files.writeString(windows.resolve("connector-windows-control.ps1"), "# control");
+        return root;
+    }
+
+    private Path file(String name) throws Exception {
+        var path = directory.resolve(name);
+        Files.writeString(path, "synthetic");
+        return path;
+    }
+
     private void installedRuntime() throws Exception {
         Files.writeString(directory.resolve("connector-windows-control.ps1"), "# synthetic");
         Files.writeString(directory.resolve("connector-windows-run.ps1"), "# synthetic");
@@ -229,6 +414,7 @@ class ConnectorManagerServiceTest {
         final List<List<String>> commands = new ArrayList<>();
         final ArrayDeque<Result> queued = new ArrayDeque<>();
         Result next = new Result(0, "", "");
+        Runnable onInvoke;
 
         void enqueue(Result result) {
             queued.addLast(result);
@@ -237,6 +423,9 @@ class ConnectorManagerServiceTest {
         @Override
         public Result invoke(List<String> command) {
             commands.add(List.copyOf(command));
+            if (onInvoke != null) {
+                onInvoke.run();
+            }
             return queued.isEmpty() ? next : queued.removeFirst();
         }
     }
