@@ -55,7 +55,7 @@ public class ConnectorCompletionService {
         catch (StaleSyncClaimException stale) { throw new ConnectorWorkNotCurrentException(); }
         catch (SyncPublicationRejectedException rejected) {
             logConflictDiagnostic(rejected);
-            return failed(identity, attemptId, claim, rejected.getCode());
+            return failed(identity, attemptId, claim, rejected.getCode(), rejected.getDiagnosticCode());
         }
         catch (RuntimeException unavailable) { return failed(identity, attemptId, claim, SyncFailureCode.PUBLICATION_FAILED); }
         return new ConnectorCompletionOutcome(200, context.result(identity, attemptId));
