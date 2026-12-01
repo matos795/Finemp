@@ -1,5 +1,6 @@
 package com.finemp.connector.manager;
 
+import com.finemp.connector.agent.ConnectorLocalConfiguration;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -11,6 +12,7 @@ final class ConnectorManagerService {
     private static final String RUNTIME = "connector-windows-runtime.json";
     private static final String INSTALLATION_MARKER = "connector-windows-installation.complete";
     private static final String INSTALLATION_PENDING_MARKER = "connector-windows-installation.pending";
+    private static final String PROPERTIES = "connector.properties";
 
     private final Path runtimeRoot;
     private final String powershellExecutable;
@@ -116,6 +118,30 @@ final class ConnectorManagerService {
 
         var state = classify(taskState, lastTaskResult);
         return new ConnectorManagerStatus(state, lastRunTime, lastTaskResult, runtimeRoot);
+    }
+
+    ConnectorManagerConfiguredSources configuredSources() {
+        Path configPath = runtimeRoot.resolve(PROPERTIES);
+        if (!Files.isRegularFile(configPath)) {
+            return ConnectorManagerConfiguredSources.unavailable();
+        }
+
+        try {
+            var configuration = ConnectorLocalConfiguration.load(configPath);
+            var sources = configuration.profiles().stream()
+                    .map(profile -> new ConnectorManagerConfiguredSource(
+                            profile.sourceId(),
+                            profile.origin().getHost()))
+                    .toList();
+            return new ConnectorManagerConfiguredSources(
+                    true,
+                    sources,
+                    sources.size() == 1
+                            ? "1 fonte configurada."
+                            : sources.size() + " fontes configuradas.");
+        } catch (RuntimeException invalid) {
+            return ConnectorManagerConfiguredSources.unavailable();
+        }
     }
 
     ConnectorManagerLifecycleResult changeRuntimeState(ConnectorManagerLifecycleAction action) {
