@@ -11,6 +11,7 @@ const DATASET_LABELS: Record<AccountingDataset, string> = {
     DAILY_TOTALS: "Totais diários de débito e crédito",
     MONTHLY_TOTALS: "Totais mensais de débito e crédito",
     ORIGIN_CATALOG: "Catálogo técnico de origem",
+    TRIAL_BALANCE: "Balancete operacional",
     PARTICIPANTS: "Participantes",
     COST_ALLOCATIONS: "Rateios",
 }
