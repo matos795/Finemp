@@ -6,6 +6,11 @@ O backend de staging já está isolado no projeto Railway `finemp-staging`, ambi
 `staging`, com PostgreSQL próprio, sessão/CSRF HTTPS, jornada financeira sintética
 e isolamento entre Companies existentes validados.
 
+O serviço `finemp-web` está publicado com a configuração de build/deploy mantida
+diretamente no serviço Railway. A plataforma atual não usa
+`frontend/railway.toml` como Config-as-Code deste serviço; uma eventual migração
+para Infrastructure as Code (`.railway/railway.ts`) é incremento separado.
+
 O frontend usa caminhos relativos `/api` e `credentials: include`. O navegador
 não alcança a rede privada do Railway; por isso o serviço web precisa fazer o
 encaminhamento server-side.
@@ -44,12 +49,21 @@ o navegador continua usando HTTPS no domínio público do `finemp-web`.
 No projeto `finemp-staging`, ambiente `staging`:
 
 1. criar serviço `finemp-web` a partir do mesmo repositório GitHub;
-2. configurar Root Directory como `/frontend`;
-3. configurar Railway Config File como `/frontend/railway.toml`;
+2. configurar no próprio serviço Railway:
+   - Root Directory: `/frontend`;
+   - Dockerfile: `Dockerfile`;
+   - Healthcheck Path: `/healthz`;
+   - Healthcheck Timeout: `300` segundos;
+   - Restart Policy: `ON_FAILURE`, no máximo 3 tentativas;
+   - uma réplica;
+3. não selecionar `frontend/railway.toml` como Railway Config File; esse arquivo não é a configuração vigente e foi removido do repositório;
 4. definir apenas `FINEMP_API_UPSTREAM` com a referência acima;
 5. gerar domínio público para `finemp-web`;
-6. manter uma réplica e health `/healthz`;
-7. não criar `VITE_API_URL`, senha, token, cookie ou credencial no frontend.
+6. não criar `VITE_API_URL`, senha, token, cookie ou credencial no frontend.
+
+Se o projeto adotar Infrastructure as Code no futuro, criar uma Issue própria para
+modelar e homologar `.railway/railway.ts`; não converter o serviço saudável durante
+uma manutenção documental.
 
 A variável `PORT` é fornecida pela plataforma. Alterações de variáveis no
 Railway ficam staged até serem aplicadas/deployadas.
