@@ -52,12 +52,20 @@ public class SyncRunExecutor {
         catch (RuntimeException readFailure) { return fail(claim, SyncFailureCode.READ_FAILED); }
         try { publication.publish(claim, movements); }
         catch (StaleSyncClaimException stale) { return SyncExecutionOutcome.STALE; }
-        catch (SyncPublicationRejectedException rejected) { return fail(claim, rejected.getCode()); }
+        catch (SyncPublicationRejectedException rejected) {
+            return fail(claim, rejected.getCode(), rejected.getDiagnosticCode());
+        }
         catch (RuntimeException publicationFailure) { return fail(claim, SyncFailureCode.PUBLICATION_FAILED); }
         return SyncExecutionOutcome.PUBLISHED;
     }
     private SyncExecutionOutcome fail(ClaimedSyncRun claim, SyncFailureCode code) {
-        return switch (lifecycle.failIfCurrent(claim, code)) {
+        return fail(claim, code, null);
+    }
+    private SyncExecutionOutcome fail(
+            ClaimedSyncRun claim,
+            SyncFailureCode code,
+            AccountingConflictDiagnosticCode diagnosticCode) {
+        return switch (lifecycle.failIfCurrent(claim, code, diagnosticCode)) {
             case STALE -> SyncExecutionOutcome.STALE;
             case RETRY_SCHEDULED -> SyncExecutionOutcome.RETRY_SCHEDULED;
             case TERMINAL_FAILURE -> SyncExecutionOutcome.FAILED;
