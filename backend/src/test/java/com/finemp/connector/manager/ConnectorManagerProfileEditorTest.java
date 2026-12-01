@@ -55,6 +55,56 @@ class ConnectorManagerProfileEditorTest {
     }
 
     @Test
+    void shouldAcceptUtf8BomConfiguration() throws Exception {
+        var templateSource = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var newSource = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        var config = directory.resolve("connector.properties");
+        Files.writeString(config, "\uFEFFversion=1\nprofiles=finemp\nprofile.finemp.source-id=" + templateSource + "\n"
+                + "profile.finemp.origin=https://app.finemp.com.br\n"
+                + "profile.finemp.credential-env=FINEMP_CONNECTOR_TOKEN\n"
+                + "profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL\n"
+                + "profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER\n"
+                + "profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD\n"
+                + "profile.finemp.identity-table=ESTAB\n"
+                + "profile.finemp.identity-code-column=CODIGOEMPRESA\n"
+                + "profile.finemp.identity-cnpj-column=CNPJ\n");
+
+        var change = new ConnectorManagerProfileEditor().prepare(
+                config,
+                new ConnectorManagerAddProfileRequest(
+                        newSource,
+                        templateSource,
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+
+        assertThat(change.propertiesContent()).contains("version=1");
+        assertThat(change.propertiesContent().charAt(0)).isNotEqualTo('\uFEFF');
+    }
+
+    @Test
+    void shouldRejectNinthProfile() throws Exception {
+        var config = directory.resolve("connector.properties");
+        var content = new StringBuilder("version=1\nprofiles=");
+        for (int i = 1; i <= 8; i++) {
+            if (i > 1) content.append(',');
+            content.append("p").append(i);
+        }
+        content.append('\n');
+        for (int i = 1; i <= 8; i++) {
+            content.append("profile.p").append(i).append(".source-id=00000000-0000-0000-0000-00000000000").append(i).append('\n');
+        }
+        Files.writeString(config, content.toString());
+
+        assertThatThrownBy(() -> new ConnectorManagerProfileEditor().prepare(
+                config,
+                new ConnectorManagerAddProfileRequest(
+                        UUID.fromString("99999999-9999-9999-9999-999999999999"),
+                        UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("limit");
+    }
+
+    @Test
     void shouldRejectSourceAlreadyConfigured() throws Exception {
         var source = UUID.fromString("11111111-1111-1111-1111-111111111111");
         var config = directory.resolve("connector.properties");
