@@ -12,6 +12,7 @@ import {
     useResultCenterSettings,
 } from "../hooks/use-financial-entry-catalogs"
 import { useSaveFinancialEntry } from "../hooks/use-save-financial-entry"
+import { parseRepeatMonths, repeatDoneMessage } from "../lib/financial-entry-repeat"
 import { describeFinancialEntryError } from "../lib/financial-entry-errors"
 import {
     financialEntryFormFrom,
@@ -65,8 +66,9 @@ interface FinancialEntryDialogProps {
 
 /**
  * Janela "Nova entrada / Nova saída / Editar lançamento" do protótipo
- * (abrirLanc/salvarLanc). Repetir, parcelar, retenções, itens de estoque
- * e comprovantes ficam para entregas próprias.
+ * (abrirLanc/salvarLanc). Na criação, "Repetir todo mês" usa a série mensal
+ * do backend (#607). Parcelar, itens de estoque e comprovantes ficam para
+ * entregas próprias.
  */
 export function FinancialEntryDialog({
     companyId,
@@ -96,6 +98,11 @@ export function FinancialEntryDialog({
     )
     const [errors, setErrors] = useState<FinancialEntryFormErrors>({})
     const [saveError, setSaveError] = useState("")
+    // Repetição mensal (#607): só na criação comum (não na criação a partir do extrato).
+    const canRepeat = !editing && !createOverride
+    const [repeat, setRepeat] = useState(false)
+    const [repeatMonths, setRepeatMonths] = useState("12")
+    const [repeatError, setRepeatError] = useState("")
 
     const partners = useEntryPartners(companyId, form.direction, true)
     const settings = useResultCenterSettings(companyId, !editing)
@@ -136,27 +143,35 @@ export function FinancialEntryDialog({
 
         setErrors(found)
 
-        if (Object.keys(found).length > 0) {
+        const repeatParsed = canRepeat && repeat ? parseRepeatMonths(repeatMonths) : null
+        setRepeatError(repeatParsed && !repeatParsed.ok ? repeatParsed.message : "")
+
+        if (Object.keys(found).length > 0 || (repeatParsed && !repeatParsed.ok)) {
             return
         }
 
         try {
             const values = toCommandValues(form, entry)
 
+            let doneMessage = editing
+                ? "Lançamento atualizado."
+                : createOverride?.successMessage ?? "Lançamento salvo."
+
             if (!editing && createOverride) {
                 await createOverride.submit(values)
             } else {
-                await save.mutateAsync({
+                const receipt = await save.mutateAsync({
                     values,
                     original: entry,
+                    repeatMonths: repeatParsed?.ok ? repeatParsed.quantity : undefined,
                 })
+
+                if (repeatParsed?.ok && "items" in receipt) {
+                    doneMessage = repeatDoneMessage(receipt)
+                }
             }
 
-            showToast(
-                editing
-                    ? "Lançamento atualizado."
-                    : createOverride?.successMessage ?? "Lançamento salvo.",
-            )
+            showToast(doneMessage)
             onClose()
         } catch (error) {
             if (apiErrorStatus(error) === 401) {
@@ -487,6 +502,49 @@ export function FinancialEntryDialog({
                     />
                     {fieldError("documentNumber")}
                 </div>
+
+                {canRepeat ? (
+                    <>
+                        <div className="fl full">
+                            <label className="chk">
+                                <input
+                                    type="checkbox"
+                                    checked={repeat}
+                                    onChange={(event) => {
+                                        setRepeat(event.target.checked)
+                                        setRepeatError("")
+                                    }}
+                                />{" "}
+                                Repetir todo mês
+                            </label>
+                        </div>
+                        {repeat ? (
+                            <>
+                                <div className="fl">
+                                    <label htmlFor="lRepeat">Quantidade de meses</label>
+                                    <input
+                                        type="number"
+                                        id="lRepeat"
+                                        min={2}
+                                        max={120}
+                                        step={1}
+                                        value={repeatMonths}
+                                        onChange={(event) => {
+                                            setRepeatMonths(event.target.value)
+                                            setRepeatError("")
+                                        }}
+                                    />
+                                    {repeatError ? <span className="err">{repeatError}</span> : null}
+                                </div>
+                                <div className="fl full mut">
+                                    Cria um lançamento por mês com o mesmo valor: documento, competência e
+                                    vencimento avançam mês a mês. Se marcado como pago, o pagamento vale
+                                    só no primeiro mês.
+                                </div>
+                            </>
+                        ) : null}
+                    </>
+                ) : null}
 
                 <div className="fl full">
                     <label htmlFor="lObs">Observação</label>
