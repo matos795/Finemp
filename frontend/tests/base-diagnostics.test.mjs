@@ -187,6 +187,8 @@ test("the screen is partial, uses only official contracts and never says 'synchr
     assert.ok(screen.includes(call), call)
   }
   assert.match(screen, /useCompanySyncStatus\(/)
+  assert.match(screen, /trialBalanceStartDate = \`\$\{range\.to\}-01\`/)
+  assert.match(screen, /startDate: trialBalanceStartDate/)
   assert.doesNotMatch(screen, /sincronizad[oa] até/i)
   assert.doesNotMatch(screen, /Gravidade/)
   for (const match of screen.matchAll(/<button\b[\s\S]*?>/g)) {
