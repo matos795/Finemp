@@ -122,7 +122,10 @@ public class GestaoClassificationImportService {
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
 
         int createdCatalogEntries = 0;
-        for (var triple : missingTriples) {
+        var orderedMissingTriples = missingTriples.stream()
+                .sorted(Comparator.comparing(Triple::canonical))
+                .toList();
+        for (var triple : orderedMissingTriples) {
             int inserted = catalog.insertIfAbsent(
                     UUID.randomUUID(),
                     triple.dre(),
