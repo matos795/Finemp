@@ -55,3 +55,13 @@ test("classification import uses the reusable clickable upload field", () => {
   assert.match(uploadField, /htmlFor=\{id\}/)
   assert.doesNotMatch(modal, /type="file"/)
 })
+
+
+test("classification import exposes auditable batches and safe revert", () => {
+  assert.match(api, /batchId: string/)
+  assert.match(api, /listClassificationImportBatches/)
+  assert.match(api, /revertClassificationImportBatch/)
+  assert.match(api, /accounting-classification-import\/batches/)
+  assert.match(depara, /Histórico de importações/)
+  assert.match(depara, /ClassificationImportHistoryModal/)
+})

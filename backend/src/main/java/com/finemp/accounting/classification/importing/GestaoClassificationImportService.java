@@ -46,6 +46,7 @@ public class GestaoClassificationImportService {
     private final AccountingAccountRepository accounts;
     private final AccountingAccountClassificationRepository classifications;
     private final DreClassificationRepository catalog;
+    private final AccountingClassificationImportHistoryService history;
 
     public GestaoClassificationImportService(
             GestaoPlanoQWorkbookReader reader,
@@ -53,13 +54,15 @@ public class GestaoClassificationImportService {
             CompanyPermissionAuthorizationService permissions,
             AccountingAccountRepository accounts,
             AccountingAccountClassificationRepository classifications,
-            DreClassificationRepository catalog) {
+            DreClassificationRepository catalog,
+            AccountingClassificationImportHistoryService history) {
         this.reader = reader;
         this.sources = sources;
         this.permissions = permissions;
         this.accounts = accounts;
         this.classifications = classifications;
         this.catalog = catalog;
+        this.history = history;
     }
 
     @Transactional(readOnly = true)
@@ -144,20 +147,36 @@ public class GestaoClassificationImportService {
         }
 
         var changed = new ArrayList<AccountingAccountClassification>();
+        var auditSeeds = new ArrayList<AppliedClassificationAudit>();
         int classified = 0;
         int reclassified = 0;
 
         for (var mapping : analysis.mappings()) {
             if (mapping.status() == GestaoClassificationImportStatus.READY) {
                 var target = resolvedCatalog.get(mapping.target());
-                if (target == null) throw failure(PREVIEW_CHANGED, "Catálogo DRE mudou durante a confirmação.");
-                changed.add(new AccountingAccountClassification(mapping.account(), target));
+                if (target == null || target.getId() == null) {
+                    throw failure(PREVIEW_CHANGED, "Catálogo DRE mudou durante a confirmação.");
+                }
+                var applied = new AccountingAccountClassification(mapping.account(), target);
+                changed.add(applied);
+                auditSeeds.add(new AppliedClassificationAudit(
+                        applied,
+                        null,
+                        AccountingClassificationImportAction.CLASSIFIED));
                 classified++;
             } else if (mapping.status() == GestaoClassificationImportStatus.WOULD_RECLASSIFY) {
                 var target = resolvedCatalog.get(mapping.target());
                 if (target == null) throw failure(PREVIEW_CHANGED, "Catálogo DRE mudou durante a confirmação.");
+                var previous = mapping.current().getClassification();
+                if (previous == null || previous.getId() == null || target.getId() == null) {
+                    throw failure(PREVIEW_CHANGED, "Classificação anterior mudou durante a confirmação.");
+                }
                 mapping.current().reclassify(target);
                 changed.add(mapping.current());
+                auditSeeds.add(new AppliedClassificationAudit(
+                        mapping.current(),
+                        previous.getId(),
+                        AccountingClassificationImportAction.RECLASSIFIED));
                 reclassified++;
             }
         }
@@ -166,7 +185,33 @@ public class GestaoClassificationImportService {
             classifications.saveAllAndFlush(changed);
         }
 
+        var auditChanges = auditSeeds.stream()
+                .map(seed -> {
+                    var applied = seed.classification();
+                    if (applied.getClassification() == null
+                            || applied.getClassification().getId() == null) {
+                        throw failure(PREVIEW_CHANGED, "Classificação aplicada mudou durante a confirmação.");
+                    }
+                    return new AccountingClassificationImportHistoryService.ChangeDraft(
+                            applied.getAccountingAccount().getId(),
+                            seed.previousDreClassificationId(),
+                            applied.getClassification().getId(),
+                            applied.getVersion(),
+                            seed.action());
+                })
+                .toList();
+
+        UUID batchId = history.recordApplied(
+                actorId,
+                companyId,
+                accountingSourceId,
+                fileSha256,
+                classified,
+                reclassified,
+                auditChanges);
+
         return new GestaoClassificationImportReceipt(
+                batchId,
                 accountingSourceId,
                 fileSha256,
                 classified,
@@ -477,6 +522,11 @@ public class GestaoClassificationImportService {
             List<PreparedRow> rows,
             Set<String> conflictingKeys,
             int duplicateRowsIgnored) { }
+    private record AppliedClassificationAudit(
+            AccountingAccountClassification classification,
+            UUID previousDreClassificationId,
+            AccountingClassificationImportAction action) { }
+
     private record ResolvedMapping(
             int sourceRow,
             String accountKey,

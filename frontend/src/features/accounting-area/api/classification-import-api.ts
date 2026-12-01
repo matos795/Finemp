@@ -45,6 +45,7 @@ export interface GestaoClassificationPreview {
 }
 
 export interface GestaoClassificationImportReceipt {
+    batchId: string
     accountingSourceId: string
     fileSha256: string
     classifiedCount: number
@@ -90,5 +91,48 @@ export async function confirmGestaoClassification(
     return apiRequest<GestaoClassificationImportReceipt>(
         importPath(companyId, "confirm"),
         { method: "POST", body: form },
+    )
+}
+
+
+export type AccountingClassificationImportBatchStatus = "APPLIED" | "REVERTED"
+
+export interface AccountingClassificationImportBatch {
+    id: string
+    accountingSourceId: string
+    fileSha256: string
+    status: AccountingClassificationImportBatchStatus
+    appliedAt: string
+    revertedAt: string | null
+    classifiedCount: number
+    reclassifiedCount: number
+}
+
+export interface AccountingClassificationImportBatchPage {
+    items: AccountingClassificationImportBatch[]
+    page: number
+    size: number
+    totalItems: number
+    totalPages: number
+}
+
+export async function listClassificationImportBatches(
+    companyId: string,
+    page = 0,
+    size = 20,
+): Promise<AccountingClassificationImportBatchPage> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) })
+    return apiRequest<AccountingClassificationImportBatchPage>(
+        `/api/companies/${encodeURIComponent(companyId)}/accounting-classification-import/batches?${params.toString()}`,
+    )
+}
+
+export async function revertClassificationImportBatch(
+    companyId: string,
+    batchId: string,
+): Promise<AccountingClassificationImportBatch> {
+    return apiRequest<AccountingClassificationImportBatch>(
+        `/api/companies/${encodeURIComponent(companyId)}/accounting-classification-import/batches/${encodeURIComponent(batchId)}/revert`,
+        { method: "POST" },
     )
 }

@@ -14,6 +14,7 @@ import { useNavigate } from "react-router"
 import { InfoButton } from "../components/accounting-info"
 import { ChartUniverseNotice } from "../components/chart-universe-notice"
 import { MovementDrilldownModal } from "../components/movement-drilldown-modal"
+import { ClassificationImportHistoryModal } from "../components/classification-import-history-modal"
 import { ClassificationImportModal } from "../components/classification-import-modal"
 import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { useAccountingSources } from "../hooks/use-accounting-sources"
@@ -163,6 +164,7 @@ export function DeparaScreen() {
     const [editing, setEditing] = useState<string | null>(null)
     const [drilldown, setDrilldown] = useState<ImportedAccount | null>(null)
     const [classificationImportOpen, setClassificationImportOpen] = useState(false)
+    const [classificationImportHistoryOpen, setClassificationImportHistoryOpen] = useState(false)
     const search = useDebounced(query, 300)
     const companyId = company?.companyId ?? null
     const permissions = companyGrant?.permissions ?? []
@@ -389,13 +391,22 @@ export function DeparaScreen() {
                     </div>
                     <div className="rr">
                         {canClassify ? (
-                            <button
-                                type="button"
-                                className="btn primary"
-                                onClick={() => setClassificationImportOpen(true)}
-                            >
-                                Importar classificação
-                            </button>
+                            <>
+                                <button
+                                    type="button"
+                                    className="btn sec"
+                                    onClick={() => setClassificationImportHistoryOpen(true)}
+                                >
+                                    Histórico de importações
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn primary"
+                                    onClick={() => setClassificationImportOpen(true)}
+                                >
+                                    Importar classificação
+                                </button>
+                            </>
                         ) : null}
                         <input
                             className="search"
@@ -419,6 +430,26 @@ export function DeparaScreen() {
             </div>
 
             <SoonPanel title="Regras de-para ativas" />
+
+
+            {classificationImportHistoryOpen && company && (
+                <ClassificationImportHistoryModal
+                    companyId={company.companyId}
+                    sources={classificationImportSources}
+                    onClose={() => setClassificationImportHistoryOpen(false)}
+                    onReverted={() => {
+                        toast("Importação desfeita. As classificações anteriores foram restauradas.", "ok")
+                        for (const kind of ["accounts", "dre"]) {
+                            void queryClient.invalidateQueries({
+                                queryKey: accountingQueryKey(userId, kind, companyId),
+                            })
+                        }
+                        void queryClient.invalidateQueries({
+                            queryKey: accountingQueryKey(userId, "dre-catalog"),
+                        })
+                    }}
+                />
+            )}
 
             {classificationImportOpen && company && (
                 <ClassificationImportModal
