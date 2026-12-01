@@ -218,6 +218,51 @@ export function getDebitCreditTotals(
     return apiRequest<DebitCreditTotalsPage>(`${companyPath(companyId)}/accounting-debit-credit-totals?${params}`)
 }
 
+/** GET /accounting-trial-balance (#552): snapshot exato calculado pela origem, nunca recomputado no React. */
+export interface TrialBalancePage {
+    accountingSourceId: string
+    startDate: string
+    endDate: string
+    availability: "AVAILABLE" | "NOT_PUBLISHED"
+    items: {
+        sourceAccountId: string
+        accountId: string
+        classificationCode: string
+        description: string
+        accountType: string
+        openingBalance: string
+        debitTotal: string
+        creditTotal: string
+        movement: string
+        closingBalance: string
+    }[]
+    page: number
+    size: number
+    totalItems: number
+    totalPages: number
+}
+
+export function getTrialBalance(
+    companyId: string,
+    filters: {
+        accountingSourceId: string
+        startDate: string
+        endDate: string
+        page: number
+        size: number
+    },
+) {
+    const params = new URLSearchParams({
+        accountingSourceId: filters.accountingSourceId,
+        startDate: filters.startDate,
+        endDate: filters.endDate,
+        page: String(filters.page),
+        size: String(filters.size),
+    })
+
+    return apiRequest<TrialBalancePage>(`${companyPath(companyId)}/accounting-trial-balance?${params}`)
+}
+
 /** GET /accounting-dataset-coverage (#509): o que já foi importado, nunca "sincronizado até". */
 export function getDatasetCoverage(
     companyId: string,
