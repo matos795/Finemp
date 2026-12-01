@@ -7,6 +7,8 @@ import com.finemp.accounting.canonical.v2.CanonicalOriginCatalogEntry;
 import com.finemp.accounting.canonical.v2.AmountSignPolicy;
 import com.finemp.accounting.canonical.v2.CanonicalAccountingAccount;
 import com.finemp.accounting.canonical.v2.CanonicalAccountingBatch;
+import com.finemp.accounting.canonical.v2.CanonicalTrialBalanceRow;
+import com.finemp.accounting.canonical.v2.CanonicalTrialBalanceSnapshot;
 import com.finemp.accounting.canonical.v2.CanonicalAccountingEntry;
 import com.finemp.accounting.canonical.v2.CanonicalChartSnapshot;
 import com.finemp.accounting.canonical.v2.CanonicalEntriesDataset;
