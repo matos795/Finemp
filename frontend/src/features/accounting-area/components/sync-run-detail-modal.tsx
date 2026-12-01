@@ -6,7 +6,13 @@ import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { formatDay, formatInstant } from "../lib/accounting-v2"
 import { accountingQueryKey } from "../lib/query-keys"
 import { isRunActive, runChip } from "../lib/sync-labels"
-import { attemptStatusLabel, eventActorLabel, syncFailureLabel, type SyncRunItem } from "../lib/sync-history"
+import {
+    attemptStatusLabel,
+    conflictDiagnosticLabel,
+    eventActorLabel,
+    syncFailureLabel,
+    type SyncRunItem,
+} from "../lib/sync-history"
 
 interface SyncRunDetailModalProps {
     companyId: string
@@ -164,7 +170,15 @@ export function SyncRunDetailModal({ companyId, run, onClose }: SyncRunDetailMod
                                         <td className="mono">
                                             {attempt.nextAttemptAt ? formatInstant(attempt.nextAttemptAt) : "—"}
                                         </td>
-                                        <td className="wrapcell">{syncFailureLabel(attempt.failureCode) || "—"}</td>
+                                        <td className="wrapcell">
+                                            {syncFailureLabel(attempt.failureCode) || "—"}
+                                            {attempt.diagnosticCode ? (
+                                                <>
+                                                    <br />
+                                                    <span className="muted">{conflictDiagnosticLabel(attempt.diagnosticCode)}</span>
+                                                </>
+                                            ) : null}
+                                        </td>
                                     </tr>
                                 ))}
                                 {(attempts.data?.items.length ?? 0) === 0 && (
