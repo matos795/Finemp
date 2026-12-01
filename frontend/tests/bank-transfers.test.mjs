@@ -88,3 +88,11 @@ test("Transferências is a real screen in Fluxo de caixa, gated by bank account 
     assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])
   }
 })
+
+test("the dialog loads every account page and cannot be abandoned while saving", () => {
+  const page = read("features/bank-transfers/pages/bank-transfers-page.tsx")
+  // Todas as páginas de contas, não só as 100 primeiras.
+  assert.match(page, /loadAllPages\(\(page\) => listBankAccounts\(companyId, \{ page, size: 100 \}\)\)/)
+  // Cancelar fica desabilitado com a gravação em andamento (a chave de idempotência vive no diálogo).
+  assert.match(page, /<button className="btn sec" type="button" disabled=\{save\.isPending\} onClick=\{onClose\}>/)
+})
