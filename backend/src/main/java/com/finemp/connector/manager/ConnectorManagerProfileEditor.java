@@ -72,6 +72,7 @@ final class ConnectorManagerProfileEditor {
             }
 
             String tokenReference = tokenReference(request.sourceId());
+            ensureSecretReferenceAvailable(values, tokenReference);
             next.put(targetPrefix + "credential-env", tokenReference);
             profileNames.put(profile, profile);
             next.put("profiles", String.join(",", profileNames.keySet()));
@@ -104,6 +105,18 @@ final class ConnectorManagerProfileEditor {
             }
         }
         return result;
+    }
+
+    private void ensureSecretReferenceAvailable(Properties values, String candidate) {
+        for (String name : values.stringPropertyNames()) {
+            if (!name.endsWith("-env")) {
+                continue;
+            }
+            String reference = values.getProperty(name);
+            if (reference != null && candidate.equals(reference.trim())) {
+                throw new IllegalArgumentException("Generated Connector secret reference already exists.");
+            }
+        }
     }
 
     private String profileName(UUID sourceId) {
