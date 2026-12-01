@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Modal } from "../../../components/finemp/modal"
 import { apiErrorCode, apiErrorStatus } from "../../../lib/api/api-errors"
 import type { AccountingSourceOption } from "../hooks/use-accounting-sources"
@@ -67,11 +67,10 @@ export function ClassificationImportModal({
     const [error, setError] = useState("")
     const inputRef = useRef<HTMLInputElement>(null)
 
-    useEffect(() => {
-        if (!sources.some((source) => source.id === sourceId)) {
-            setSourceId(sources[0]?.id ?? "")
-        }
-    }, [sourceId, sources])
+    const effectiveSourceId =
+        sources.some((source) => source.id === sourceId)
+            ? sourceId
+            : sources[0]?.id ?? ""
 
     const blocking = (preview?.blockingIssueCount ?? 0) > 0
     const needsReclassificationConsent = (preview?.wouldReclassifyCount ?? 0) > 0
@@ -90,11 +89,11 @@ export function ClassificationImportModal({
     }
 
     async function runPreview() {
-        if (!sourceId || !file || busy) return
+        if (!effectiveSourceId || !file || busy) return
         setBusy("preview")
         setError("")
         try {
-            setPreview(await previewGestaoClassification(companyId, sourceId, file))
+            setPreview(await previewGestaoClassification(companyId, effectiveSourceId, file))
         } catch (caught) {
             setPreview(null)
             setError(errorMessage(caught))
@@ -104,7 +103,7 @@ export function ClassificationImportModal({
     }
 
     async function runConfirm() {
-        if (!sourceId || !file || !preview || !canConfirm) return
+        if (!effectiveSourceId || !file || !preview || !canConfirm) return
         setBusy("confirm")
         setError("")
         try {
@@ -141,7 +140,7 @@ export function ClassificationImportModal({
                         <label htmlFor="gestaoImportSource">Fonte contábil</label>
                         <select
                             id="gestaoImportSource"
-                            value={sourceId}
+                            value={effectiveSourceId}
                             disabled={busy !== null}
                             onChange={(event) => {
                                 setSourceId(event.target.value)
@@ -179,7 +178,7 @@ export function ClassificationImportModal({
                 <button
                     type="button"
                     className="btn"
-                    disabled={!sourceId || !file || busy !== null}
+                    disabled={!effectiveSourceId || !file || busy !== null}
                     onClick={() => void runPreview()}
                 >
                     {busy === "preview" ? "Analisando…" : "Pré-visualizar"}
