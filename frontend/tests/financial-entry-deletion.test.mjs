@@ -23,7 +23,7 @@ const entry = (status, series = null, description = "Aluguel fictício", directi
   version: 6,
   status,
   series,
-  values: { description, direction },
+  values: { description, direction, dueDate: "2026-12-10" },
 })
 
 function read(path) {
@@ -68,7 +68,10 @@ test("confirmation states the real effect: paid entries and later open installme
 
   const installment = deletionConfirmation(entry("OPEN", { id: "s1", mode: "INSTALLMENTS", number: 2, quantity: 5 }))
   assert.match(installment.message, /parcela 2 de 5/)
-  assert.match(installment.message, /seguintes desta série que ainda estão em aberto/)
+  // O backend escolhe pelo vencimento atual, não pela posição da parcela.
+  assert.match(installment.message, /em aberto com vencimento atual posterior a 10\/12\/2026/)
+  assert.match(installment.message, /qualquer que seja o número da parcela/)
+  assert.doesNotMatch(installment.message, /parcelas seguintes/)
   assert.equal(installment.confirmLabel, "Excluir")
 })
 
@@ -96,4 +99,10 @@ test("the table offers Excluir with a confirmation dialog; nothing is deleted on
   assert.match(page, /mode: "delete"/)
   assert.match(page, /deletionConfirmation\(dialog\.entry\)/)
   assert.match(page, /useDeleteFinancialEntry\(/)
+})
+
+test("after a deletion the list never stays on a page that no longer exists", () => {
+  const page = read("features/financial-entries/pages/financial-entries-page.tsx")
+  assert.match(page, /page > 0 && page >= totalPages/)
+  assert.match(page, /setPage\(Math\.max\(totalPages - 1, 0\)\)/)
 })
