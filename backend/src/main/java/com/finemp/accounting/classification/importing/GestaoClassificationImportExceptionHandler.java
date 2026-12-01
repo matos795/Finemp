@@ -13,9 +13,10 @@ public final class GestaoClassificationImportExceptionHandler {
     ResponseEntity<Map<String, String>> handle(GestaoClassificationImportException failure) {
         HttpStatus status = switch (failure.reason()) {
             case RESOURCE_LIMIT -> HttpStatus.PAYLOAD_TOO_LARGE;
-            case SOURCE_NOT_AVAILABLE -> HttpStatus.NOT_FOUND;
+            case SOURCE_NOT_AVAILABLE, IMPORT_BATCH_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case PREVIEW_FILE_MISMATCH, PREVIEW_CHANGED, BLOCKING_ISSUES,
-                    RECLASSIFICATION_CONFIRMATION_REQUIRED -> HttpStatus.CONFLICT;
+                    RECLASSIFICATION_CONFIRMATION_REQUIRED, IMPORT_ALREADY_REVERTED,
+                    IMPORT_REVERT_CONFLICT -> HttpStatus.CONFLICT;
             case INVALID_FILE, INVALID_LAYOUT -> HttpStatus.BAD_REQUEST;
         };
         return ResponseEntity.status(status).body(Map.of(
