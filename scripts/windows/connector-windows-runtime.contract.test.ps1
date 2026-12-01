@@ -153,7 +153,11 @@ $profileAdderRequired = @(
     'Copy-Item -LiteralPath $secretsBackup -Destination $secretsPath -Force',
     'Clear-ProcessSecrets $secretNames',
     'Start-ScheduledTask -TaskName $TaskName',
-    'Wait-TaskRunning $TaskName'
+    'Wait-TaskRunning $TaskName',
+    'Test-SameFile $configBackup $config',
+    'Test-SameFile $secretsBackup $secretsPath',
+    '$rollbackConfirmed = -not $swapStarted',
+    'exit 4'
 )
 foreach ($needle in $profileAdderRequired) {
     if (-not $profileAdder.Contains($needle)) {
@@ -168,6 +172,9 @@ if ($profileAdder -match '&\s*\$java\s+-jar') {
 }
 if ($profileAdder -match '(?i)param\([^)]*(token|password|credential)[^)]*\)') {
     throw "Profile add script must receive only paths and non-secret runtime metadata."
+}
+if ($profileAdder -notmatch '(?s)if \(\$rollbackConfirmed\).*Remove-Item -LiteralPath \$configBackup') {
+    throw "Profile add must delete backups only after rollback/success is confirmed."
 }
 
 $runnerRequired = @(
