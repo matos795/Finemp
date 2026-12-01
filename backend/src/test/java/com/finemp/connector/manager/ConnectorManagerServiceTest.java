@@ -131,7 +131,8 @@ class ConnectorManagerServiceTest {
 
         assertThat(result.success()).isFalse();
         assertThat(result.message()).contains("Java 21");
-        assertThat(invoker.commands).singleElement().contains(request.javaExePath().toString(), "-version");
+        assertThat(invoker.commands).singleElement().satisfies(command ->
+                assertThat(command).contains(request.javaExePath().toString(), "-version"));
         assertThat(installer.requests).isEmpty();
     }
 
