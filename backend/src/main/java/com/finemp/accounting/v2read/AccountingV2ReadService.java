@@ -156,6 +156,17 @@ public class AccountingV2ReadService {
                 result.getTotalPages());
     }
 
+    public AccountingTrialBalancePeriodsResponse trialBalancePeriods(UUID companyId, UUID accountingSourceId) {
+        requireSourceOfCompany(companyId, accountingSourceId);
+        return new AccountingTrialBalancePeriodsResponse(
+                accountingSourceId,
+                trialBalanceSnapshots.findAllByAccountingSourceIdOrderByPeriodEndDescPeriodStartDesc(accountingSourceId)
+                        .stream()
+                        .map(snapshot -> new AccountingTrialBalancePeriodsResponse.Period(
+                                snapshot.getPeriodStart(), snapshot.getPeriodEnd()))
+                        .toList());
+    }
+
     public AccountingDatasetCoverageResponse datasetCoverage(
             UUID companyId,
             UUID accountingSourceId,

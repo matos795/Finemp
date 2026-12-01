@@ -59,6 +59,13 @@ public class AccountingV2ReadController {
         return service.trialBalance(companyId, accountingSourceId, startDate, endDate, page, size);
     }
 
+    @GetMapping("/accounting-trial-balance-periods")
+    public AccountingTrialBalancePeriodsResponse trialBalancePeriods(
+            @PathVariable UUID companyId,
+            @RequestParam UUID accountingSourceId) {
+        return service.trialBalancePeriods(companyId, accountingSourceId);
+    }
+
     @GetMapping("/accounting-dataset-coverage")
     public AccountingDatasetCoverageResponse datasetCoverage(
             @PathVariable UUID companyId,
