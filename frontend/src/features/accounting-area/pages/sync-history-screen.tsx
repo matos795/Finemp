@@ -55,11 +55,17 @@ export function SyncHistoryScreen(props: SyncHistoryScreenProps) {
     const [detail, setDetail] = useState<SyncRunItem | null>(null)
     const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
 
+    // Novo pedido (modal de contexto, Balancete) muda a última execução da fonte: o histórico acompanha.
+    const latestRun = status.data?.items.find((source) => source.accountingSourceId === sourceId)?.latestRun ?? null
+    const latestRunSignature = latestRun ? `${latestRun.id}:${latestRun.status}` : "-"
+
     const runs = useQuery({
-        queryKey: accountingQueryKey(userId, "sync-runs", companyId, sourceId, statusFilter, page),
+        queryKey: accountingQueryKey(userId, "sync-runs", companyId, sourceId, latestRunSignature, statusFilter, page),
         queryFn: () => listSourceSyncRuns(sourceId as string, { status: statusFilter, page, size: PAGE_SIZE }),
         enabled: companyId !== null && sourceId !== null && canSync,
         retry: false,
+        // Mantém a lista na atualização, mas nunca mostra linhas de outra fonte.
+        placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[4] === sourceId ? previous : undefined),
         // Enquanto houver execução solicitada ou em andamento na página, acompanha o estado.
         refetchInterval: (current) => (current.state.data?.items.some((run) => isRunActive(run)) ? 5_000 : false),
     })

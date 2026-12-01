@@ -134,5 +134,5 @@ test("history refreshes when the source's latest run changes, whatever screen re
   const page = read("features/accounting-area/pages/sync-history-screen.tsx")
   assert.match(page, /latestRunSignature/)
   assert.match(page, /queryKey: accountingQueryKey\(userId, "sync-runs", companyId, sourceId, latestRunSignature/)
-  assert.match(page, /placeholderData: \(previous\) => previous/)
+  assert.match(page, /previousQuery\?\.queryKey\[4\] === sourceId \? previous : undefined/)
 })
