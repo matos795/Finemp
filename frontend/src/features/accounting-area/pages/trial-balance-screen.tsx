@@ -61,7 +61,6 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                 size: PAGE_SIZE,
             }),
         enabled: companyId !== null && sourceId !== null && access.ledger,
-        placeholderData: (previous) => previous,
         retry: false,
     })
 
