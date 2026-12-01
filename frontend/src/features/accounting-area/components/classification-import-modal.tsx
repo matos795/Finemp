@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
+import { FileUploadField } from "../../../components/finemp/file-upload-field"
 import { Modal } from "../../../components/finemp/modal"
 import { apiErrorCode, apiErrorStatus } from "../../../lib/api/api-errors"
 import type { AccountingSourceOption } from "../hooks/use-accounting-sources"
@@ -65,7 +66,6 @@ export function ClassificationImportModal({
     const [allowReclassification, setAllowReclassification] = useState(false)
     const [busy, setBusy] = useState<"preview" | "confirm" | null>(null)
     const [error, setError] = useState("")
-    const inputRef = useRef<HTMLInputElement>(null)
 
     const effectiveSourceId =
         sources.some((source) => source.id === sourceId)
@@ -154,20 +154,18 @@ export function ClassificationImportModal({
                             ))}
                         </select>
                     </div>
-                    <div className="fl">
-                        <label htmlFor="gestaoImportFile">Arquivo Gestão / Base Fechamento</label>
-                        <input
-                            ref={inputRef}
-                            id="gestaoImportFile"
-                            type="file"
-                            accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12"
-                            disabled={busy !== null}
-                            onChange={(event) => {
-                                setFile(event.target.files?.[0] ?? null)
-                                resetPreview()
-                            }}
-                        />
-                    </div>
+                    <FileUploadField
+                        id="gestaoImportFile"
+                        label="Arquivo Gestão / Base Fechamento"
+                        help="Excel .xlsx ou .xlsm · aba Plano com N_CONTARESUMIDA, DRE, DRE ABERTA e EBITDA"
+                        accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12"
+                        file={file}
+                        disabled={busy !== null}
+                        onFileChange={(nextFile) => {
+                            setFile(nextFile)
+                            resetPreview()
+                        }}
+                    />
                 </div>
             )}
 
