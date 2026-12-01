@@ -13,24 +13,46 @@ final class ConnectorManagerService {
     private final Path runtimeRoot;
     private final String powershellExecutable;
     private final ConnectorManagerProcessInvoker invoker;
+    private final ConnectorManagerInstaller installer;
 
     ConnectorManagerService(Path runtimeRoot, String powershellExecutable, ConnectorManagerProcessInvoker invoker) {
-        if (runtimeRoot == null || powershellExecutable == null || powershellExecutable.isBlank() || invoker == null) {
+        this(runtimeRoot, powershellExecutable, invoker, ConnectorManagerInstaller.unavailable());
+    }
+
+    ConnectorManagerService(
+            Path runtimeRoot,
+            String powershellExecutable,
+            ConnectorManagerProcessInvoker invoker,
+            ConnectorManagerInstaller installer) {
+        if (runtimeRoot == null
+                || powershellExecutable == null
+                || powershellExecutable.isBlank()
+                || invoker == null
+                || installer == null) {
             throw new IllegalArgumentException("Invalid Connector Manager local configuration.");
         }
         this.runtimeRoot = runtimeRoot.toAbsolutePath().normalize();
         this.powershellExecutable = powershellExecutable;
         this.invoker = invoker;
+        this.installer = installer;
     }
 
-    static ConnectorManagerService system(Path runtimeRoot, Path powershellExecutable) {
-        if (powershellExecutable == null) {
-            throw new IllegalArgumentException("Invalid PowerShell path.");
+    static ConnectorManagerService system(Path runtimeRoot, Path powershellExecutable, Path distributionRoot) {
+        if (powershellExecutable == null || distributionRoot == null) {
+            throw new IllegalArgumentException("Invalid Connector Manager paths.");
         }
+        var normalizedPowershell = powershellExecutable.toAbsolutePath().normalize();
+        var invoker = ConnectorManagerProcessInvoker.system();
         return new ConnectorManagerService(
                 runtimeRoot,
-                powershellExecutable.toAbsolutePath().normalize().toString(),
-                ConnectorManagerProcessInvoker.system());
+                normalizedPowershell.toString(),
+                invoker,
+                ConnectorManagerInstaller.system(
+                        normalizedPowershell,
+                        distributionRoot.toAbsolutePath().normalize()
+                                .resolve("windows")
+                                .resolve("connector-windows-install.ps1"),
+                        invoker));
     }
 
     Path runtimeRoot() {
@@ -97,6 +119,77 @@ final class ConnectorManagerService {
         return new ConnectorManagerLifecycleResult(
                 false,
                 "Não foi possível alterar o estado do Connector.",
+                observedStatus);
+    }
+
+    ConnectorManagerInstallResult installRuntime(ConnectorManagerInstallRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Installation request is required.");
+        }
+
+        if (runtimeFilesPresent()) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "O runtime já está instalado. Use o procedimento oficial de atualização para substituir a distribuição.",
+                    status());
+        }
+
+        if (!Files.isRegularFile(request.javaExePath())
+                || !Files.isRegularFile(request.connectorJarPath())
+                || !Files.isRegularFile(request.configPath())) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "Selecione arquivos locais válidos para Java 21, Connector JAR e connector.properties.",
+                    new ConnectorManagerStatus(
+                            ConnectorManagerStatus.State.NOT_INSTALLED, null, null, runtimeRoot));
+        }
+
+        var javaProbe = invoker.invoke(List.of(request.javaExePath().toString(), "-version"));
+        String javaVersion = (javaProbe.stdout() == null ? "" : javaProbe.stdout())
+                + "\n"
+                + (javaProbe.stderr() == null ? "" : javaProbe.stderr());
+        if (javaProbe.exitCode() != 0 || !javaVersion.matches("(?s).*version \\"21(?:\\.|\\\\\").*")) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "O caminho informado não aponta para um Java 21 válido.",
+                    new ConnectorManagerStatus(
+                            ConnectorManagerStatus.State.NOT_INSTALLED, null, null, runtimeRoot));
+        }
+
+        var validation = invoker.invoke(List.of(
+                request.javaExePath().toString(),
+                "-jar",
+                request.connectorJarPath().toString(),
+                "--validate",
+                request.configPath().toString()));
+        if (validation.exitCode() != 0) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "O Connector recusou a configuração selecionada. Corrija o connector.properties antes de instalar.",
+                    new ConnectorManagerStatus(
+                            ConnectorManagerStatus.State.NOT_INSTALLED, null, null, runtimeRoot));
+        }
+
+        var installation = installer.install(request);
+        var observedStatus = status();
+
+        if (installation.exitCode() != 0) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "A instalação do runtime não foi concluída.",
+                    observedStatus);
+        }
+
+        if (observedStatus.state() != ConnectorManagerStatus.State.RUNNING) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "O runtime foi instalado, mas não ficou em execução. Consulte o status local.",
+                    observedStatus);
+        }
+
+        return new ConnectorManagerInstallResult(
+                true,
+                "Runtime instalado e em execução.",
                 observedStatus);
     }
 
