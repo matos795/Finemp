@@ -78,6 +78,9 @@ $secretsPath = Resolve-FullPath $runtime.secretsPath
 if (-not (Test-Path -LiteralPath $currentJar -PathType Leaf)) {
     throw "JAR atual do Connector não encontrado."
 }
+if ([string]::Equals($newJar, $currentJar, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "Selecione um Connector JAR fora do diretório de runtime instalado."
+}
 
 $shaFile = "$newJar.sha256"
 if (Test-Path -LiteralPath $shaFile -PathType Leaf) {
@@ -101,45 +104,7 @@ try {
     $secrets = Import-Clixml -LiteralPath $secretsPath
     $secretNames = @($secrets.Keys)
     foreach ($name in $secretNames) {
-        if ($name -notmatch '^FINEMP_CONNECTOR_[A-Z0-9_]{1,100}
-$backup = "$currentJar.previous"
-$wasRunning = $false
-$task = Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
-if ($task.State -eq "Running") {
-    $wasRunning = $true
-    Stop-ScheduledTask -TaskName $TaskName
-    Wait-TaskNotRunning $TaskName
-}
-
-try {
-    Copy-Item -LiteralPath $currentJar -Destination $backup -Force
-    Copy-Item -LiteralPath $newJar -Destination $currentJar -Force
-
-    if ($wasRunning) {
-        Start-ScheduledTask -TaskName $TaskName
-        Wait-TaskRunning $TaskName
-        Start-Sleep -Seconds 2
-        $stabilizedTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
-        if ($stabilizedTask.State -ne "Running") {
-            throw "O FINEMP Connector iniciou, mas não permaneceu em execução."
-        }
-    }
-
-    Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
-    Write-Host "FINEMP Connector atualizado com sucesso."
-} catch {
-    if (Test-Path -LiteralPath $backup -PathType Leaf) {
-        Copy-Item -LiteralPath $backup -Destination $currentJar -Force
-    }
-
-    if ($wasRunning) {
-        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    }
-
-    Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
-    throw "A atualização falhou e o JAR anterior foi restaurado."
-}
- -or
+        if ($name -notmatch '^FINEMP_CONNECTOR_[A-Z0-9_]{1,100}$' -or
             $secrets[$name] -isnot [System.Security.SecureString]) {
             throw "Secrets locais do Connector inválidos."
         }
@@ -170,6 +135,11 @@ try {
     if ($wasRunning) {
         Start-ScheduledTask -TaskName $TaskName
         Wait-TaskRunning $TaskName
+        Start-Sleep -Seconds 2
+        $stabilizedTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+        if ($stabilizedTask.State -ne "Running") {
+            throw "O FINEMP Connector iniciou, mas não permaneceu em execução."
+        }
     }
 
     Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
