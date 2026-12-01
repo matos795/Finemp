@@ -25,6 +25,16 @@ public final class ConnectorManagerMain {
             return 0;
         }
 
+        if (args != null && args.length == 1 && "--validate-distribution".equals(args[0])) {
+            Path root = distributionRoot();
+            if (ConnectorManagerService.distributionFilesPresent(root)) {
+                output.println("FINEMP Connector Manager: distribuição local válida.");
+                return 0;
+            }
+            error.println("FINEMP Connector Manager: distribuição local incompleta.");
+            return 3;
+        }
+
         if (args == null || args.length != 0) {
             error.println("FINEMP Connector Manager: argumentos inválidos. Use --help.");
             return 2;
