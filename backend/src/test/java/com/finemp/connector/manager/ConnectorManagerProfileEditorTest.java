@@ -51,8 +51,12 @@ class ConnectorManagerProfileEditorTest {
         assertThat(change.tokenReference())
                 .isEqualTo("FINEMP_CONNECTOR_PROFILE_2222222222222222_TOKEN");
         assertThat(change.connectorCredential()).isEqualTo(secret);
-        assertThat(request.toString()).contains("redacted").doesNotContain(secret);
-        assertThat(change.toString()).contains("redacted").doesNotContain(secret);
+        assertThat(request.toString())
+                .contains("redacted", newSource.toString(), templateSource.toString())
+                .doesNotContain(secret);
+        assertThat(change.toString())
+                .contains("redacted", change.tokenReference())
+                .doesNotContain(secret, change.propertiesContent());
     }
 
     @Test
