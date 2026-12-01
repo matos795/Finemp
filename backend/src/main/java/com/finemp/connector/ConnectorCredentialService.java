@@ -2,6 +2,7 @@ package com.finemp.connector;
 
 import com.finemp.access.*;
 import com.finemp.accounting.source.AccountingSourceRepository;
+import com.finemp.accounting.source.AccountingSourceType;
 import com.finemp.administration.*;
 import com.finemp.identity.OpaqueAccountToken;
 import com.finemp.accounting.sync.*;
@@ -43,6 +44,9 @@ public class ConnectorCredentialService {
         if (request == null || request.accountingSourceId() == null) throw new IllegalArgumentException("Invalid connector request.");
         var source = sources.findLockedForSyncById(request.accountingSourceId()).orElseThrow(() -> new SaasResourceNotFoundException("Accounting source"));
         requireManage(actor, firm); requireSourcePermission(actor, firm, source.getId());
+        if (source.getType() != AccountingSourceType.QUESTOR) {
+            throw new IllegalArgumentException("Connector credentials are available only for Questor sources.");
+        }
         if (credentials.existsByAccountingSourceIdAndRevokedAtIsNull(source.getId())
                 || runs.existsByAccountingSourceIdAndStatusIn(source.getId(), Set.of(SyncRunStatus.REQUESTED, SyncRunStatus.RUNNING)))
             throw new ConnectorCredentialConflictException();
