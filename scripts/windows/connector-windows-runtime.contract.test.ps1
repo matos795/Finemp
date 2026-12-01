@@ -79,9 +79,15 @@ if ($installer -match '(?i)PASSWORD\s*=\s*["''][^"'']+["'']') {
 }
 
 $taskStart = 'Start-ScheduledTask -TaskName $TaskName'
-$completionMarker = 'connector-windows-installation.complete'
-if ($installer.IndexOf($completionMarker, [System.StringComparison]::Ordinal) -lt 0 -or
-    $installer.IndexOf($completionMarker, [System.StringComparison]::Ordinal) -lt
+$pendingWrite = 'Write-Utf8NoBom $installationPendingMarkerPath "version=1"'
+$completionWrite = 'Write-Utf8NoBom $installationMarkerPath "version=1"'
+if ($installer.IndexOf($pendingWrite, [System.StringComparison]::Ordinal) -lt 0 -or
+    $installer.IndexOf($pendingWrite, [System.StringComparison]::Ordinal) -gt
+    $installer.IndexOf($taskStart, [System.StringComparison]::Ordinal)) {
+    throw "Installation pending marker must exist before the scheduled task starts."
+}
+if ($installer.IndexOf($completionWrite, [System.StringComparison]::Ordinal) -lt 0 -or
+    $installer.IndexOf($completionWrite, [System.StringComparison]::Ordinal) -lt
     $installer.IndexOf($taskStart, [System.StringComparison]::Ordinal)) {
     throw "Installation completion marker must be written only after the scheduled task starts."
 }
