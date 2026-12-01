@@ -77,7 +77,12 @@ final class ConnectorManagerProfileEditor {
             profileNames.put(profile, profile);
             next.put("profiles", String.join(",", profileNames.keySet()));
 
-            return new ProfileChange(render(next), tokenReference, request.connectorCredential());
+            String rendered = render(next);
+            if (rendered.getBytes(StandardCharsets.UTF_8).length > 32768) {
+                throw new IllegalArgumentException("Connector configuration size limit reached.");
+            }
+
+            return new ProfileChange(rendered, tokenReference, request.connectorCredential());
         } catch (IOException unreadable) {
             throw new IllegalArgumentException("Connector configuration is unavailable.", unreadable);
         }
