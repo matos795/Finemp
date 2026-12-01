@@ -105,7 +105,8 @@ class GestaoClassificationImportServiceTest {
 
         assertThat(receipt.classifiedCount()).isEqualTo(1);
         assertThat(receipt.reclassifiedCount()).isZero();
-        verify(classifications).saveAllAndFlush(argThat(items -> items.size() == 1));
+        verify(classifications).saveAllAndFlush(argThat(items ->
+                items instanceof java.util.Collection<?> collection && collection.size() == 1));
     }
 
     @Test
