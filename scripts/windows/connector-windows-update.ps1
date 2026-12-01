@@ -14,6 +14,26 @@ function Resolve-FullPath([string]$Path) {
     return [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Path).Path)
 }
 
+function Set-ProcessSecret([string]$Name, [Security.SecureString]$Secret) {
+    $bstr = [IntPtr]::Zero
+    try {
+        $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Secret)
+        $value = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+        [Environment]::SetEnvironmentVariable($Name, $value, "Process")
+        $value = $null
+    } finally {
+        if ($bstr -ne [IntPtr]::Zero) {
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        }
+    }
+}
+
+function Clear-ProcessSecrets([string[]]$Names) {
+    foreach ($name in $Names) {
+        [Environment]::SetEnvironmentVariable($name, $null, "Process")
+    }
+}
+
 function Wait-TaskNotRunning([string]$Name) {
     for ($attempt = 0; $attempt -lt 30; $attempt++) {
         Start-Sleep -Milliseconds 500
@@ -45,13 +65,15 @@ if (-not (Test-Path -LiteralPath $runtimeConfigPath -PathType Leaf)) {
 $runtime = Get-Content -LiteralPath $runtimeConfigPath -Raw | ConvertFrom-Json
 if ([string]::IsNullOrWhiteSpace($runtime.javaExePath) -or
     [string]::IsNullOrWhiteSpace($runtime.connectorJarPath) -or
-    [string]::IsNullOrWhiteSpace($runtime.connectorPropertiesPath)) {
+    [string]::IsNullOrWhiteSpace($runtime.connectorPropertiesPath) -or
+    [string]::IsNullOrWhiteSpace($runtime.secretsPath)) {
     throw "Configuração local do runtime inválida."
 }
 
 $java = Resolve-FullPath $runtime.javaExePath
 $currentJar = [System.IO.Path]::GetFullPath($runtime.connectorJarPath)
 $config = Resolve-FullPath $runtime.connectorPropertiesPath
+$secretsPath = Resolve-FullPath $runtime.secretsPath
 
 if (-not (Test-Path -LiteralPath $currentJar -PathType Leaf)) {
     throw "JAR atual do Connector não encontrado."
@@ -74,9 +96,57 @@ if ($LASTEXITCODE -ne 0 -or $javaProbe -notmatch 'version "21(?:\.|")') {
     throw "O runtime instalado não aponta para Java 21."
 }
 
-$validation = (& $java -jar $newJar --validate $config 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0) {
-    throw "O novo Connector recusou a configuração local instalada."
+$secretNames = @()
+try {
+    $secrets = Import-Clixml -LiteralPath $secretsPath
+    $secretNames = @($secrets.Keys)
+    foreach ($name in $secretNames) {
+        if ($name -notmatch '^FINEMP_CONNECTOR_[A-Z0-9_]{1,100}
+$backup = "$currentJar.previous"
+$wasRunning = $false
+$task = Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+if ($task.State -eq "Running") {
+    $wasRunning = $true
+    Stop-ScheduledTask -TaskName $TaskName
+    Wait-TaskNotRunning $TaskName
+}
+
+try {
+    Copy-Item -LiteralPath $currentJar -Destination $backup -Force
+    Copy-Item -LiteralPath $newJar -Destination $currentJar -Force
+
+    if ($wasRunning) {
+        Start-ScheduledTask -TaskName $TaskName
+        Wait-TaskRunning $TaskName
+    }
+
+    Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
+    Write-Host "FINEMP Connector atualizado com sucesso."
+} catch {
+    if (Test-Path -LiteralPath $backup -PathType Leaf) {
+        Copy-Item -LiteralPath $backup -Destination $currentJar -Force
+    }
+
+    if ($wasRunning) {
+        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    }
+
+    Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
+    throw "A atualização falhou e o JAR anterior foi restaurado."
+}
+ -or
+            $secrets[$name] -isnot [System.Security.SecureString]) {
+            throw "Secrets locais do Connector inválidos."
+        }
+        Set-ProcessSecret $name $secrets[$name]
+    }
+
+    $validation = (& $java -jar $newJar --validate $config 2>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0) {
+        throw "O novo Connector recusou a configuração local instalada."
+    }
+} finally {
+    Clear-ProcessSecrets $secretNames
 }
 
 $backup = "$currentJar.previous"
