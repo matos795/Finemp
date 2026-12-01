@@ -75,8 +75,10 @@ class GestaoClassificationImportServiceTest {
         when(accounts.findAllByAccountingSourceIdAndAccountKeyIn(eq(sourceId), anyCollection()))
                 .thenReturn(List.of(account));
         when(classifications.findAllByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
-        when(catalog.findAll()).thenReturn(List.of(
-                new DreClassification("RESULTADO", "RECEITAS", "SERVICOS")));
+        when(catalog.findAll()).thenReturn(List.of(target));
+        when(history.recordApplied(
+                any(), any(), any(), anyString(), anyInt(), anyInt(), anyCollection()))
+                .thenReturn(batchId);
     }
 
     @Test
@@ -100,8 +102,7 @@ class GestaoClassificationImportServiceTest {
         when(accounts.findAllLockedByAccountingSourceIdAndAccountKeyIn(eq(sourceId), anyCollection()))
                 .thenReturn(List.of(account));
         when(classifications.findAllLockedByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
-        when(catalog.findAll()).thenReturn(List.of(
-                new DreClassification("RESULTADO", "RECEITAS", "SERVICOS")));
+        when(catalog.findAll()).thenReturn(List.of(target));
 
         var receipt = service.confirm(
                 actorId,
@@ -127,7 +128,8 @@ class GestaoClassificationImportServiceTest {
                 argThat(items -> items.size() == 1
                         && items.iterator().next().action() == AccountingClassificationImportAction.CLASSIFIED
                         && items.iterator().next().previousDreClassificationId() == null
-                        && targetId.equals(items.iterator().next().appliedDreClassificationId())));
+                        && targetId.equals(items.iterator().next().appliedDreClassificationId())
+                        && items.iterator().next().appliedClassificationVersion() == 0L));
     }
 
     @Test
