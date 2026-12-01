@@ -1,10 +1,18 @@
-import { useQueries } from "@tanstack/react-query"
+import { useQueries, useQuery } from "@tanstack/react-query"
+import { useNavigate } from "react-router"
 import { apiErrorCode, apiErrorStatus } from "../../../lib/api/api-errors"
 import { useAccountingContext } from "../accounting-context"
-import { getAccountingChart, getAccountingDre, type AccountingDre } from "../api/accounting-data-api"
+import {
+    getAccountingChart,
+    getAccountingDre,
+    getReadableAccountingSources,
+    getTrialBalance,
+    type AccountingDre,
+} from "../api/accounting-data-api"
 import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { lastDayOf, monthLabel } from "../lib/accounting-period"
 import { accountingV2Access, formatDay, formatInstant } from "../lib/accounting-v2"
+import { findAccountingScreenById } from "../lib/accounting-screens"
 import {
     DRE_NOT_IMPORTED_TEXT,
     dreCellValue,
@@ -384,10 +392,122 @@ function DrePanel({ dre }: { dre: CfpreDre }) {
     )
 }
 
+function TrialBalancePanel({ competence }: { competence: string }) {
+    const { company, companyGrant } = useAccountingContext()
+    const userId = useSessionUserId()
+    const navigate = useNavigate()
+    const companyId = company?.companyId ?? null
+    const access = accountingV2Access(companyGrant?.permissions ?? [])
+    const startDate = `${competence}-01`
+    const endDate = lastDayOf(competence)
+
+    const readable = useQuery({
+        queryKey: accountingQueryKey(userId, "sources", companyId, "readable", "cfpre"),
+        queryFn: () => getReadableAccountingSources(companyId as string),
+        enabled: companyId !== null && access.ledger,
+        retry: false,
+    })
+    const questorSources = (readable.data ?? []).filter((source) => source.active && source.type !== "FILE_IMPORT")
+    const balances = useQueries({
+        queries: questorSources.map((source) => ({
+            queryKey: accountingQueryKey(
+                userId,
+                "trial-balance",
+                companyId,
+                source.id,
+                startDate,
+                endDate,
+                "cfpre",
+            ),
+            queryFn: () =>
+                getTrialBalance(companyId as string, {
+                    accountingSourceId: source.id,
+                    startDate,
+                    endDate,
+                    page: 0,
+                    size: 1,
+                }),
+            enabled: companyId !== null && access.ledger,
+            retry: false,
+        })),
+    })
+
+    const target = findAccountingScreenById("ctbbal")
+    let body
+
+    if (!company) {
+        body = <div className="empty">Escolha uma empresa no filtro do cabeçalho.</div>
+    } else if (!access.ledger) {
+        body = <div className="empty">Sem acesso ao Balancete desta empresa.</div>
+    } else if (readable.isLoading || balances.some((query) => query.isLoading)) {
+        body = <div className="empty">Carregando…</div>
+    } else if (readable.isError || balances.some((query) => query.isError)) {
+        body = <div className="empty">Não foi possível consultar o Balancete desta competência.</div>
+    } else if (questorSources.length === 0) {
+        body = (
+            <div className="empty">
+                Nenhuma fonte Questor ativa nesta empresa. O Balancete operacional ainda não se aplica à fonte por
+                arquivo.
+            </div>
+        )
+    } else {
+        const missing = balances.filter((query) => query.data?.availability !== "AVAILABLE").length
+        const published = questorSources.length - missing
+
+        body = (
+            <>
+                <div className="ctb-cov" role="status" aria-label="Balancete oficial da competência">
+                    <span className="ctb-cov-l">Competência {monthLabel(competence)}</span>
+                    <span className="ctb-cov-v">
+                        {missing === 0 ? (
+                            <>
+                                <span className="tag ok">Publicado</span>{" "}
+                                {questorSources.length === 1
+                                    ? "Balancete oficial disponível."
+                                    : `Balancete oficial disponível nas ${questorSources.length} fontes Questor.`}
+                            </>
+                        ) : (
+                            <>
+                                <span className="tag pend">Pendente</span>{" "}
+                                {published > 0 && `${published} de ${questorSources.length} fontes publicadas. `}
+                                {missing === 1
+                                    ? "Uma fonte ainda precisa sincronizar exatamente esta competência."
+                                    : `${missing} fontes ainda precisam sincronizar exatamente esta competência.`}
+                            </>
+                        )}
+                    </span>
+                </div>
+                {target && (
+                    <div className="actions" style={{ marginTop: 12 }}>
+                        <button type="button" className="btn" onClick={() => navigate(target.path)}>
+                            Abrir Balancete
+                        </button>
+                    </div>
+                )}
+            </>
+        )
+    }
+
+    return (
+        <div className="panel">
+            <h3>
+                Balancete de pré-fechamento
+                <InfoButton title="Balancete de pré-fechamento">
+                    <p className="info-p">
+                        O FINEMP não recalcula saldo nesta tela. Este painel somente confirma se a consulta operacional
+                        oficial da origem já foi sincronizada para a competência selecionada.
+                    </p>
+                </InfoButton>
+            </h3>
+            {body}
+        </div>
+    )
+}
+
 /**
  * Pré-fechamento (`cfpre`): bloco de cabeçalho com a competência, cobertura
- * acumulada do período, a DRE com os totais do backend e, Em breve, alertas e
- * balancete (sem backend).
+ * acumulada do período, a DRE com os totais do backend, o estado real do
+ * Balancete oficial e, Em breve, somente os alertas/recomendações.
  */
 export function CfpreScreen(props: AccountingScreenPageProps) {
     const { screen, competence } = props
@@ -403,7 +523,7 @@ export function CfpreScreen(props: AccountingScreenPageProps) {
             <CoveragePanel dre={dre} competence={competence} />
             <SoonPanel title="Alertas e recomendações" />
             <DrePanel dre={dre} />
-            <SoonPanel title="Balancete de pré-fechamento" />
+            <TrialBalancePanel competence={competence} />
         </section>
     )
 }
