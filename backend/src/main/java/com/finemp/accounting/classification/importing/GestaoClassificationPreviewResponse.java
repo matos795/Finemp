@@ -27,8 +27,4 @@ public record GestaoClassificationPreviewResponse(
     public GestaoClassificationPreviewResponse {
         rows = List.copyOf(rows);
     }
-
-    public boolean confirmable() {
-        return blockingIssueCount == 0;
-    }
 }
