@@ -31,6 +31,7 @@ final class ConnectorManagerFrame extends JFrame {
     private final JButton stop = new JButton("Parar");
     private final JButton restart = new JButton("Reiniciar");
     private final JButton addCompany = new JButton("Adicionar empresa");
+    private final JButton updateCredential = new JButton("Atualizar credencial");
     private final JButton sourcesDetails = new JButton("Ver fontes");
     private ConnectorManagerStatus lastStatus;
     private ConnectorManagerConfiguredSources lastSources = ConnectorManagerConfiguredSources.unavailable();
@@ -65,14 +66,17 @@ final class ConnectorManagerFrame extends JFrame {
         status.add(row("Último resultado", lastResultValue));
         var sourcesRow = row("Fontes configuradas", sourcesValue);
         addCompany.setEnabled(false);
+        updateCredential.setEnabled(false);
         sourcesDetails.setEnabled(false);
         sourcesRow.add(addCompany);
+        sourcesRow.add(updateCredential);
         sourcesRow.add(sourcesDetails);
         status.add(sourcesRow);
         status.add(row("Diretório", new JLabel(service.runtimeRoot().toString())));
         add(status, BorderLayout.CENTER);
 
         addCompany.addActionListener(event -> showAddCompanyDialog());
+        updateCredential.addActionListener(event -> showUpdateCredentialDialog());
         sourcesDetails.addActionListener(event -> showConfiguredSources());
         refresh.addActionListener(event -> refreshStatus());
         validate.addActionListener(event -> validateConfiguration());
@@ -308,6 +312,20 @@ final class ConnectorManagerFrame extends JFrame {
                 .setVisible(true);
     }
 
+    private void showUpdateCredentialDialog() {
+        if (!lastSources.available() || lastSources.sources().isEmpty()) {
+            message.setText("Nenhuma fonte configurada está disponível para atualizar a credencial.");
+            return;
+        }
+
+        new ConnectorManagerUpdateCredentialDialog(
+                this,
+                service,
+                lastSources.sources(),
+                this::refreshStatus)
+                .setVisible(true);
+    }
+
     private void showConfiguredSources() {
         if (!lastSources.available() || lastSources.sources().isEmpty()) {
             return;
@@ -341,6 +359,8 @@ final class ConnectorManagerFrame extends JFrame {
             sourcesValue.setText("Indisponível");
             addCompany.setEnabled(false);
             addCompany.setToolTipText("A configuração local precisa estar disponível.");
+            updateCredential.setEnabled(false);
+            updateCredential.setToolTipText("A configuração local precisa estar disponível.");
             sourcesDetails.setEnabled(false);
             return;
         }
@@ -350,6 +370,10 @@ final class ConnectorManagerFrame extends JFrame {
                 ? count + " fontes (limite)"
                 : count == 1 ? "1 fonte" : count + " fontes");
         sourcesDetails.setEnabled(count > 0 && !lifecycleInFlight);
+        updateCredential.setEnabled(count > 0 && !lifecycleInFlight);
+        updateCredential.setToolTipText(count > 0
+                ? "Substituir a credencial FINEMP de uma fonte após usar Rotacionar no SaaS."
+                : "Nenhuma fonte configurada.");
         addCompany.setEnabled(count > 0 && count < 8 && !lifecycleInFlight);
         addCompany.setToolTipText(count >= 8
                 ? "Limite de 8 fontes configuradas atingido."
@@ -392,6 +416,7 @@ final class ConnectorManagerFrame extends JFrame {
         refresh.setEnabled(!busy);
         validate.setEnabled(!busy);
         sourcesDetails.setEnabled(!busy && lastSources.available() && !lastSources.sources().isEmpty());
+        updateCredential.setEnabled(!busy && lastSources.available() && !lastSources.sources().isEmpty());
         addCompany.setEnabled(
                 !busy
                         && lastSources.available()
