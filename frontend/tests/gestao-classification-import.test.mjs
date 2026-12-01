@@ -40,3 +40,13 @@ test("De-Para wires the importer only for classification managers and Questor so
   assert.match(depara, /ClassificationImportModal/)
   assert.match(depara, /source\.type === "QUESTOR"/)
 })
+
+
+test("classification import exposes auditable batches and safe revert", () => {
+  assert.match(api, /batchId: string/)
+  assert.match(api, /listClassificationImportBatches/)
+  assert.match(api, /revertClassificationImportBatch/)
+  assert.match(api, /accounting-classification-import\/batches/)
+  assert.match(depara, /Histórico de importações/)
+  assert.match(depara, /ClassificationImportHistoryModal/)
+})
