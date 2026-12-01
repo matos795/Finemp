@@ -46,7 +46,6 @@ CREATE TABLE accounting_classification_import_changes (
     accounting_account_id UUID NOT NULL,
     previous_dre_classification_id UUID,
     applied_dre_classification_id UUID NOT NULL,
-    applied_account_classification_id UUID NOT NULL,
     applied_classification_version BIGINT NOT NULL,
     action VARCHAR(20) NOT NULL,
 
