@@ -211,8 +211,6 @@ class ConnectorManagerServiceTest {
         partialRuntime();
         var request = installationFiles();
         var invoker = new FakeInvoker();
-        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(1, "", "task missing"));
-        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(1, "", "task missing"));
         invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "", "openjdk version \"21.0.13\""));
         invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "valid", ""));
         invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
@@ -230,6 +228,20 @@ class ConnectorManagerServiceTest {
         assertThat(result.success()).isTrue();
         assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
         assertThat(installer.requests).containsExactly(request);
+    }
+
+    @Test
+    void pendingMarkerWinsEvenIfAPartialTaskWouldBeVisible() throws Exception {
+        partialRuntime();
+        var invoker = new FakeInvoker();
+        invoker.next = new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Ready\nLastTaskResult : 0\n",
+                "");
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker);
+
+        assertThat(service.status().state()).isEqualTo(ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE);
+        assertThat(invoker.commands).isEmpty();
     }
 
     @Test
