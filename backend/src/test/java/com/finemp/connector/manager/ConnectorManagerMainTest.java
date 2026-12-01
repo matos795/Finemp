@@ -4,9 +4,13 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ConnectorManagerMainTest {
+    @TempDir Path directory;
     @Test
     void helpUsesTheStandaloneManagerEntryPointWithoutStartingTheGui() {
         var stdout = new ByteArrayOutputStream();
@@ -20,6 +24,23 @@ class ConnectorManagerMainTest {
         assertThat(code).isZero();
         assertThat(stdout.toString()).contains("FINEMP Connector Manager");
         assertThat(stderr.toString()).isEmpty();
+    }
+
+    @Test
+    void distributionRootComesFromTheOuterExecutableJarInsteadOfNestedCodeSource() throws Exception {
+        Path jar = Files.writeString(directory.resolve("finemp connector-manager.jar"), "synthetic");
+
+        assertThat(ConnectorManagerMain.resolveDistributionRoot(jar.toString(), directory))
+                .isEqualTo(directory.toAbsolutePath().normalize());
+    }
+
+    @Test
+    void explodedDistributionFallsBackToWorkingDirectoryOnlyWhenInstallerExists() throws Exception {
+        Path windows = Files.createDirectories(directory.resolve("windows"));
+        Files.writeString(windows.resolve("connector-windows-install.ps1"), "# synthetic");
+
+        assertThat(ConnectorManagerMain.resolveDistributionRoot("classes:test-classes", directory))
+                .isEqualTo(directory.toAbsolutePath().normalize());
     }
 
     @Test

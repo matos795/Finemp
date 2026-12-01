@@ -1,7 +1,9 @@
 package com.finemp.connector.manager;
 
 import java.awt.GraphicsEnvironment;
+import java.io.File;
 import java.io.PrintStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.swing.SwingUtilities;
 
@@ -46,10 +48,54 @@ public final class ConnectorManagerMain {
         Path runtimeRoot = Path.of(programData, "FINEMP", "Connector");
         Path powershell = Path.of(
                 systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        Path distributionRoot = resolveDistributionRoot(
+                System.getProperty("java.class.path"),
+                Path.of(System.getProperty("user.dir", ".")));
+        if (distributionRoot == null) {
+            error.println("FINEMP Connector Manager: não foi possível localizar a distribuição local.");
+            return 2;
+        }
+
+        Path managerDistributionRoot = distributionRoot;
         SwingUtilities.invokeLater(() -> {
-            var frame = new ConnectorManagerFrame(ConnectorManagerService.system(runtimeRoot, powershell));
+            var frame = new ConnectorManagerFrame(
+                    ConnectorManagerService.system(runtimeRoot, powershell, managerDistributionRoot));
             frame.setVisible(true);
         });
         return 0;
+    }
+
+    static Path resolveDistributionRoot(String classPath, Path workingDirectory) {
+        if (workingDirectory == null) {
+            return null;
+        }
+
+        Path normalizedWorkingDirectory = workingDirectory.toAbsolutePath().normalize();
+        if (classPath != null && !classPath.isBlank()) {
+            String[] entries = classPath.split(java.util.regex.Pattern.quote(File.pathSeparator));
+            if (entries.length == 1 && !entries[0].isBlank()) {
+                try {
+                    Path executable = Path.of(entries[0]);
+                    if (!executable.isAbsolute()) {
+                        executable = normalizedWorkingDirectory.resolve(executable);
+                    }
+                    executable = executable.toAbsolutePath().normalize();
+
+                    if (Files.isRegularFile(executable)) {
+                        Path parent = executable.getParent();
+                        if (parent != null) {
+                            return parent;
+                        }
+                    }
+                } catch (RuntimeException invalidPath) {
+                    // Fall through to an exploded distribution rooted at user.dir.
+                }
+            }
+        }
+
+        Path installer = normalizedWorkingDirectory
+                .resolve("windows")
+                .resolve("connector-windows-install.ps1");
+        return Files.isRegularFile(installer) ? normalizedWorkingDirectory : null;
     }
 }

@@ -11,6 +11,7 @@ class ConnectorManagerControlAvailabilityTest {
     void runningRuntimeAllowsStopAndRestartButNotStart() {
         var controls = ConnectorManagerControlAvailability.forStatus(status(ConnectorManagerStatus.State.RUNNING));
 
+        assertThat(controls.installVisible()).isFalse();
         assertThat(controls.controlsVisible()).isTrue();
         assertThat(controls.startEnabled()).isFalse();
         assertThat(controls.stopEnabled()).isTrue();
@@ -55,10 +56,25 @@ class ConnectorManagerControlAvailabilityTest {
     }
 
     @Test
+    void incompleteInstallationOffersRetryAndNoLifecycleActions() {
+        var controls = ConnectorManagerControlAvailability.forStatus(
+                status(ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE));
+
+        assertThat(controls.installVisible()).isTrue();
+        assertThat(controls.installEnabled()).isTrue();
+        assertThat(controls.controlsVisible()).isFalse();
+        assertThat(controls.startEnabled()).isFalse();
+        assertThat(controls.stopEnabled()).isFalse();
+        assertThat(controls.restartEnabled()).isFalse();
+    }
+
+    @Test
     void notInstalledRuntimeOffersNoLifecycleControl() {
         var controls = ConnectorManagerControlAvailability.forStatus(
                 status(ConnectorManagerStatus.State.NOT_INSTALLED));
 
+        assertThat(controls.installVisible()).isTrue();
+        assertThat(controls.installEnabled()).isTrue();
         assertThat(controls.controlsVisible()).isFalse();
         assertThat(controls.startEnabled()).isFalse();
         assertThat(controls.stopEnabled()).isFalse();
