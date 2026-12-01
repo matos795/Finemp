@@ -145,6 +145,11 @@ if ($LASTEXITCODE -ne 0) {
 New-Item -ItemType Directory -Force -Path $RuntimeRoot | Out-Null
 Protect-DirectoryForCurrentAccount $RuntimeRoot $currentIdentity
 
+$installationPendingMarkerPath = Join-Path $RuntimeRoot "connector-windows-installation.pending"
+$installationMarkerPath = Join-Path $RuntimeRoot "connector-windows-installation.complete"
+Write-Utf8NoBom $installationPendingMarkerPath "version=1"
+Protect-FileForCurrentAccount $installationPendingMarkerPath $currentIdentity
+
 $logRoot = Join-Path $RuntimeRoot "logs"
 New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 Protect-DirectoryForCurrentAccount $logRoot $currentIdentity
@@ -219,9 +224,9 @@ try {
 
 Start-ScheduledTask -TaskName $TaskName
 
-$installationMarkerPath = Join-Path $RuntimeRoot "connector-windows-installation.complete"
 Write-Utf8NoBom $installationMarkerPath "version=1"
 Protect-FileForCurrentAccount $installationMarkerPath $currentIdentity
+Remove-Item -LiteralPath $installationPendingMarkerPath -Force -ErrorAction SilentlyContinue
 
 Write-Host "FINEMP Connector instalado para inicialização automática."
 Write-Host "Conta operacional: $currentIdentity"
