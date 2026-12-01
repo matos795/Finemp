@@ -70,7 +70,7 @@ class AccountingClassificationImportHistoryServiceTest {
         UUID previousId = UUID.randomUUID();
         var batch = batch(AccountingClassificationImportBatchStatus.APPLIED);
         var change = change(AccountingClassificationImportAction.RECLASSIFIED, previousId, appliedId, appliedVersion);
-        var current = currentClassification(appliedId);
+        var current = currentClassification(appliedId, appliedVersion);
         var previous = mock(DreClassification.class);
         when(previous.getId()).thenReturn(previousId);
 
@@ -115,7 +115,7 @@ class AccountingClassificationImportHistoryServiceTest {
     @Test
     void shouldAbortWholeRollbackWhenAccountChangedAfterImport() {
         var batch = batch(AccountingClassificationImportBatchStatus.APPLIED);
-        var change = change(AccountingClassificationImportAction.CLASSIFIED, null, appliedId);
+        var change = change(AccountingClassificationImportAction.CLASSIFIED, null, appliedId, appliedVersion);
         var current = currentClassification(UUID.randomUUID(), appliedVersion);
 
         when(batches.findLockedByIdAndCompanyId(batchId, companyId)).thenReturn(Optional.of(batch));
