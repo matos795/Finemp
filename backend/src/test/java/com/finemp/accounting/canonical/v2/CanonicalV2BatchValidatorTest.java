@@ -335,6 +335,35 @@ class CanonicalV2BatchValidatorTest {
     }
 
     @Test
+    void shouldRequireAuthoritativeChartWithTrialBalance() {
+        var snapshot = new CanonicalTrialBalanceSnapshot(
+                start,
+                end,
+                List.of(new CanonicalTrialBalanceRow(
+                        "100",
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO)));
+        var batch = new CanonicalAccountingBatch(
+                CanonicalAccountingBatch.VERSION,
+                identity(),
+                capabilities(Set.of(AccountingDataset.TRIAL_BALANCE), AmountSignPolicy.NON_NEGATIVE_WITH_SIDE),
+                null,
+                List.of(new CanonicalObservedAccountDescriptor("100", "1.1", "Observed")),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                snapshot);
+
+        assertInvalid(batch);
+    }
+
+    @Test
     void shouldRejectTrialBalanceAccountOutsideTheDeclaredChart() {
         var batch = new CanonicalAccountingBatch(
                 CanonicalAccountingBatch.VERSION,
