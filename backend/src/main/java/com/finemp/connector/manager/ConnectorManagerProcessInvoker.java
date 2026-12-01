@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -14,6 +15,10 @@ interface ConnectorManagerProcessInvoker {
     record Result(int exitCode, String stdout, String stderr) {}
 
     Result invoke(List<String> command);
+
+    default Result invoke(List<String> command, Map<String, String> environment) {
+        return invoke(command);
+    }
 
     static ConnectorManagerProcessInvoker system() {
         return new SystemProcessInvoker(Duration.ofSeconds(60), 64 * 1024);
@@ -34,6 +39,11 @@ interface ConnectorManagerProcessInvoker {
 
         @Override
         public Result invoke(List<String> command) {
+            return invoke(command, Map.of());
+        }
+
+        @Override
+        public Result invoke(List<String> command, Map<String, String> environment) {
             if (command == null || command.isEmpty()) {
                 return new Result(3, "", "");
             }
@@ -43,7 +53,11 @@ interface ConnectorManagerProcessInvoker {
             Future<byte[]> stdoutFuture = null;
             Future<byte[]> stderrFuture = null;
             try {
-                process = new ProcessBuilder(command).start();
+                var builder = new ProcessBuilder(command);
+                if (environment != null && !environment.isEmpty()) {
+                    builder.environment().putAll(environment);
+                }
+                process = builder.start();
                 Process started = process;
                 stdoutFuture = executor.submit(
                         () -> started.getInputStream().readNBytes(outputLimitBytes + 1));
