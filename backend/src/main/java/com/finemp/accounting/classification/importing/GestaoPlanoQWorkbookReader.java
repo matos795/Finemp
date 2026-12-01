@@ -77,14 +77,11 @@ public final class GestaoPlanoQWorkbookReader {
                         || name.equals(WORKBOOK_RELS)
                         || name.equals(SHARED_STRINGS)
                         || worksheet;
-                if (!wanted) {
-                    continue;
-                }
                 if (worksheet && ++worksheets > MAX_WORKSHEETS) {
                     throw failure(RESOURCE_LIMIT, "O workbook possui abas demais para este importador.");
                 }
 
-                var bytes = new ByteArrayOutputStream();
+                ByteArrayOutputStream bytes = wanted ? new ByteArrayOutputStream() : null;
                 byte[] buffer = new byte[8192];
                 int read;
                 int entryBytes = 0;
@@ -95,9 +92,13 @@ public final class GestaoPlanoQWorkbookReader {
                     if (entryBytes > MAX_XML_ENTRY_BYTES || total > MAX_XML_TOTAL_BYTES) {
                         throw failure(RESOURCE_LIMIT, "O conteúdo descompactado excede o limite permitido.");
                     }
-                    bytes.write(buffer, 0, read);
+                    if (bytes != null) {
+                        bytes.write(buffer, 0, read);
+                    }
                 }
-                result.put(name, bytes.toByteArray());
+                if (bytes != null) {
+                    result.put(name, bytes.toByteArray());
+                }
             }
         } catch (GestaoClassificationImportException known) {
             throw known;
