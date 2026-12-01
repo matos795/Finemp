@@ -260,7 +260,7 @@ test("connector UI never asks for ERP credentials and exposes only safe machine 
     "Criar fonte Questor",
     "Salvar código Questor",
     "CODIGOEMPRESA",
-    "Emitir credencial Connector",
+    "Emitir credencial do Connector",
     "Rotacionar",
     "Revogar",
     "Segredo exibido uma única vez",
@@ -268,7 +268,12 @@ test("connector UI never asks for ERP credentials and exposes only safe machine 
     assert.ok(section.includes(label), label)
   }
 
-  assert.match(section, /não recebe senha, usuário, caminho FDB ou DSN/)
+  assert.match(section, /Usuário, senha, caminho FDB e conexão Firebird continuam somente na máquina local/)
+  assert.match(section, /Código da empresa no Questor \(nova fonte\)/)
+  assert.match(section, /Não é CNPJ nem senha/)
+  assert.match(section, /não é usuário ou senha do Questor\/Firebird/)
+  assert.match(section, /Não instale outro Connector/)
+  assert.match(section, /adicion.*novo perfil/i)
   assert.match(section, /ConnectorSyncControl/)
   assert.match(section, /key=\{selectedSource\.id\}/)
   assert.doesNotMatch(section, /type="password"/)
@@ -289,4 +294,28 @@ test("connector sync control exposes only the currently supported initial mode",
   assert.match(section, /Nesta fase, apenas o modo inicial está suportado/)
   assert.doesNotMatch(section, /mode:\s*"INCREMENTAL"|mode:\s*"RECONCILIATION"/)
   assert.doesNotMatch(section, /localStorage|sessionStorage|console\.(?:log|info|warn|error)/)
+})
+
+
+test("connector onboarding is step-by-step and supports safe secret copy/revocation", () => {
+  const section = readFileSync(
+    new URL("../src/features/platform-admin/components/connector-administration-section.tsx", import.meta.url),
+    "utf8",
+  )
+
+  for (const step of [
+    "1. Fonte Questor",
+    "2. Código da empresa no Questor",
+    "3. Credencial do Connector",
+    "4. Configurar perfil e sincronizar",
+  ]) {
+    assert.ok(section.includes(step), step)
+  }
+
+  assert.match(section, /navigator\.clipboard\.writeText\(oneTimeSecret\)/)
+  assert.match(section, /Copiar segredo/)
+  assert.match(section, /ConfirmDialog/)
+  assert.doesNotMatch(section, /window\.confirm/)
+  assert.match(section, /!hasQuestorCode/)
+  assert.match(section, /Informe o código da empresa no Questor antes/)
 })
