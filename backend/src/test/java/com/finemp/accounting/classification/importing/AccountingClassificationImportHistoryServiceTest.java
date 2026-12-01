@@ -36,6 +36,7 @@ class AccountingClassificationImportHistoryServiceTest {
     private final UUID batchId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
     private final UUID appliedId = UUID.randomUUID();
+    private final long appliedVersion = 4L;
 
     @BeforeEach
     void prepare() {
@@ -87,10 +88,35 @@ class AccountingClassificationImportHistoryServiceTest {
     }
 
     @Test
+    void shouldAbortRollbackWhenAccountReturnedToSameTargetAfterLaterEdit() {
+        var batch = batch(AccountingClassificationImportBatchStatus.APPLIED);
+        var change = change(
+                AccountingClassificationImportAction.CLASSIFIED,
+                null,
+                appliedId,
+                appliedVersion);
+        var current = currentClassification(appliedId, appliedVersion + 2);
+
+        when(batches.findLockedByIdAndCompanyId(batchId, companyId)).thenReturn(Optional.of(batch));
+        when(changes.findAllByBatchIdOrderById(batchId)).thenReturn(List.of(change));
+        when(classifications.findAllLockedByAccountingAccountIdIn(anyCollection()))
+                .thenReturn(List.of(current));
+
+        assertThatThrownBy(() -> service.revert(actorId, companyId, batchId))
+                .isInstanceOfSatisfying(
+                        GestaoClassificationImportException.class,
+                        failure -> assertThat(failure.reason())
+                                .isEqualTo(GestaoClassificationImportException.Reason.IMPORT_REVERT_CONFLICT));
+
+        verify(classifications, never()).delete(any());
+        verify(batch, never()).markReverted(any(), any());
+    }
+
+    @Test
     void shouldAbortWholeRollbackWhenAccountChangedAfterImport() {
         var batch = batch(AccountingClassificationImportBatchStatus.APPLIED);
         var change = change(AccountingClassificationImportAction.CLASSIFIED, null, appliedId);
-        var current = currentClassification(UUID.randomUUID());
+        var current = currentClassification(UUID.randomUUID(), appliedVersion);
 
         when(batches.findLockedByIdAndCompanyId(batchId, companyId)).thenReturn(Optional.of(batch));
         when(changes.findAllByBatchIdOrderById(batchId)).thenReturn(List.of(change));
@@ -138,16 +164,18 @@ class AccountingClassificationImportHistoryServiceTest {
     private AccountingClassificationImportChange change(
             AccountingClassificationImportAction action,
             UUID previousId,
-            UUID appliedId) {
+            UUID appliedId,
+            long version) {
         var change = mock(AccountingClassificationImportChange.class);
         when(change.getAccountingAccountId()).thenReturn(accountId);
         when(change.getAction()).thenReturn(action);
         when(change.getPreviousDreClassificationId()).thenReturn(previousId);
         when(change.getAppliedDreClassificationId()).thenReturn(appliedId);
+        when(change.getAppliedClassificationVersion()).thenReturn(version);
         return change;
     }
 
-    private AccountingAccountClassification currentClassification(UUID classificationId) {
+    private AccountingAccountClassification currentClassification(UUID classificationId, long version) {
         var source = mock(AccountingSource.class);
         when(source.getId()).thenReturn(sourceId);
 
@@ -161,6 +189,7 @@ class AccountingClassificationImportHistoryServiceTest {
         var current = mock(AccountingAccountClassification.class);
         when(current.getAccountingAccount()).thenReturn(account);
         when(current.getClassification()).thenReturn(target);
+        when(current.getVersion()).thenReturn(version);
         return current;
     }
 }
