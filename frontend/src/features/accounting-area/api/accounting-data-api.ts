@@ -108,6 +108,7 @@ export function searchMovements(
     filters: {
         accountId?: string
         accountingSourceId?: string
+        classificationPrefix?: string
         startDate: string
         endDate: string
         page: number
@@ -118,6 +119,7 @@ export function searchMovements(
 
     if (filters.accountId) params.set("accountId", filters.accountId)
     if (filters.accountingSourceId) params.set("accountingSourceId", filters.accountingSourceId)
+    if (filters.classificationPrefix) params.set("classificationPrefix", filters.classificationPrefix)
     params.set("startDate", filters.startDate)
     params.set("endDate", filters.endDate)
     params.set("page", String(filters.page))
