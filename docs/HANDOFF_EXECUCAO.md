@@ -33,41 +33,52 @@ Referências (cópias fiéis, não editar o conteúdo):
 
 ## Concluído (merge com CI verde)
 
+### Até 25/11 — fundação M1–M7 e shell
 | Item | Issue | PR | Entrega |
 | --- | --- | --- | --- |
 | M1 carteira e permissões de leitura | #435 | #438 | `GET /api/auth/accounting-portfolio`; `HIERARCHY_VIEW`, `ACCOUNTING_SOURCE_VIEW` |
-| Bootstrap de contexto | — | #439 | `docs/reference/*`, este arquivo |
-| M3 estado de sincronização | #440 | #441 | `GET /api/companies/{id}/accounting-sources` (QUESTOR_SYNC) |
-| M4 plano importado paginado | #442 | #443 | `GET /api/companies/{id}/accounting-accounts` (`universe: IMPORTED_ACCOUNTS`) |
-| M5 movimentos paginados | #444 | #445 | `GET .../accounting-movements/search` (valores exatos, totais, `notSynchronized`) |
-| M6 DRE agregada no backend | #446 | #447 | `groups`, `classifiedTotal`, `coverage`; ordem determinística |
+| M3–M6 leituras | #440–#446 | #441–#447 | sincronização por fonte, contas importadas, movimentos paginados exatos, DRE agregada |
 | M7 aceite vertical (backend) | #448 | #450 | login → carteira → fonte → SyncRun real → contas → movimentos → DRE → logout |
 | DRE sem 500 (mitigação de #449) | #449 (aberta) | #451 | período invertido → 400; valor negativo → 422 `DRE_UNSUPPORTED_NEGATIVE_AMOUNT` |
-| M2 Área da Contabilidade: shell fiel ao protótipo | #452 | #453 | CSS do protótipo escopado (`.ctbp`), menu/cabeçalho/telas do protótipo, carteira da sessão, cache por usuário, impressão por aba |
-| Integração M3–M6 nas telas | #454 | #455 | De-Para (contas importadas + classificação), Composição `#mDd`, fontes/sincronização no contexto, DRE do pré-fechamento mês a mês; ver `docs/architecture/accounting-area-integration.md` |
-| C1 fase 1 — kit de descoberta da origem Questor (somente leitura, Firebird 2.5) | #457 (aberta) | #458 | `docs/runbooks/questor-c1-discovery.md` + `.sql`; matriz de evidências; nenhum código alterado |
-| Connector aceita BOM UTF-8 inicial no `connector.properties` | #430 | #459 | um BOM inicial ignorado; BOM extra e UTF-16 recusados; runbooks com codificações aceitas |
+| M2 shell da Área da Contabilidade | #452/#454 | #453/#455 | layout João/Claude, De-Para, Composição, fontes/sincronização, DRE do pré-fechamento |
+| C1 descoberta Questor read-only | #457 | #458/#461/#463 | kits de descoberta + contrato canônico v2 (`docs/architecture/canonical-accounting-contract-v2.md`) |
 
-Todas as leituras novas são aditivas: telas existentes da Área da Empresa não mudaram.
-Revisões automáticas (Codex) atendidas: snapshot único (`REPEATABLE_READ`) para página+totais; valores com sinal; mês com falha de cálculo nunca vira zero; totais da DRE nunca mascarados pela cobertura (o `coverage` da DRE é só a última execução SUCCEEDED de cada fonte, não cumulativa); recarga de contas/movimentos/DRE ao concluir sincronização.
+### 25/11–01/12 — contrato canônico v2 ponta a ponta
+| Bloco | PRs | Entrega |
+| --- | --- | --- |
+| C2.0–C2.7 backend/Connector | #476, #478, #495–#508 | fail-closed, núcleo v2, persistência, cobertura por dataset/intervalos, reader v2 (plano completo, totais D/C, catálogo), wire v2 negociado, publicação atômica |
+| C2.8 APIs de leitura v2 | #509, #512, #514 | plano completo, metadados, totais D/C, cobertura, catálogo; fontes legíveis; revogação fresh |
+| C2.9 telas | #510, #516 | Plano de Contas, Movimentos, Totais D/C, De-Para CHART-aware, Composição, DRE/Pré-fechamento com cobertura |
+| FILE_IMPORT (Razão por arquivo) | #477, #484, #488, #517–#523, #531 | arquitetura, preview HTML_XLS, confirmação idempotente, tela Importar Razão em 2 etapas |
+| Diagnóstico das Bases (parcial) | #531 | verificações sobre contratos oficiais; balanço/encerramentos Em breve |
+| Connector Windows / Manager | #479, #525, #527, #537, #548 | runtime autocontido, ACL protegida, status/start/stop/restart, roteiro de aceite físico |
+| Compatibilidade v1→v2 e diagnóstico de conflito | #535, #538, #540, #542, #544, #546 | contas legadas, padding, descrição/histórico autoritativos, `DATA_CONFLICT` diagnosticável sem dado contábil |
+| Saldo/Balancete (#533) | #547, #549–#551, #553, #556, #559 | descoberta read-only, `TRIAL_BALANCE` canônico pela consulta oficial do escritório, API exata, tela **Base contábil → Balancete** com períodos publicados |
 
-## Bloqueios
+**FATO CONFIRMADO (30/11):** Questor real → Connector → PostgreSQL → UI funcionou de ponta a ponta para Plano completo, Movimentos, Totais D/C e De-Para; reprocessamento sem duplicação.
 
-- **C1 (evidência da origem):** C1 e C1b concluídos em instalação real (#457). A fase 2 especificou o contrato canônico v2 em `docs/architecture/canonical-accounting-contract-v2.md`: núcleo + metadados + capabilities; totais D/C (não saldo); cobertura acumulada por dataset; invariante de #449 na fronteira Questor. O C2 segue a divisão C2.0–C2.9 do documento e ainda não começou.
-- **Valor negativo na DRE (#449):** canônico preserva negativos; a DRE responde 422 explícito (#451). **DECISÃO DE PRODUTO NECESSÁRIA** sobre a semântica.
-- **Homologação da DRE (O21):** falta amostra aprovada para validar sinal/linhas/totais; ordem oficial (O2).
-- Demais telas da Central/Pacote: dependem de C1/C2 e de O1–O21.
+## Bloqueios (ação humana ou decisão)
+
+| Bloqueio | Issue | Ação mínima |
+| --- | --- | --- |
+| Smoke físico do Balancete | #533 | atualizar Connector, sincronizar mês fechado a partir do dia 1º, conferir 5 contas — `docs/runbooks/balancete-smoke.md` |
+| Re-sync de período com lançamento novo/retroativo → `DATA_CONFLICT` em Balancete/totais | #561 | **decisão**: versionar agregados da origem (proposta) ou congelar período |
+| Aceite físico do runtime Windows (logoff/login, reboot, falha de rede + recuperação) | #310 | executar seção 10 de `docs/operations/connector-production-rollout.md` |
+| Provisionar empresa piloto e acesso do escritório | #465 | Onboarding SaaS com dados reais no formulário seguro (checklist na Issue) |
+| Amostra sanitizada real de Razão (FILE_IMPORT em produção) | #466 | 1–2 arquivos reais sanitizados |
+| Valor negativo na DRE | #449 | **decisão** de semântica |
+| Telas C/D/E da auditoria (cfpre média/alertas, De-Para saldo 12m, congelados, pacote, fiscal, folha) | #529 | decisões O1–O21 e respostas de João/Rodrigo |
 
 ## Ambiente de sessão (não versionar)
 
 - Iniciar `dockerd` se o daemon não estiver ativo.
 - Testcontainers: `~/.testcontainers.properties` com `hub.image.name.prefix=mirror.gcr.io/` (Docker Hub anônimo responde 429).
-- `backend/mvnw` está sem bit executável no git: usar `sh ./mvnw`.
+- `backend/mvnw` está sem bit executável no git: usar `sh ./mvnw` (ou `mvn` do sistema).
 - Smoke tests Questor/Firebird real exigem `FINEMP_QUESTOR_SMOKE_TEST=true` e credencial real; pulados no gate local e na CI, não contam como executados.
 
 ## Próxima tarefa
 
-1. Com amostra/esquema da origem Questor: C1 → C2 → C3 → C4 (saldos, documento, encerramento, contrapartida, CC, plano completo). Desbloqueia Diagnóstico, De-Para completo, balancete e drilldown por contrapartida.
-2. Com decisão em #449: semântica de valor negativo na DRE.
-3. Com decisões O1–O21 do GAP: preparados, lotes Questor, congelamento, fiscal, folha, pacote.
-4. Se a tela precisar distinguir "mês sem histórico" de "mês sem movimento": contrato de cobertura cumulativa por fonte (hoje inexistente).
+1. Fechar #533 com o smoke físico do Balancete (ação humana) e registrar o resultado sanitizado.
+2. Decidir #561 antes da operação mensal recorrente; implementar a decisão com TDD (persistência + publicação + leitura).
+3. Fechar #310 com evidência física do lifecycle Windows.
+4. Com o Balancete validado: reavaliar na #529 Diagnóstico (balanço), Pré-fechamento e De-Para (saldo) — só com regra confirmada.
