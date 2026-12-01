@@ -354,6 +354,29 @@ class ConnectorManagerServiceTest {
     }
 
     @Test
+    void pendingFirstInstallationCanBeRetriedWithoutManualFileDeletion() throws Exception {
+        pendingRuntime();
+        var distribution = distribution();
+        var java = file("retry-java.exe");
+        var jar = file("retry-connector.jar");
+        var config = file("retry.properties");
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0, "", "openjdk version \"17.0.12\""));
+        var installInvoker = new FakeInvoker();
+        var service = new ConnectorManagerService(
+                directory, distribution, "powershell.exe", invoker, installInvoker);
+
+        assertThat(service.status().state()).isEqualTo(ConnectorManagerStatus.State.NOT_INSTALLED);
+
+        var result = service.installRuntime(new ConnectorManagerInstallRequest(java, jar, config));
+
+        assertThat(result.message()).isEqualTo("O FINEMP Connector exige Java 21 no caminho selecionado.");
+        assertThat(invoker.commands).singleElement().contains(java.toRealPath().toString(), "-version");
+        assertThat(installInvoker.commands).isEmpty();
+    }
+
+    @Test
     void installedRuntimeNeverOffersDestructiveReinstallation() throws Exception {
         installedRuntime();
         var distribution = distribution();
@@ -407,6 +430,11 @@ class ConnectorManagerServiceTest {
         var path = directory.resolve(name);
         Files.writeString(path, "synthetic");
         return path;
+    }
+
+    private void pendingRuntime() throws Exception {
+        installedRuntime();
+        Files.writeString(directory.resolve("connector-windows-install.state"), "pending");
     }
 
     private void installedRuntime() throws Exception {
