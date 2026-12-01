@@ -1,6 +1,8 @@
 package com.finemp.accounting.account;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,6 +19,21 @@ public interface AccountingAccountRepository
         Optional<AccountingAccount> findByAccountingSourceIdAndExternalAccountId(
                         UUID accountingSourceId,
                         String externalAccountId);
+
+        List<AccountingAccount> findAllByAccountingSourceIdAndAccountKeyIn(
+                        UUID accountingSourceId,
+                        java.util.Collection<String> accountKeys);
+
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("""
+                        select account
+                        from AccountingAccount account
+                        where account.accountingSource.id = :accountingSourceId
+                          and account.accountKey in :accountKeys
+                        """)
+        List<AccountingAccount> findAllLockedByAccountingSourceIdAndAccountKeyIn(
+                        @Param("accountingSourceId") UUID accountingSourceId,
+                        @Param("accountKeys") java.util.Collection<String> accountKeys);
 
         @Query("""
                         select account
