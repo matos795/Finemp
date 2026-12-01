@@ -1,13 +1,17 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
+import { useToast } from "../../../components/finemp/toast-context"
 import { ApiError } from "../../../lib/api/api-client"
 import { useCurrentUser } from "../../auth/hooks/use-current-user"
 import {
     listPlatformUsersPage,
+    setPlatformUserActive,
     type PlatformUser,
 } from "../api/platform-admin-api"
 import { PlatformPermissionsEditor } from "../components/platform-permissions-editor"
+import { userStatusAction, userStatusErrorMessage } from "../lib/platform-user-status"
 
 const PAGE_SIZE = 20
 
@@ -31,6 +35,20 @@ export function PlatformUsersPage() {
     const [search, setSearch] = useState("")
     const [page, setPage] = useState(0)
     const [selectedUserId, setSelectedUserId] = useState("")
+    const [confirming, setConfirming] = useState<{ user: PlatformUser; active: boolean } | null>(null)
+    const queryClient = useQueryClient()
+    const toast = useToast()
+
+    const statusChange = useMutation({
+        mutationFn: ({ user, active }: { user: PlatformUser; active: boolean }) =>
+            setPlatformUserActive(user.id, active),
+        onSuccess: (_, { active }) => toast(active ? "Acesso reativado." : "Acesso bloqueado."),
+        onError: (caught, { active }) => toast(userStatusErrorMessage(caught, active), true),
+        onSettled: async () => {
+            setConfirming(null)
+            await queryClient.invalidateQueries({ queryKey: ["platform-users"] })
+        },
+    })
 
     const usersQuery = useQuery({
         queryKey: ["platform-users", search, page] as const,
@@ -51,6 +69,7 @@ export function PlatformUsersPage() {
         result?.items[0] ??
         null
     const actorPermissions = currentUser?.platformPermissions ?? []
+    const statusAction = selectedUser ? userStatusAction(selectedUser, currentUser?.id) : null
     const error = usersQuery.error
         ? describeError(usersQuery.error)
         : ""
@@ -194,6 +213,22 @@ export function PlatformUsersPage() {
                                 <strong>{selectedUser.name}</strong>
                                 <div>{selectedUser.email}</div>
                                 <small>{statusLabel(selectedUser)}</small>
+                                {statusAction ? (
+                                    <div style={{ marginTop: 8 }}>
+                                        <button
+                                            type="button"
+                                            className="btn sec sm"
+                                            disabled={statusChange.isPending}
+                                            onClick={() =>
+                                                statusAction.active
+                                                    ? statusChange.mutate({ user: selectedUser, active: true })
+                                                    : setConfirming({ user: selectedUser, active: false })
+                                            }
+                                        >
+                                            {statusChange.isPending ? "Salvando…" : statusAction.label}
+                                        </button>
+                                    </div>
+                                ) : null}
                             </div>
 
                             <p className="help">
@@ -212,6 +247,17 @@ export function PlatformUsersPage() {
                     )}
                 </section>
             </div>
+
+            {confirming ? (
+                <ConfirmDialog
+                    title={`Bloquear o acesso de ${confirming.user.name}?`}
+                    message="As sessões abertas da pessoa são encerradas e ela deixa de conseguir entrar no FINEMP até ser reativada. Permissões e acessos às empresas são mantidos."
+                    confirmLabel="Bloquear acesso"
+                    busy={statusChange.isPending}
+                    onConfirm={() => statusChange.mutate(confirming)}
+                    onCancel={() => setConfirming(null)}
+                />
+            ) : null}
         </div>
     )
 }

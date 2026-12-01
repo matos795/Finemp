@@ -185,6 +185,14 @@ export async function listPlatformUsers() {
     )
 }
 
+/** `PATCH /api/admin/users/{id}/status` (#601): bloqueia ou reativa o acesso. */
+export async function setPlatformUserActive(id: string, active: boolean) {
+    return apiRequest<PlatformUser>(`/api/admin/users/${encodeURIComponent(id)}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ active }),
+    })
+}
+
 export async function listPlatformUsersPage(
     search = "",
     page = 0,

@@ -49,7 +49,7 @@ test("modules left without available items disappear", () => {
 
 test("a financial client sees the published financial screens it is allowed to open", () => {
   assert.deepEqual(ids(visibleNavigation(navigationModules, FINANCE_CLIENT, none)), [
-    "fluxo:painel,lanc,agenda,ext,mensal,diario,bancos",
+    "fluxo:painel,lanc,agenda,ext,mensal,diario,bancos,transf",
     "rel:relRec,relPag,dre,conc,ciclo,relApres",
     "ctr:ctrInad,ctrFormas",
     "cad:empresas,cadEmp,cadContas,cadPlano",
@@ -70,7 +70,7 @@ test("Company and Platform permissions keep filtering the available items", () =
 
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("BANK_ACCOUNT_VIEW"), none)),
-    ["cad:empresas,cadEmp,cadContas", "ajuda:faq,tutor"],
+    ["fluxo:transf", "cad:empresas,cadEmp,cadContas", "ajuda:faq,tutor"],
   )
 
   assert.deepEqual(
@@ -130,7 +130,7 @@ test("Clientes e fornecedores is published for BUSINESS_PARTNER_VIEW or MANAGE o
   )
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("BUSINESS_PARTNER_MANAGE", "BANK_ACCOUNT_VIEW"), none)),
-    ["cad:empresas,cadEmp,parc,cadContas", "ajuda:faq,tutor"],
+    ["fluxo:transf", "cad:empresas,cadEmp,parc,cadContas", "ajuda:faq,tutor"],
   )
   assert.equal(findNavigationByPath(navigationModules, "/business-partners").item.id, "parc")
 })
