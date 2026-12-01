@@ -10,6 +10,7 @@ import {
 import {
     accountingSourceConnectionLabel,
     accountingSourceTypeLabel,
+    questorAccountingSources,
 } from "../lib/accounting-source-labels"
 import {
     createAccountingSource,
@@ -111,16 +112,17 @@ export function ConnectorAdministrationSection({
             clientId,
             companyId,
         )
-        const nextSelectedSourceId = page.items.some(
+        const questorSources = questorAccountingSources(page.items)
+        const nextSelectedSourceId = questorSources.some(
             (source) => source.id === selectedSourceId,
         )
             ? selectedSourceId
-            : (page.items[0]?.id ?? "")
+            : (questorSources[0]?.id ?? "")
 
-        setSources(page.items)
+        setSources(questorSources)
         setSelectedSourceId(nextSelectedSourceId)
         setSelectedExternalReference(
-            page.items.find((source) => source.id === nextSelectedSourceId)
+            questorSources.find((source) => source.id === nextSelectedSourceId)
                 ?.externalReference ?? "",
         )
     }
@@ -142,9 +144,10 @@ export function ConnectorAdministrationSection({
             .then(([sourcePage, credentialPage]) => {
                 if (!active) return
 
-                const firstSource = sourcePage.items[0]
+                const questorSources = questorAccountingSources(sourcePage.items)
+                const firstSource = questorSources[0]
 
-                setSources(sourcePage.items)
+                setSources(questorSources)
                 setCredentials(credentialPage.items)
                 setSelectedSourceId(firstSource?.id ?? "")
                 setSelectedExternalReference(
