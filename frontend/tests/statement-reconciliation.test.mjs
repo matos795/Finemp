@@ -162,3 +162,18 @@ test("statements screen does not advertise unavailable bulk reconciliation", () 
   assert.doesNotMatch(screen, /Aceitar todas as sugestões/)
   assert.doesNotMatch(screen, /Conciliação em lote ainda não está disponível/)
 })
+
+
+test("statements screen uses the standard clickable upload field", () => {
+  const screen = readFileSync(
+    new URL("../src/features/statements/pages/statements-page.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(screen, /FileUploadField/)
+  assert.match(screen, /label="Arquivo do extrato"/)
+  assert.match(screen, /OFX ou CSV/)
+  assert.match(screen, /Analisando o arquivo antes de importar/)
+  assert.doesNotMatch(screen, /type="file"/)
+  assert.doesNotMatch(screen, /fileInput\.current/)
+})
