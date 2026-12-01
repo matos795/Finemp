@@ -111,7 +111,8 @@ class ConnectorWorkIntegrationTest {
                 com.finemp.accounting.canonical.v2.AccountingDataset.MOVEMENTS,
                 com.finemp.accounting.canonical.v2.AccountingDataset.DAILY_TOTALS,
                 com.finemp.accounting.canonical.v2.AccountingDataset.MONTHLY_TOTALS,
-                com.finemp.accounting.canonical.v2.AccountingDataset.ORIGIN_CATALOG);
+                com.finemp.accounting.canonical.v2.AccountingDataset.ORIGIN_CATALOG,
+                com.finemp.accounting.canonical.v2.AccountingDataset.TRIAL_BALANCE);
         assertThat(attempts.findById(result.attemptId()).orElseThrow().getAgent())
                 .isEqualTo(new SyncClaimAgent(identity.credentialId(), identity.version()));
         assertThat(work.claim(identity)).isEmpty();
