@@ -70,8 +70,9 @@ public class GestaoClassificationImportService {
             byte[] content) {
         authorize(actorId, companyId);
         AccountingSource source = requireSource(companyId, accountingSourceId);
+        GestaoPlanoQWorkbook workbook = reader.read(content);
         String fileSha256 = AccountingFileHash.sha256(content);
-        return analyze(source, fileSha256, reader.read(content), false).response();
+        return analyze(source, fileSha256, workbook, false).response();
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -85,6 +86,7 @@ public class GestaoClassificationImportService {
             byte[] content) {
         authorize(actorId, companyId);
         AccountingSource source = requireSource(companyId, accountingSourceId);
+        GestaoPlanoQWorkbook workbook = reader.read(content);
         String fileSha256 = AccountingFileHash.sha256(content);
 
         if (expectedFileSha256 == null || !expectedFileSha256.matches("[0-9a-f]{64}")
@@ -93,7 +95,7 @@ public class GestaoClassificationImportService {
                     "O arquivo da confirmação é diferente do arquivo pré-visualizado.");
         }
 
-        Analysis analysis = analyze(source, fileSha256, reader.read(content), true);
+        Analysis analysis = analyze(source, fileSha256, workbook, true);
         if (expectedPreviewFingerprint == null
                 || !expectedPreviewFingerprint.matches("[0-9a-f]{64}")
                 || !expectedPreviewFingerprint.equals(analysis.response().previewFingerprint())) {
