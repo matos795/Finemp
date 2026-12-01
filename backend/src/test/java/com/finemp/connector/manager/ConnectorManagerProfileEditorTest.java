@@ -86,6 +86,42 @@ class ConnectorManagerProfileEditorTest {
     }
 
     @Test
+    void shouldPreserveEscapedPropertyValuesInAConfigTheRuntimeCanReload() throws Exception {
+        var templateSource = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var newSource = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        var config = directory.resolve("connector.properties");
+        Files.writeString(
+                config,
+                "version=1\n"
+                        + "profiles=finemp\n"
+                        + "profile.finemp.source-id=\\n" + templateSource + "\n"
+                        + "profile.finemp.origin=https://app.finemp.com.br\n"
+                        + "profile.finemp.credential-env=FINEMP_CONNECTOR_TOKEN\n"
+                        + "profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL\n"
+                        + "profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER\n"
+                        + "profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD\n"
+                        + "profile.finemp.identity-table=ESTAB\n"
+                        + "profile.finemp.identity-code-column=CODIGOEMPRESA\n"
+                        + "profile.finemp.identity-cnpj-column=CNPJ\n");
+
+        var change = new ConnectorManagerProfileEditor().prepare(
+                config,
+                new ConnectorManagerAddProfileRequest(
+                        newSource,
+                        templateSource,
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+        var candidate = directory.resolve("candidate.properties");
+        Files.writeString(candidate, change.propertiesContent());
+
+        assertThat(change.propertiesContent())
+                .contains("profile.finemp.source-id=\\n" + templateSource)
+                .doesNotContain("profile.finemp.source-id=\n" + templateSource);
+        var parsed = com.finemp.connector.agent.ConnectorLocalConfiguration.load(candidate);
+        assertThat(parsed.profiles()).extracting(com.finemp.connector.agent.ConnectorLocalConfiguration.Profile::sourceId)
+                .containsExactly(templateSource, newSource);
+    }
+
+    @Test
     void shouldRejectNinthProfile() throws Exception {
         var config = directory.resolve("connector.properties");
         var content = new StringBuilder("version=1\nprofiles=");
