@@ -149,8 +149,7 @@ final class ConnectorManagerService {
             return new ConnectorManagerInstallResult(
                     false,
                     "Selecione arquivos locais válidos para Java 21, Connector JAR e connector.properties.",
-                    new ConnectorManagerStatus(
-                            ConnectorManagerStatus.State.NOT_INSTALLED, null, null, runtimeRoot));
+                    existingStatus);
         }
 
         var javaProbe = invoker.invoke(List.of(request.javaExePath().toString(), "-version"));
@@ -162,8 +161,7 @@ final class ConnectorManagerService {
             return new ConnectorManagerInstallResult(
                     false,
                     "O caminho informado não aponta para um Java 21 válido.",
-                    new ConnectorManagerStatus(
-                            ConnectorManagerStatus.State.NOT_INSTALLED, null, null, runtimeRoot));
+                    existingStatus);
         }
 
         var validation = invoker.invoke(List.of(
@@ -176,8 +174,7 @@ final class ConnectorManagerService {
             return new ConnectorManagerInstallResult(
                     false,
                     "O Connector recusou a configuração selecionada. Corrija o connector.properties antes de instalar.",
-                    new ConnectorManagerStatus(
-                            ConnectorManagerStatus.State.NOT_INSTALLED, null, null, runtimeRoot));
+                    existingStatus);
         }
 
         var installation = installer.install(request);
