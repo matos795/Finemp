@@ -24,7 +24,8 @@ public class ConnectorWorkService {
             AccountingDataset.MOVEMENTS,
             AccountingDataset.DAILY_TOTALS,
             AccountingDataset.MONTHLY_TOTALS,
-            AccountingDataset.ORIGIN_CATALOG);
+            AccountingDataset.ORIGIN_CATALOG,
+            AccountingDataset.TRIAL_BALANCE);
 
     private final AccountingSourceRepository sources;
     private final SyncRunRepository runs;
