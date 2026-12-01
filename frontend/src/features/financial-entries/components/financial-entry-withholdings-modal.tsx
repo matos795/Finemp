@@ -217,6 +217,7 @@ export function FinancialEntryWithholdingsModal({
     })
 
     function startCreate() {
+        if (save.isPending) return
         setEditing("new")
         setForm(emptyFinancialWithholdingForm)
         setFormErrors({})
@@ -225,6 +226,7 @@ export function FinancialEntryWithholdingsModal({
     }
 
     function startEdit(target: FinancialWithholding) {
+        if (save.isPending) return
         setEditing(target)
         setForm(withholdingFormFrom(target))
         setFormErrors({})
@@ -273,7 +275,12 @@ export function FinancialEntryWithholdingsModal({
                     {canManage ? (
                         <div className="f">
                             <label>&nbsp;</label>
-                            <button type="button" className="btn" onClick={startCreate}>
+                            <button
+                                type="button"
+                                className="btn"
+                                disabled={save.isPending || remove.isPending}
+                                onClick={startCreate}
+                            >
                                 + Retenção
                             </button>
                         </div>
@@ -351,6 +358,7 @@ export function FinancialEntryWithholdingsModal({
                                                             <button
                                                                 type="button"
                                                                 className="btn sec sm"
+                                                                disabled={save.isPending || remove.isPending}
                                                                 onClick={() => startEdit(item)}
                                                             >
                                                                 Editar
@@ -358,6 +366,7 @@ export function FinancialEntryWithholdingsModal({
                                                             <button
                                                                 type="button"
                                                                 className="btn sec sm"
+                                                                disabled={save.isPending || remove.isPending}
                                                                 onClick={() => setDeleteTarget(item)}
                                                             >
                                                                 Excluir
