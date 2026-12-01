@@ -60,3 +60,11 @@ test("Plano de Contas opens the account ledger only for users who can read movem
     assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])
   }
 })
+
+test("browser navigation keeps source and label consistent with the URL", () => {
+  const screen = read("features/accounting-area/pages/movements-screen.tsx")
+  // A fonte da URL prevalece sobre a escolha local (Voltar/Avançar do navegador).
+  assert.match(screen, /effectiveSource\(sources\.options, ledger\.sourceId \?\? chosenSource\)/)
+  // O rótulo guardado só vale para a conta a que pertence.
+  assert.match(screen, /accountLabel\?\.accountId === accountId/)
+})
