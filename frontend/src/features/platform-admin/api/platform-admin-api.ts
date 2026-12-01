@@ -240,6 +240,36 @@ export async function replaceFirmAccess(
     )
 }
 
+function companyUsersPath(accountingFirmId: string, clientId: string, companyId: string) {
+    return `/api/admin/accounting-firms/${encodeURIComponent(accountingFirmId)}/clients/${encodeURIComponent(clientId)}/companies/${encodeURIComponent(companyId)}/users`
+}
+
+/** `GET …/companies/{companyId}/users` (#605): quem tem acesso à empresa, paginado. */
+export async function listCompanyAccessUsers(
+    accountingFirmId: string,
+    clientId: string,
+    companyId: string,
+    page = 0,
+    size = 20,
+) {
+    const params = new URLSearchParams({ page: String(page), size: String(size) })
+
+    return apiRequest<PagedResponse<PlatformUser>>(`${companyUsersPath(accountingFirmId, clientId, companyId)}?${params}`)
+}
+
+/** `DELETE …/companies/{companyId}/users/{userId}` (#605): revoga o acesso (204, auditado). */
+export async function revokeCompanyAccess(
+    accountingFirmId: string,
+    clientId: string,
+    companyId: string,
+    userId: string,
+) {
+    return apiRequest<void>(
+        `${companyUsersPath(accountingFirmId, clientId, companyId)}/${encodeURIComponent(userId)}`,
+        { method: "DELETE" },
+    )
+}
+
 export async function replaceCompanyAccess(
     accountingFirmId: string,
     clientId: string,
