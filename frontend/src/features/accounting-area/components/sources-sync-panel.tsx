@@ -1,10 +1,12 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "react-router"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { useAccountingContext } from "../accounting-context"
 import { requestSourceSync } from "../api/accounting-area-api"
 import { useCompanySyncStatus, useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { monthLabel, type CompanySyncSource } from "../lib/accounting-period"
+import { findAccountingScreenById } from "../lib/accounting-screens"
 import { accountingQueryKey } from "../lib/query-keys"
 import { isRunActive, runChip, syncRequestError } from "../lib/sync-labels"
 
@@ -66,8 +68,10 @@ function RequestForm({ source, companyId }: { source: CompanySyncSource; company
  * Fontes contábeis da empresa e estado de sincronização (#440), no modal de
  * contexto. Mostra só fatos de SyncRun; não afirma presença do Connector.
  */
-export function SourcesSyncPanel() {
+export function SourcesSyncPanel({ onNavigate }: { onNavigate: () => void }) {
     const { company, companyGrant } = useAccountingContext()
+    const navigate = useNavigate()
+    const history = findAccountingScreenById("ctbsync")
     const status = useCompanySyncStatus(company?.companyId ?? null)
     const canSync = companyGrant?.permissions.includes("QUESTOR_SYNC") ?? false
 
@@ -130,7 +134,25 @@ export function SourcesSyncPanel() {
 
     return (
         <div className="ctb-srcs">
-            <h3 style={{ margin: "0 0 6px" }}>Fontes contábeis</h3>
+            <h3 style={{ margin: "0 0 6px" }}>
+                Fontes contábeis
+                {canSync && history && (
+                    <>
+                        {" "}
+                        ·{" "}
+                        <button
+                            type="button"
+                            className="lnk"
+                            onClick={() => {
+                                onNavigate()
+                                navigate(history.path)
+                            }}
+                        >
+                            Histórico de sincronizações
+                        </button>
+                    </>
+                )}
+            </h3>
             {body}
         </div>
     )
