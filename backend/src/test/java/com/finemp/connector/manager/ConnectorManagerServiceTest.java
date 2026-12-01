@@ -103,6 +103,109 @@ class ConnectorManagerServiceTest {
     }
 
     @Test
+    void installRejectsMissingFilesBeforeAnyProcessOrElevation() {
+        var invoker = new FakeInvoker();
+        var installer = new FakeInstaller();
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker, installer);
+
+        var result = service.installRuntime(new ConnectorManagerInstallRequest(
+                directory.resolve("java.exe"),
+                directory.resolve("connector.jar"),
+                directory.resolve("connector.properties")));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).contains("arquivos locais válidos");
+        assertThat(invoker.commands).isEmpty();
+        assertThat(installer.requests).isEmpty();
+    }
+
+    @Test
+    void installRequiresJava21BeforeValidatingTheConnector() throws Exception {
+        var request = installationFiles();
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "", "openjdk version \"17.0.13\""));
+        var installer = new FakeInstaller();
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker, installer);
+
+        var result = service.installRuntime(request);
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).contains("Java 21");
+        assertThat(invoker.commands).singleElement().contains(request.javaExePath().toString(), "-version");
+        assertThat(installer.requests).isEmpty();
+    }
+
+    @Test
+    void installRequiresConnectorValidationBeforeElevationAndNeverEchoesProcessOutput() throws Exception {
+        var request = installationFiles();
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "", "openjdk version \"21.0.13\""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(4, "private stdout", "password=private"));
+        var installer = new FakeInstaller();
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker, installer);
+
+        var result = service.installRuntime(request);
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).contains("recusou a configuração");
+        assertThat(result.toString()).doesNotContain("private", "password");
+        assertThat(invoker.commands).hasSize(2);
+        assertThat(invoker.commands.get(1)).contains(
+                request.javaExePath().toString(),
+                "-jar",
+                request.connectorJarPath().toString(),
+                "--validate",
+                request.configPath().toString());
+        assertThat(installer.requests).isEmpty();
+    }
+
+    @Test
+    void installDelegatesOnlyAfterValidationAndRefreshesTheRealRuntimeStatus() throws Exception {
+        var request = installationFiles();
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "", "openjdk version \"21.0.13\""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "valid", ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastRunTime : 01/12/2026 01:30:00\nLastTaskResult : 0\n",
+                ""));
+        var installer = new FakeInstaller();
+        installer.onInstall = this::installedRuntime;
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker, installer);
+
+        var result = service.installRuntime(request);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.message()).isEqualTo("Runtime instalado e em execução.");
+        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
+        assertThat(installer.requests).containsExactly(request);
+        assertThat(invoker.commands).hasSize(3);
+        assertThat(String.join(" ", invoker.commands.get(0))).doesNotContain("password", "token=", "FINEMP_CONNECTOR_");
+        assertThat(String.join(" ", invoker.commands.get(1))).doesNotContain("password", "token=", "FINEMP_CONNECTOR_");
+    }
+
+    @Test
+    void installedRuntimeNeverOffersDestructiveReinstallation() throws Exception {
+        installedRuntime();
+        var invoker = new FakeInvoker();
+        invoker.next = new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                "");
+        var installer = new FakeInstaller();
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker, installer);
+
+        var result = service.installRuntime(new ConnectorManagerInstallRequest(
+                directory.resolve("java.exe"),
+                directory.resolve("connector.jar"),
+                directory.resolve("connector.properties")));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).contains("já está instalado");
+        assertThat(installer.requests).isEmpty();
+    }
+
+    @Test
     void validationDelegatesToInstalledRunnerWithoutSecretValuesInArguments() throws Exception {
         installedRuntime();
         var invoker = new FakeInvoker();
@@ -219,10 +322,40 @@ class ConnectorManagerServiceTest {
         assertThat(result.toString()).doesNotContain("private", "password");
     }
 
+    private ConnectorManagerInstallRequest installationFiles() throws Exception {
+        Path java = Files.writeString(directory.resolve("java.exe"), "synthetic");
+        Path jar = Files.writeString(directory.resolve("connector.jar"), "synthetic");
+        Path config = Files.writeString(directory.resolve("connector.properties"), "synthetic");
+        return new ConnectorManagerInstallRequest(java, jar, config);
+    }
+
     private void installedRuntime() throws Exception {
         Files.writeString(directory.resolve("connector-windows-control.ps1"), "# synthetic");
         Files.writeString(directory.resolve("connector-windows-run.ps1"), "# synthetic");
         Files.writeString(directory.resolve("connector-windows-runtime.json"), "{}");
+    }
+
+    private final class FakeInstaller implements ConnectorManagerInstaller {
+        final List<ConnectorManagerInstallRequest> requests = new ArrayList<>();
+        ThrowingRunnable onInstall;
+
+        @Override
+        public ConnectorManagerProcessInvoker.Result install(ConnectorManagerInstallRequest request) {
+            requests.add(request);
+            if (onInstall != null) {
+                try {
+                    onInstall.run();
+                } catch (Exception failure) {
+                    return new ConnectorManagerProcessInvoker.Result(3, "", "");
+                }
+            }
+            return new ConnectorManagerProcessInvoker.Result(0, "", "");
+        }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingRunnable {
+        void run() throws Exception;
     }
 
     private static final class FakeInvoker implements ConnectorManagerProcessInvoker {
