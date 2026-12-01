@@ -140,6 +140,52 @@ class GestaoClassificationImportServiceTest {
     }
 
     @Test
+    void shouldInsertMissingGlobalTriplesInDeterministicOrder() {
+        var accountZ = mock(AccountingAccount.class);
+        var accountA = mock(AccountingAccount.class);
+        var idZ = UUID.randomUUID();
+        var idA = UUID.randomUUID();
+        when(accountZ.getId()).thenReturn(idZ);
+        when(accountZ.getAccountKey()).thenReturn("9.9.9.9");
+        when(accountZ.getDescription()).thenReturn("Conta Z");
+        when(accountA.getId()).thenReturn(idA);
+        when(accountA.getAccountKey()).thenReturn("1.1.1.1");
+        when(accountA.getDescription()).thenReturn("Conta A");
+
+        when(reader.read(file)).thenReturn(new GestaoPlanoQWorkbook(List.of(
+                new GestaoPlanoQRow(2, "9.9.9.9", "Z-RESULTADO", "B", "C"),
+                new GestaoPlanoQRow(3, "1.1.1.1", "A-RESULTADO", "B", "C"))));
+        when(accounts.findAllByAccountingSourceIdAndAccountKeyIn(eq(sourceId), anyCollection()))
+                .thenReturn(List.of(accountZ, accountA));
+        when(accounts.findAllLockedByAccountingSourceIdAndAccountKeyIn(eq(sourceId), anyCollection()))
+                .thenReturn(List.of(accountZ, accountA));
+        when(classifications.findAllByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
+        when(classifications.findAllLockedByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
+        when(catalog.findAll()).thenReturn(List.of());
+        when(catalog.insertIfAbsent(any(), anyString(), anyString(), anyString())).thenReturn(1);
+        when(catalog.findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
+                anyString(), anyString(), anyString()))
+                .thenAnswer(invocation -> Optional.of(new DreClassification(
+                        invocation.getArgument(0),
+                        invocation.getArgument(1),
+                        invocation.getArgument(2))));
+
+        var preview = service.preview(actorId, companyId, sourceId, file);
+        service.confirm(
+                actorId,
+                companyId,
+                sourceId,
+                preview.fileSha256(),
+                preview.previewFingerprint(),
+                false,
+                file);
+
+        var order = inOrder(catalog);
+        order.verify(catalog).insertIfAbsent(any(), eq("A-RESULTADO"), eq("B"), eq("C"));
+        order.verify(catalog).insertIfAbsent(any(), eq("Z-RESULTADO"), eq("B"), eq("C"));
+    }
+
+    @Test
     void shouldRejectSourceFromAnotherCompanyEvenWithSameAccountKey() {
         UUID anotherCompanyId = UUID.randomUUID();
         when(company.getId()).thenReturn(anotherCompanyId);
