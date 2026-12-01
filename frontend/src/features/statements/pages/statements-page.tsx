@@ -28,7 +28,12 @@ import {
 } from "../hooks/use-statement-items"
 import { StatementItemsTable } from "../components/statement-items-table"
 import { StatementCreateEntryDialog } from "../components/statement-create-entry-dialog"
-import { emptyStatementPeriod, statementPeriodError, type StatementPeriod } from "../lib/statement-period"
+import {
+    emptyStatementPeriod,
+    statementEmptyMessage,
+    statementPeriodError,
+    type StatementPeriod,
+} from "../lib/statement-period"
 import type {
     CsvSeparator,
     StatementItem,
@@ -395,9 +400,7 @@ function StatementsCompanyPage() {
 
                                 {items.data && items.data.items.length === 0 && (
                                     <div className="empty">
-                                        {counts.ALL === 0
-                                            ? "Nenhum extrato importado para esta conta."
-                                            : "Nada nesta situação."}
+                                        {statementEmptyMessage(counts.ALL, Boolean(period.from || period.to))}
                                     </div>
                                 )}
 
