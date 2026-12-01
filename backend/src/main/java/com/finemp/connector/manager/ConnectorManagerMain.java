@@ -2,6 +2,7 @@ package com.finemp.connector.manager;
 
 import java.awt.GraphicsEnvironment;
 import java.io.PrintStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.swing.SwingUtilities;
 
@@ -46,8 +47,27 @@ public final class ConnectorManagerMain {
         Path runtimeRoot = Path.of(programData, "FINEMP", "Connector");
         Path powershell = Path.of(
                 systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        Path distributionRoot;
+        try {
+            Path location = Path.of(
+                    ConnectorManagerMain.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                    .toAbsolutePath()
+                    .normalize();
+            distributionRoot = Files.isDirectory(location) ? location : location.getParent();
+        } catch (Exception unavailable) {
+            error.println("FINEMP Connector Manager: não foi possível localizar a distribuição local.");
+            return 2;
+        }
+
+        if (distributionRoot == null) {
+            error.println("FINEMP Connector Manager: distribuição local inválida.");
+            return 2;
+        }
+
+        Path managerDistributionRoot = distributionRoot;
         SwingUtilities.invokeLater(() -> {
-            var frame = new ConnectorManagerFrame(ConnectorManagerService.system(runtimeRoot, powershell));
+            var frame = new ConnectorManagerFrame(
+                    ConnectorManagerService.system(runtimeRoot, powershell, managerDistributionRoot));
             frame.setVisible(true);
         });
         return 0;
