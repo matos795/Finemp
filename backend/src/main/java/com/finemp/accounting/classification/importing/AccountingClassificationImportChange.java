@@ -24,9 +24,6 @@ public class AccountingClassificationImportChange {
     @Column(name = "applied_dre_classification_id", nullable = false)
     private UUID appliedDreClassificationId;
 
-    @Column(name = "applied_account_classification_id", nullable = false)
-    private UUID appliedAccountClassificationId;
-
     @Column(name = "applied_classification_version", nullable = false)
     private long appliedClassificationVersion;
 
@@ -42,14 +39,12 @@ public class AccountingClassificationImportChange {
             UUID accountingAccountId,
             UUID previousDreClassificationId,
             UUID appliedDreClassificationId,
-            UUID appliedAccountClassificationId,
             long appliedClassificationVersion,
             AccountingClassificationImportAction action) {
         this.batch = Objects.requireNonNull(batch);
         this.accountingAccountId = Objects.requireNonNull(accountingAccountId);
         this.previousDreClassificationId = previousDreClassificationId;
         this.appliedDreClassificationId = Objects.requireNonNull(appliedDreClassificationId);
-        this.appliedAccountClassificationId = Objects.requireNonNull(appliedAccountClassificationId);
         if (appliedClassificationVersion < 0) {
             throw new IllegalArgumentException("Invalid applied classification version.");
         }
@@ -69,7 +64,6 @@ public class AccountingClassificationImportChange {
     public UUID getAccountingAccountId() { return accountingAccountId; }
     public UUID getPreviousDreClassificationId() { return previousDreClassificationId; }
     public UUID getAppliedDreClassificationId() { return appliedDreClassificationId; }
-    public UUID getAppliedAccountClassificationId() { return appliedAccountClassificationId; }
     public long getAppliedClassificationVersion() { return appliedClassificationVersion; }
     public AccountingClassificationImportAction getAction() { return action; }
 }
