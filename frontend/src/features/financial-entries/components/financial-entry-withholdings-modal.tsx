@@ -60,8 +60,11 @@ function commandError(error: unknown) {
             return "A competência do lançamento está fechada."
         case "WITHHOLDING_NOT_FOUND":
             return "A retenção ou o lançamento não existe mais."
+        case "WITHHOLDING_CONFLICT":
+            return "Dados vinculados mudaram. Atualize a lista antes de tentar novamente."
     }
     if (apiErrorStatus(error) === 403) return "Você não tem permissão para alterar retenções."
+    if (apiErrorStatus(error) === 404) return "Retenções não estão disponíveis ou o recurso não existe mais."
     if (apiErrorStatus(error) === 400) return "Confira os campos da retenção."
     if (apiErrorStatus(error) === 503) return "Retenções estão temporariamente indisponíveis."
     return "Não foi possível salvar a retenção."
