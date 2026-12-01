@@ -129,3 +129,10 @@ test("an open detail follows the refreshed run and keeps polling while it is act
   assert.match(modal, /refetchInterval: active \? 5_000 : false/)
   assert.match(modal, /\[run\.status, refetchEvents, refetchAttempts\]/)
 })
+
+test("history refreshes when the source's latest run changes, whatever screen requested it", () => {
+  const page = read("features/accounting-area/pages/sync-history-screen.tsx")
+  assert.match(page, /latestRunSignature/)
+  assert.match(page, /queryKey: accountingQueryKey\(userId, "sync-runs", companyId, sourceId, latestRunSignature/)
+  assert.match(page, /placeholderData: \(previous\) => previous/)
+})
