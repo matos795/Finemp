@@ -328,6 +328,24 @@ test("trial balance is an available exact-snapshot screen and never computes bal
   assert.match(source, /NOT_PUBLISHED/)
 })
 
+test("trial balance requests only its exact competence from a syncable Questor Connector source", () => {
+  const source = readFileSync(
+    new URL("../src/features/accounting-area/pages/trial-balance-screen.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.match(source, /permissions\.includes\("QUESTOR_SYNC"\)/)
+  assert.match(source, /selectedSource\?\.active === true/)
+  assert.match(source, /selectedSource\.type === "QUESTOR"/)
+  assert.match(source, /selectedSource\.connectionMode === "CONNECTOR"/)
+  assert.match(
+    source,
+    /requestSourceSync\([\s\S]*?sourceId as string,[\s\S]*?period\.startDate,[\s\S]*?period\.endDate/,
+  )
+  assert.match(source, /Sincronizar competência/)
+  assert.match(source, /Atualizar Balancete/)
+  assert.doesNotMatch(source, /requestSourceSync\([^)]*"INITIAL"/)
+})
+
 test("exact decimals are formatted in pt-BR without rounding", async () => {
   const { formatExactDecimal, isNegativeDecimal } = await import("../src/features/accounting-area/lib/exact-decimal.ts")
 
