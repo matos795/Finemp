@@ -160,6 +160,14 @@ if ($updater -match '(?i)FINEMP_CONNECTOR_[A-Z0-9_]+\s*=|password\s*=') {
     throw "Updater must not embed or transport connector secrets."
 }
 
+$javaProbeViaCmd = 'cmd /c "`"$java`" -version 2>&1"'
+if (-not $updater.Contains($javaProbeViaCmd)) {
+    throw "Updater must capture java -version through cmd so stderr is not promoted to NativeCommandError."
+}
+if ($updater.Contains('(& $java -version 2>&1 | Out-String)')) {
+    throw "Updater must not probe java -version directly under ErrorActionPreference Stop."
+}
+
 foreach ($action in @('"Start"', '"Stop"', '"Restart"', '"Status"', '"Uninstall"')) {
     if (-not $control.Contains($action)) {
         throw "Control contract missing action: $action"
