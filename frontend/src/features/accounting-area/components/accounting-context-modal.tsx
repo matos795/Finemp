@@ -110,7 +110,7 @@ export function AccountingContextModal({ open, onClose }: AccountingContextModal
                     </div>
                 </div>
 
-                <SourcesSyncPanel />
+                <SourcesSyncPanel onNavigate={onClose} />
 
                 <div className="actions">
                     <button className="btn primary" id="btnFiltrosOk" type="button" onClick={onClose}>

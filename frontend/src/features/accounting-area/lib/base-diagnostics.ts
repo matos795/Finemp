@@ -221,6 +221,7 @@ export function syncCheck(
             label: LABELS.sync,
             status: "attention",
             detail: `A última sincronização foi recusada: ${codes}. Os dados anteriores continuam publicados.`,
+            resolveScreenId: "ctbsync",
         }
     }
 
