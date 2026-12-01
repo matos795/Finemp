@@ -35,6 +35,7 @@ export interface MovementDrilldownAccount {
     accountingSourceId: string
     accountKey: string
     description: string
+    classificationPrefix?: string
 }
 
 interface MovementDrilldownModalProps {
@@ -82,9 +83,25 @@ export function MovementDrilldownModal({
     }, [onClose])
 
     const movements = useInfiniteQuery({
-        queryKey: accountingQueryKey(userId, "movements", companyId, account.accountId, startDate, endDate),
+        queryKey: accountingQueryKey(
+            userId,
+            "movements",
+            companyId,
+            account.accountId,
+            account.classificationPrefix ?? null,
+            startDate,
+            endDate,
+        ),
         queryFn: ({ pageParam }) =>
-            searchMovements(companyId, { accountId: account.accountId, startDate, endDate, page: pageParam, size: PAGE_SIZE }),
+            searchMovements(companyId, {
+                accountId: account.classificationPrefix ? undefined : account.accountId,
+                accountingSourceId: account.accountingSourceId,
+                classificationPrefix: account.classificationPrefix,
+                startDate,
+                endDate,
+                page: pageParam,
+                size: PAGE_SIZE,
+            }),
         initialPageParam: 0,
         getNextPageParam: (last) => (last.page + 1 < last.totalPages ? last.page + 1 : undefined),
         enabled: validRange && !sync.isLoading,
