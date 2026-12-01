@@ -8,6 +8,11 @@ import {
     connectorCredentialStatus,
 } from "../lib/connector-credential-status"
 import {
+    accountingSourceConnectionLabel,
+    accountingSourceTypeLabel,
+    questorAccountingSources,
+} from "../lib/accounting-source-labels"
+import {
     createAccountingSource,
     issueConnectorCredential,
     listAccountingSources,
@@ -107,16 +112,17 @@ export function ConnectorAdministrationSection({
             clientId,
             companyId,
         )
-        const nextSelectedSourceId = page.items.some(
+        const questorSources = questorAccountingSources(page.items)
+        const nextSelectedSourceId = questorSources.some(
             (source) => source.id === selectedSourceId,
         )
             ? selectedSourceId
-            : (page.items[0]?.id ?? "")
+            : (questorSources[0]?.id ?? "")
 
-        setSources(page.items)
+        setSources(questorSources)
         setSelectedSourceId(nextSelectedSourceId)
         setSelectedExternalReference(
-            page.items.find((source) => source.id === nextSelectedSourceId)
+            questorSources.find((source) => source.id === nextSelectedSourceId)
                 ?.externalReference ?? "",
         )
     }
@@ -138,9 +144,10 @@ export function ConnectorAdministrationSection({
             .then(([sourcePage, credentialPage]) => {
                 if (!active) return
 
-                const firstSource = sourcePage.items[0]
+                const questorSources = questorAccountingSources(sourcePage.items)
+                const firstSource = questorSources[0]
 
-                setSources(sourcePage.items)
+                setSources(questorSources)
                 setCredentials(credentialPage.items)
                 setSelectedSourceId(firstSource?.id ?? "")
                 setSelectedExternalReference(
@@ -305,7 +312,7 @@ export function ConnectorAdministrationSection({
                         <option value="">Selecione</option>
                         {sources.map((source) => (
                             <option key={source.id} value={source.id}>
-                                {source.type} · {source.externalReference || "sem código Questor"} · {source.connectionMode}
+                                {accountingSourceTypeLabel(source.type)} · {source.externalReference || "sem código Questor"} · {accountingSourceConnectionLabel(source.connectionMode)}
                             </option>
                         ))}
                     </select>
@@ -365,16 +372,16 @@ export function ConnectorAdministrationSection({
                             <div className="card">
                                 <div className="lb">Fonte</div>
                                 <div className="vl" style={{ fontSize: 18 }}>
-                                    {selectedSource.type}
+                                    {accountingSourceTypeLabel(selectedSource.type)}
                                 </div>
                                 <div className="sub">
                                     {selectedSource.active ? "Ativa" : "Inativa"}
                                 </div>
                             </div>
                             <div className="card">
-                                <div className="lb">Rota</div>
+                                <div className="lb">Forma de conexão</div>
                                 <div className="vl" style={{ fontSize: 18 }}>
-                                    {selectedSource.connectionMode === "CONNECTOR" ? "Connector" : "Direta"}
+                                    {accountingSourceConnectionLabel(selectedSource.connectionMode)}
                                 </div>
                                 <div className="sub">
                                     {selectedSource.connectionMode === "CONNECTOR"

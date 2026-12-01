@@ -17,6 +17,11 @@ import {
   connectorCredentialState,
   connectorCredentialStatus,
 } from "../src/features/platform-admin/lib/connector-credential-status.ts"
+import {
+  accountingSourceConnectionLabel,
+  accountingSourceTypeLabel,
+  questorAccountingSources,
+} from "../src/features/platform-admin/lib/accounting-source-labels.ts"
 
 const originalFetch = globalThis.fetch
 
@@ -388,4 +393,49 @@ test("connector onboarding exposes the selected source id for Manager setup", ()
     section,
     /navigator\.clipboard\.writeText\(selectedSource\.(?:externalReference|cnpj)/,
   )
+})
+
+
+test("accounting source labels stay human-readable without changing API values", () => {
+  assert.equal(accountingSourceTypeLabel("QUESTOR"), "Questor")
+  assert.equal(accountingSourceTypeLabel("FILE_IMPORT"), "Arquivo")
+  assert.equal(accountingSourceConnectionLabel("CONNECTOR"), "FINEMP Connector")
+  assert.equal(accountingSourceConnectionLabel("DIRECT"), "Conexão direta")
+  assert.equal(accountingSourceConnectionLabel("UPLOAD"), "Envio de arquivo")
+})
+
+test("Connector onboarding excludes file-import accounting sources", () => {
+  const sources = [
+    {
+      id: "11111111-1111-1111-1111-111111111111",
+      companyId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      type: "FILE_IMPORT",
+      externalReference: null,
+      active: true,
+      connectionMode: "UPLOAD",
+    },
+    {
+      id: "22222222-2222-2222-2222-222222222222",
+      companyId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      type: "QUESTOR",
+      externalReference: "57",
+      active: true,
+      connectionMode: "CONNECTOR",
+    },
+  ]
+
+  assert.deepEqual(
+    questorAccountingSources(sources).map((source) => source.id),
+    ["22222222-2222-2222-2222-222222222222"],
+  )
+
+  const section = readFileSync(
+    new URL("../src/features/platform-admin/components/connector-administration-section.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.match(section, /questorAccountingSources\(page\.items\)/)
+  assert.match(section, /questorAccountingSources\(sourcePage\.items\)/)
+  assert.match(section, /Forma de conexão/)
+  assert.match(section, /accountingSourceTypeLabel\(source\.type\)/)
+  assert.match(section, /accountingSourceConnectionLabel\(source\.connectionMode\)/)
 })
