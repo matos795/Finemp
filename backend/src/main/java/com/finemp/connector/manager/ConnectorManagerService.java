@@ -148,7 +148,8 @@ final class ConnectorManagerService {
         String javaVersion = (javaProbe.stdout() == null ? "" : javaProbe.stdout())
                 + "\n"
                 + (javaProbe.stderr() == null ? "" : javaProbe.stderr());
-        if (javaProbe.exitCode() != 0 || !javaVersion.matches("(?s).*version \\"21(?:\\.|\\\\\").*")) {
+        boolean java21 = javaVersion.contains("version \"21.") || javaVersion.contains("version \"21\"");
+        if (javaProbe.exitCode() != 0 || !java21) {
             return new ConnectorManagerInstallResult(
                     false,
                     "O caminho informado não aponta para um Java 21 válido.",
