@@ -52,6 +52,10 @@ final class ConnectorManagerService {
                         distributionRoot.toAbsolutePath().normalize()
                                 .resolve("windows")
                                 .resolve("connector-windows-install.ps1"),
+                        distributionRoot.toAbsolutePath().normalize()
+                                .resolve("windows")
+                                .resolve("connector-manager-stage-secrets.ps1"),
+                        invoker,
                         ConnectorManagerProcessInvoker.installationSystem()));
     }
 
