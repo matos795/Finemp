@@ -291,6 +291,7 @@ class CanonicalV2BatchValidatorTest {
                 null,
                 null,
                 null,
+                null,
                 snapshot);
 
         assertThatCode(() -> CanonicalV2BatchValidator.validate(batch, start, end, 100))
@@ -307,6 +308,7 @@ class CanonicalV2BatchValidatorTest {
                 null,
                 null,
                 null,
+                null,
                 new CanonicalTrialBalanceSnapshot(start.minusDays(1), end, snapshot.rows()));
         assertInvalid(wrongPeriod);
 
@@ -315,6 +317,7 @@ class CanonicalV2BatchValidatorTest {
                 identity(),
                 caps,
                 chart,
+                null,
                 null,
                 null,
                 null,
@@ -372,6 +375,7 @@ class CanonicalV2BatchValidatorTest {
                         Set.of(AccountingDataset.CHART, AccountingDataset.TRIAL_BALANCE),
                         AmountSignPolicy.NON_NEGATIVE_WITH_SIDE),
                 chart(account("100", "1.1", "Cash")),
+                null,
                 null,
                 null,
                 null,
