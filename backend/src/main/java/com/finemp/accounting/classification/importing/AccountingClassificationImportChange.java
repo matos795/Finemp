@@ -24,6 +24,12 @@ public class AccountingClassificationImportChange {
     @Column(name = "applied_dre_classification_id", nullable = false)
     private UUID appliedDreClassificationId;
 
+    @Column(name = "applied_account_classification_id", nullable = false)
+    private UUID appliedAccountClassificationId;
+
+    @Column(name = "applied_classification_version", nullable = false)
+    private long appliedClassificationVersion;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "action", nullable = false, length = 20)
     private AccountingClassificationImportAction action;
@@ -36,11 +42,18 @@ public class AccountingClassificationImportChange {
             UUID accountingAccountId,
             UUID previousDreClassificationId,
             UUID appliedDreClassificationId,
+            UUID appliedAccountClassificationId,
+            long appliedClassificationVersion,
             AccountingClassificationImportAction action) {
         this.batch = Objects.requireNonNull(batch);
         this.accountingAccountId = Objects.requireNonNull(accountingAccountId);
         this.previousDreClassificationId = previousDreClassificationId;
         this.appliedDreClassificationId = Objects.requireNonNull(appliedDreClassificationId);
+        this.appliedAccountClassificationId = Objects.requireNonNull(appliedAccountClassificationId);
+        if (appliedClassificationVersion < 0) {
+            throw new IllegalArgumentException("Invalid applied classification version.");
+        }
+        this.appliedClassificationVersion = appliedClassificationVersion;
         this.action = Objects.requireNonNull(action);
 
         if (action == AccountingClassificationImportAction.CLASSIFIED && previousDreClassificationId != null) {
@@ -56,5 +69,7 @@ public class AccountingClassificationImportChange {
     public UUID getAccountingAccountId() { return accountingAccountId; }
     public UUID getPreviousDreClassificationId() { return previousDreClassificationId; }
     public UUID getAppliedDreClassificationId() { return appliedDreClassificationId; }
+    public UUID getAppliedAccountClassificationId() { return appliedAccountClassificationId; }
+    public long getAppliedClassificationVersion() { return appliedClassificationVersion; }
     public AccountingClassificationImportAction getAction() { return action; }
 }
