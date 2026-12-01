@@ -62,7 +62,7 @@ export function useCompanySyncStatus(companyId: string | null) {
             signature !== null &&
             before.signature !== signature
         ) {
-            for (const kind of ["accounts", "movements", "dre", "chart", "totals", "coverage", "origin-catalog"]) {
+            for (const kind of ["accounts", "movements", "dre", "chart", "totals", "trial-balance", "coverage", "origin-catalog"]) {
                 void queryClient.invalidateQueries({ queryKey: accountingQueryKey(userId, kind, companyId) })
             }
         }
