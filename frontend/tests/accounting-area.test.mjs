@@ -366,6 +366,24 @@ test("trial balance keeps the viewed snapshot separate from the missing competen
   assert.doesNotMatch(source, /requestSync\.isSuccess/)
 })
 
+test("trial balance drills into movements using the exact published snapshot period", () => {
+  const source = readFileSync(
+    new URL("../src/features/accounting-area/pages/trial-balance-screen.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.match(source, /MovementDrilldownModal/)
+  assert.match(source, />\s*Movimentos\s*</)
+  assert.match(source, /accountId: row\.accountId/)
+  assert.match(source, /accountingSourceId: sourceId as string/)
+  assert.match(
+    source,
+    /initialPeriod=\{\{ startDate: period\.startDate, endDate: period\.endDate \}\}/,
+  )
+  assert.match(source, /setDrilldown\(null\)/)
+  assert.doesNotMatch(source, /openingBalance\s*[+\-]/)
+  assert.doesNotMatch(source, /closingBalance\s*[+\-]/)
+})
+
 test("exact decimals are formatted in pt-BR without rounding", async () => {
   const { formatExactDecimal, isNegativeDecimal } = await import("../src/features/accounting-area/lib/exact-decimal.ts")
 
