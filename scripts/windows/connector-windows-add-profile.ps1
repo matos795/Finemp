@@ -122,10 +122,27 @@ try {
         Set-ProcessSecret $name $mergedSecrets[$name]
     }
 
-    $validation = (& $java -jar $jar --validate $candidate 2>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0) {
+    $validationProbe = New-Object System.Diagnostics.ProcessStartInfo
+    $validationProbe.FileName = $java
+    $validationProbe.Arguments = '-jar "' + $jar + '" --validate "' + $candidate + '"'
+    $validationProbe.UseShellExecute = $false
+    $validationProbe.RedirectStandardOutput = $true
+    $validationProbe.RedirectStandardError = $true
+    $validationProbe.CreateNoWindow = $true
+
+    $validationProcess = New-Object System.Diagnostics.Process
+    $validationProcess.StartInfo = $validationProbe
+    [void]$validationProcess.Start()
+    $validationStdout = $validationProcess.StandardOutput.ReadToEnd()
+    $validationStderr = $validationProcess.StandardError.ReadToEnd()
+    $validationProcess.WaitForExit()
+
+    if ($validationProcess.ExitCode -ne 0) {
         throw "O Connector recusou a configuração com a nova fonte."
     }
+
+    $validationStdout = $null
+    $validationStderr = $null
 } finally {
     Clear-ProcessSecrets $secretNames
 }
