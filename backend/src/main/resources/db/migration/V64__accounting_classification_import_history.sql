@@ -1,3 +1,6 @@
+ALTER TABLE accounting_account_classifications
+    ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+
 CREATE TABLE accounting_classification_import_batches (
     id UUID NOT NULL,
     company_id UUID NOT NULL,
@@ -43,6 +46,8 @@ CREATE TABLE accounting_classification_import_changes (
     accounting_account_id UUID NOT NULL,
     previous_dre_classification_id UUID,
     applied_dre_classification_id UUID NOT NULL,
+    applied_account_classification_id UUID NOT NULL,
+    applied_classification_version BIGINT NOT NULL,
     action VARCHAR(20) NOT NULL,
 
     CONSTRAINT pk_accounting_classification_import_changes PRIMARY KEY (id),
@@ -59,6 +64,8 @@ CREATE TABLE accounting_classification_import_changes (
     CONSTRAINT fk_acc_class_import_change_applied_dre
         FOREIGN KEY (applied_dre_classification_id)
         REFERENCES dre_classifications(id),
+    CONSTRAINT ck_acc_class_import_change_version
+        CHECK (applied_classification_version >= 0),
     CONSTRAINT uk_acc_class_import_change_batch_account
         UNIQUE (batch_id, accounting_account_id),
     CONSTRAINT ck_acc_class_import_change_action
