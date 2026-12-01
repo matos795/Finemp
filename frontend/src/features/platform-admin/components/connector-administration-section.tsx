@@ -8,6 +8,10 @@ import {
     connectorCredentialStatus,
 } from "../lib/connector-credential-status"
 import {
+    accountingSourceConnectionLabel,
+    accountingSourceTypeLabel,
+} from "../lib/accounting-source-labels"
+import {
     createAccountingSource,
     issueConnectorCredential,
     listAccountingSources,
@@ -305,7 +309,7 @@ export function ConnectorAdministrationSection({
                         <option value="">Selecione</option>
                         {sources.map((source) => (
                             <option key={source.id} value={source.id}>
-                                {source.type} · {source.externalReference || "sem código Questor"} · {source.connectionMode}
+                                {accountingSourceTypeLabel(source.type)} · {source.externalReference || "sem código Questor"} · {accountingSourceConnectionLabel(source.connectionMode)}
                             </option>
                         ))}
                     </select>
@@ -365,16 +369,16 @@ export function ConnectorAdministrationSection({
                             <div className="card">
                                 <div className="lb">Fonte</div>
                                 <div className="vl" style={{ fontSize: 18 }}>
-                                    {selectedSource.type}
+                                    {accountingSourceTypeLabel(selectedSource.type)}
                                 </div>
                                 <div className="sub">
                                     {selectedSource.active ? "Ativa" : "Inativa"}
                                 </div>
                             </div>
                             <div className="card">
-                                <div className="lb">Rota</div>
+                                <div className="lb">Forma de conexão</div>
                                 <div className="vl" style={{ fontSize: 18 }}>
-                                    {selectedSource.connectionMode === "CONNECTOR" ? "Connector" : "Direta"}
+                                    {accountingSourceConnectionLabel(selectedSource.connectionMode)}
                                 </div>
                                 <div className="sub">
                                     {selectedSource.connectionMode === "CONNECTOR"
