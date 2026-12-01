@@ -44,26 +44,7 @@ export const SYNC_STATUS_FILTERS: { value: SyncRunStatus | null; label: string }
     { value: "CANCELLED", label: "Canceladas" },
 ]
 
-const FAILURE_LABELS: Record<string, string> = {
-    INVALID_PAYLOAD: "dados recusados pela validação da base",
-    DATA_CONFLICT: "conflito com dados já publicados",
-    READ_FAILED: "falha de leitura na origem",
-    IDENTITY_MISMATCH: "identidade da empresa na origem não confere",
-    PUBLICATION_FAILED: "falha ao publicar os dados",
-    LEASE_EXPIRED: "execução interrompida",
-    RETRY_LIMIT: "limite de tentativas atingido",
-    SOURCE_NOT_AVAILABLE: "fonte indisponível",
-    ACCESS_REVOKED: "acesso revogado",
-    UNSUPPORTED_MODE: "modo de sincronização não suportado",
-    RESOURCE_LIMIT: "volume acima do limite",
-}
-
-/** Rótulo neutro com o código cru ao lado; código desconhecido não ganha explicação inventada. */
-export function syncFailureLabel(code: string | null | undefined): string {
-    if (!code) return ""
-
-    return `${FAILURE_LABELS[code] ?? "falha"} (${code})`
-}
+export { syncFailureLabel } from "../../../lib/sync/sync-failure-label.ts"
 
 const CONFLICT_DIAGNOSTIC_LABELS: Record<string, string> = {
     PAYLOAD_CONFLICT: "payload já publicado diverge",
