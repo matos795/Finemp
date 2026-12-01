@@ -16,8 +16,9 @@ const depara = readFileSync(
 )
 
 test("Gestao classification import sends the same file through preview and confirmation", () => {
-  assert.match(api, /accounting-classification-import\/preview/)
-  assert.match(api, /accounting-classification-import\/confirm/)
+  assert.match(api, /accounting-classification-import/)
+  assert.match(api, /importPath\(companyId, "preview"\)/)
+  assert.match(api, /importPath\(companyId, "confirm"\)/)
   assert.match(api, /form\.append\("file", file\)/)
   assert.match(api, /expectedFileSha256/)
   assert.match(api, /expectedPreviewFingerprint/)
