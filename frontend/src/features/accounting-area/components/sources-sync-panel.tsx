@@ -107,7 +107,7 @@ export function SourcesSyncPanel() {
                     <div className="sub" style={{ margin: "4px 0 0" }}>
                         {succeeded ? (
                             <>
-                                Base sincronizada: <b>{brDate(succeeded.startDate)}</b> a{" "}
+                                Última execução concluída: <b>{brDate(succeeded.startDate)}</b> a{" "}
                                 <b>{brDate(succeeded.endDate)}</b> ({monthLabel(succeeded.endDate)}) ·{" "}
                                 {succeeded.importedCount ?? 0} lançamento(s) importado(s)
                             </>
