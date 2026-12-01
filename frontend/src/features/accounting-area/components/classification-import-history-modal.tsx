@@ -71,6 +71,7 @@ export function ClassificationImportHistoryModal({
 
     return (
         <>
+            {!confirming ? (
             <Modal width={900} labelledBy="classificationImportHistoryTitle" onClose={revert.isPending ? undefined : onClose}>
                 <div className="mh">
                     <div>
@@ -169,6 +170,7 @@ export function ClassificationImportHistoryModal({
                     </div>
                 )}
             </Modal>
+            ) : null}
 
             {confirming ? (
                 <ConfirmDialog
