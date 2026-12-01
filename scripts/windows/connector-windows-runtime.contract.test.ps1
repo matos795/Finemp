@@ -7,6 +7,7 @@ $paths = @(
     "scripts/windows/connector-manager-stage-secrets.ps1",
     "scripts/windows/connector-manager-stage-profile-secret.ps1",
     "scripts/windows/connector-windows-add-profile.ps1",
+    "scripts/windows/connector-windows-update-profile-secret.ps1",
     "scripts/windows/connector-windows-run.ps1",
     "scripts/windows/connector-windows-control.ps1",
     "scripts/windows/connector-windows-update.ps1"
@@ -26,6 +27,7 @@ $installer = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/conn
 $managerSecretStager = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-manager-stage-secrets.ps1") -Raw
 $profileSecretStager = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-manager-stage-profile-secret.ps1") -Raw
 $profileAdder = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-add-profile.ps1") -Raw
+$credentialUpdater = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-update-profile-secret.ps1") -Raw
 $runner = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-run.ps1") -Raw
 $control = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-control.ps1") -Raw
 $updater = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-update.ps1") -Raw
@@ -175,6 +177,38 @@ if ($profileAdder -match '(?i)param\([^)]*(token|password|credential)[^)]*\)') {
 }
 if ($profileAdder -notmatch '(?s)if \(\$rollbackConfirmed\).*Remove-Item -LiteralPath \$configBackup') {
     throw "Profile add must delete backups only after rollback/success is confirmed."
+}
+
+$credentialUpdaterRequired = @(
+    '$ExpectedConfigSha256',
+    'Get-FileHash -LiteralPath $config -Algorithm SHA256',
+    'Import-Clixml -LiteralPath $secretsPath',
+    'Import-Clixml -LiteralPath $stagedSecret',
+    '$existingSecrets.ContainsKey($SecretName)',
+    '$mergedSecrets[$SecretName] = $newSecrets[$SecretName]',
+    'System.Diagnostics.ProcessStartInfo',
+    'RedirectStandardOutput = $true',
+    'RedirectStandardError = $true',
+    'Copy-Item -LiteralPath $secretsPath -Destination $backup -Force',
+    'Move-Item -LiteralPath $next -Destination $secretsPath -Force',
+    'Test-SameFile $backup $secretsPath',
+    'Clear-ProcessSecrets $secretNames',
+    'Wait-TaskRunning $TaskName',
+    'exit 4'
+)
+foreach ($needle in $credentialUpdaterRequired) {
+    if (-not $credentialUpdater.Contains($needle)) {
+        throw "Credential update contract missing: $needle"
+    }
+}
+if ($credentialUpdater -match '&\s*\$java\s+-jar') {
+    throw "Credential update validation must use ProcessStartInfo."
+}
+if ($credentialUpdater -match '(?i)param\([^)]*(token|password|credential)[^)]*\)') {
+    throw "Credential update script must receive a staged path/reference, never the credential value."
+}
+if ($credentialUpdater -notmatch '(?s)if \(\$rollbackConfirmed\).*Remove-Item -LiteralPath \$backup') {
+    throw "Credential update must preserve the backup when rollback cannot be confirmed."
 }
 
 $runnerRequired = @(
