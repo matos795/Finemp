@@ -52,9 +52,10 @@ export function MovementsScreen(props: MovementsScreenProps) {
     const [searchParams, setSearchParams] = useSearchParams()
     const ledger = readLedgerParams(searchParams)
     const accountId = ledger.accountId
-    const [accountLabel, setAccountLabel] = useState<string | null>(null)
-    const [chosenSource, setChosenSource] = useState<string | null>(ledger.sourceId)
-    const sourceId = effectiveSource(sources.options, chosenSource)
+    const [accountLabel, setAccountLabel] = useState<{ accountId: string; label: string | null } | null>(null)
+    const [chosenSource, setChosenSource] = useState<string | null>(null)
+    // A fonte da URL (razão da conta) prevalece: Voltar/Avançar do navegador restauram conta e fonte juntas.
+    const sourceId = effectiveSource(sources.options, ledger.sourceId ?? chosenSource)
     const [chosenRange, setRange] = useState<{ from: string; to: string } | null>(null)
     const [page, setPage] = useState(0)
     const [open, setOpen] = useState<string | null>(null)
@@ -107,11 +108,13 @@ export function MovementsScreen(props: MovementsScreenProps) {
         if (item) {
             next.set("conta", item.accountId)
             next.set("fonte", item.accountingSourceId)
-            setAccountLabel(accountFilterLabel([item], item.accountId))
+            setAccountLabel({ accountId: item.accountId, label: accountFilterLabel([item], item.accountId) })
         } else {
             next.delete("conta")
             next.delete("fonte")
             setAccountLabel(null)
+            // Ao remover o filtro, continua na mesma fonte da conta.
+            if (ledger.sourceId) setChosenSource(ledger.sourceId)
         }
 
         setSearchParams(next)
@@ -120,7 +123,10 @@ export function MovementsScreen(props: MovementsScreenProps) {
     }
 
     const filterLabel =
-        accountId === null ? null : (accountLabel ?? accountFilterLabel(movements.data?.items ?? [], accountId))
+        accountId === null
+            ? null
+            : ((accountLabel?.accountId === accountId ? accountLabel.label : null) ??
+              accountFilterLabel(movements.data?.items ?? [], accountId))
 
     function changeRange(next: { from: string; to: string }) {
         setRange(next)
@@ -269,9 +275,9 @@ export function MovementsScreen(props: MovementsScreenProps) {
                             options={sources.options}
                             value={sourceId}
                             onChange={(value) => {
+                                // A conta pertence a uma fonte: trocar de fonte remove o filtro da URL.
+                                if (accountId || ledger.sourceId) filterAccount(null)
                                 setChosenSource(value)
-                                // A conta pertence a uma fonte: trocar de fonte remove o filtro.
-                                if (accountId) filterAccount(null)
                                 setPage(0)
                             }}
                         />
