@@ -1,22 +1,28 @@
 package com.finemp.connector.manager;
 
 record ConnectorManagerControlAvailability(
+        boolean installVisible,
+        boolean installEnabled,
         boolean controlsVisible,
         boolean startEnabled,
         boolean stopEnabled,
         boolean restartEnabled) {
 
     static ConnectorManagerControlAvailability forStatus(ConnectorManagerStatus status) {
-        if (status == null || status.state() == ConnectorManagerStatus.State.NOT_INSTALLED) {
-            return new ConnectorManagerControlAvailability(false, false, false, false);
+        if (status == null) {
+            return new ConnectorManagerControlAvailability(false, false, false, false, false, false);
+        }
+        if (status.state() == ConnectorManagerStatus.State.NOT_INSTALLED) {
+            return new ConnectorManagerControlAvailability(true, true, false, false, false, false);
         }
 
         return switch (status.state()) {
-            case RUNNING -> new ConnectorManagerControlAvailability(true, false, true, true);
-            case STOPPED, FAILED -> new ConnectorManagerControlAvailability(true, true, false, true);
-            case STATUS_UNAVAILABLE -> new ConnectorManagerControlAvailability(true, false, false, false);
-            case UNKNOWN -> new ConnectorManagerControlAvailability(true, false, false, true);
-            case NOT_INSTALLED -> new ConnectorManagerControlAvailability(false, false, false, false);
+            case RUNNING -> new ConnectorManagerControlAvailability(false, false, true, false, true, true);
+            case STOPPED, FAILED -> new ConnectorManagerControlAvailability(false, false, true, true, false, true);
+            case STATUS_UNAVAILABLE ->
+                    new ConnectorManagerControlAvailability(false, false, true, false, false, false);
+            case UNKNOWN -> new ConnectorManagerControlAvailability(false, false, true, false, false, true);
+            case NOT_INSTALLED -> new ConnectorManagerControlAvailability(true, true, false, false, false, false);
         };
     }
 }
