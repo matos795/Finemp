@@ -87,3 +87,28 @@
     text-transform:uppercase;
     white-space:nowrap;
 }
+
+
+/* #616: upload de arquivo como campo de produto, não input nativo cru. */
+.fin .file-upload-field{position:relative}
+.fin .file-upload-label{display:block;margin-bottom:3px;font:700 11px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.6px}
+.fin .file-upload-input{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.fin .fl > label.file-upload-box{min-height:92px;border:1px dashed var(--bd);background:rgba(10,42,126,.45);border-radius:10px;padding:14px;display:flex;gap:12px;align-items:center;cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease}
+.fin .file-upload-box:hover{border-color:var(--gold);background:rgba(10,42,126,.72)}
+.fin .file-upload-input:focus-visible + .file-upload-box{outline:2px solid var(--gold);outline-offset:2px;box-shadow:0 0 0 3px rgba(240,179,35,.12)}
+.fin .file-upload-box.disabled{opacity:.5;cursor:default}
+.fin .file-upload-box.disabled:hover{border-color:var(--bd);background:rgba(10,42,126,.45)}
+.fin .file-upload-icon{flex:0 0 38px;width:38px;height:38px;border-radius:10px;background:rgba(240,179,35,.12);border:1px solid rgba(240,179,35,.4);color:var(--gold);font:700 24px/36px Barlow,sans-serif;text-align:center}
+.fin .file-upload-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.fin .file-upload-copy b{color:#fff;font-size:14px}
+.fin .file-upload-copy span{color:var(--mut);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fin .file-upload-action{flex:0 0 auto;border:1px solid var(--gold);border-radius:99px;padding:6px 11px;color:var(--gold);font:700 12px Barlow,sans-serif;white-space:nowrap}
+.fin .file-upload-remove{align-self:flex-start;background:transparent;border:0;color:var(--mut);font:600 12px Barlow,sans-serif;padding:5px 0 0;cursor:pointer}
+.fin .file-upload-remove:hover{color:var(--bad)}
+.fin .file-upload-remove:disabled{opacity:.45;cursor:default}
+.fin .file-upload-help{color:var(--mut);font-size:12px;line-height:1.35;margin-top:4px}
+@media (max-width:620px){
+  .fin .file-upload-box{align-items:flex-start;flex-wrap:wrap}
+  .fin .file-upload-action{margin-left:50px}
+  .fin .file-upload-copy{min-width:calc(100% - 50px)}
+}
