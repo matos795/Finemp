@@ -79,6 +79,74 @@ public interface AccountingMovementRepository
             @Param("accountId") UUID accountId,
             org.springframework.data.domain.Pageable pageable);
 
+    /**
+     * Composição hierárquica do Balancete: a consulta oficial soma contas analíticas
+     * descendentes em contas sintéticas pela classificação do CHART. A página e os
+     * totais repetem exatamente esse escopo, sempre dentro da mesma Company/fonte.
+     */
+    @Query(value = """
+            select movement
+            from AccountingMovement movement
+            join fetch movement.account account
+            join account.accountingSource source
+            join com.finemp.accounting.canonical.persistence.AccountingAccountSourceAttributes attributes
+              on attributes.accountingSourceId = source.id
+             and attributes.sourceAccountId = account.externalAccountId
+            where source.company.id = :companyId
+              and source.id = :sourceId
+              and movement.accountingDate between :startDate and :endDate
+              and (attributes.classificationCode = :classificationPrefix
+                   or attributes.classificationCode like concat(:classificationPrefix, '.%'))
+            order by movement.accountingDate asc, source.id asc, movement.sourceEntryKey asc,
+                     movement.side asc, movement.id asc
+            """,
+            countQuery = """
+            select count(movement)
+            from AccountingMovement movement
+            join movement.account account
+            join account.accountingSource source
+            join com.finemp.accounting.canonical.persistence.AccountingAccountSourceAttributes attributes
+              on attributes.accountingSourceId = source.id
+             and attributes.sourceAccountId = account.externalAccountId
+            where source.company.id = :companyId
+              and source.id = :sourceId
+              and movement.accountingDate between :startDate and :endDate
+              and (attributes.classificationCode = :classificationPrefix
+                   or attributes.classificationCode like concat(:classificationPrefix, '.%'))
+            """)
+    org.springframework.data.domain.Page<AccountingMovement> searchByCompanySourceAndClassificationHierarchy(
+            @Param("companyId") UUID companyId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("sourceId") UUID sourceId,
+            @Param("classificationPrefix") String classificationPrefix,
+            org.springframework.data.domain.Pageable pageable);
+
+    @Query("""
+            select new com.finemp.accounting.movement.AccountingMovementTotals(
+                coalesce(sum(case when movement.side = com.finemp.accounting.movement.AccountingMovementSide.DEBIT
+                                  then movement.amount else 0 end), 0),
+                coalesce(sum(case when movement.side = com.finemp.accounting.movement.AccountingMovementSide.CREDIT
+                                  then movement.amount else 0 end), 0))
+            from AccountingMovement movement
+            join movement.account account
+            join account.accountingSource source
+            join com.finemp.accounting.canonical.persistence.AccountingAccountSourceAttributes attributes
+              on attributes.accountingSourceId = source.id
+             and attributes.sourceAccountId = account.externalAccountId
+            where source.company.id = :companyId
+              and source.id = :sourceId
+              and movement.accountingDate between :startDate and :endDate
+              and (attributes.classificationCode = :classificationPrefix
+                   or attributes.classificationCode like concat(:classificationPrefix, '.%'))
+            """)
+    AccountingMovementTotals totalsByCompanySourceAndClassificationHierarchy(
+            @Param("companyId") UUID companyId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("sourceId") UUID sourceId,
+            @Param("classificationPrefix") String classificationPrefix);
+
     /** Somas exatas de débito e crédito sobre o mesmo filtro, sem página. */
     @Query("""
             select new com.finemp.accounting.movement.AccountingMovementTotals(

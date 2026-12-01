@@ -289,6 +289,10 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                                                     accountingSourceId: sourceId as string,
                                                     accountKey: row.classificationCode,
                                                     description: row.description,
+                                                    classificationPrefix:
+                                                        row.accountType === "S" || row.accountType === "1"
+                                                            ? row.classificationCode
+                                                            : undefined,
                                                 })
                                             }
                                         >

@@ -87,7 +87,7 @@ const PROTOTYPE_MENU = {
 }
 
 // Telas FINEMP fora do protótipo, ligadas a contrato oficial (C2.9 / #475).
-const FINEMP_SCREENS = ["plano", "ctbmov", "ctbtot", "ctbbal", "ctbimp"]
+const FINEMP_SCREENS = ["plano", "ctbmov", "ctbtot", "ctbbal", "ctbimp", "ctbsync"]
 
 test("the accounting menu keeps the prototype groups, subgroups, codes and names in order", () => {
   const actual = Object.fromEntries(
@@ -382,6 +382,27 @@ test("trial balance drills into movements using the exact published snapshot per
   assert.match(source, /setDrilldown\(null\)/)
   assert.doesNotMatch(source, /openingBalance\s*[+\-]/)
   assert.doesNotMatch(source, /closingBalance\s*[+\-]/)
+})
+
+test("trial balance expands synthetic-account drilldown by official classification hierarchy", () => {
+  const trial = readFileSync(
+    new URL("../src/features/accounting-area/pages/trial-balance-screen.tsx", import.meta.url),
+    "utf8",
+  )
+  const modal = readFileSync(
+    new URL("../src/features/accounting-area/components/movement-drilldown-modal.tsx", import.meta.url),
+    "utf8",
+  )
+  const api = readFileSync(
+    new URL("../src/features/accounting-area/api/accounting-data-api.ts", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(trial, /row\.accountType === "S" \|\| row\.accountType === "1"/)
+  assert.match(trial, /classificationPrefix:[\s\S]*row\.classificationCode/)
+  assert.match(modal, /account\.classificationPrefix \? undefined : account\.accountId/)
+  assert.match(modal, /accountingSourceId: account\.accountingSourceId/)
+  assert.match(api, /params\.set\("classificationPrefix", filters\.classificationPrefix\)/)
 })
 
 test("exact decimals are formatted in pt-BR without rounding", async () => {
