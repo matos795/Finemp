@@ -68,3 +68,13 @@ test("browser navigation keeps source and label consistent with the URL", () => 
   // O rótulo guardado só vale para a conta a que pertence.
   assert.match(screen, /accountLabel\?\.accountId === accountId/)
 })
+
+test("a ledger filter only applies to a source of the current company, and resets paging", () => {
+  const screen = read("features/accounting-area/pages/movements-screen.tsx")
+  // Conta/fonte de outra empresa (URL antiga) não vira filtro e é limpa da URL.
+  assert.match(screen, /const sourceKnown = ledger\.sourceId !== null && sources\.options\.some/)
+  assert.match(screen, /const accountId = sourceKnown \? ledger\.accountId : null/)
+  assert.match(screen, /\{ replace: true \}/)
+  // A página pertence ao filtro: outra conta/fonte começa na página 1.
+  assert.match(screen, /pageState\.key === filterKey \? pageState\.page : 0/)
+})
