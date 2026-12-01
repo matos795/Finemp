@@ -55,7 +55,8 @@ O pacote contém:
 - documentação operacional;
 - `windows/connector-windows-install.ps1`;
 - `windows/connector-windows-run.ps1`;
-- `windows/connector-windows-control.ps1`.
+- `windows/connector-windows-control.ps1`;
+- `windows/connector-windows-update.ps1`.
 
 O artifact é de homologação e possui retenção limitada. Ele não é uma release pública definitiva.
 
@@ -250,7 +251,7 @@ Fluxo:
 
 O Manager não transporta token, JDBC URL, login ou senha nos argumentos da instalação. Os `FINEMP_CONNECTOR_*` continuam seguindo o contrato existente de ambiente de processo → DPAPI. Se eles não estiverem disponíveis para validar a configuração, a instalação é bloqueada antes do UAC.
 
-O wizard não oferece reinstalação destrutiva quando já existe runtime. Atualização de JAR/config/secrets continua seguindo a seção **Rotação de credencial ou atualização do JAR/configuração** abaixo.
+O wizard não oferece reinstalação destrutiva quando já existe runtime. Quando o runtime está instalado e o estado pode ser consultado, o Manager oferece **Atualizar runtime** para trocar somente o JAR. Configuração/secrets continuam seguindo a seção **Rotação de credencial ou atualização do JAR/configuração** abaixo.
 
 Se a primeira instalação for cancelada ou falhar antes de registrar/iniciar o Task Scheduler, o Manager mostra **Instalação incompleta**. Esse estado oferece o mesmo botão **Instalar runtime** para repetir o fluxo com segurança; um runtime concluído ou legado não é tratado como incompleto apenas por não possuir marcadores novos.
 
@@ -269,9 +270,23 @@ Uninstall remove apenas o task e preserva JAR, configuração runtime, secrets D
 C:\ProgramData\FINEMP\Connector\connector-windows-control.ps1 -Action Uninstall
 ```
 
-### Rotação de credencial ou atualização do JAR/configuração
+### Atualização somente do Connector JAR
 
-Para atualizar segredo, JAR ou configuração sem editar arquivos protegidos manualmente:
+Para um runtime já instalado, quando **Java, connector.properties e secrets não mudaram**, prefira o Manager:
+
+1. baixe/extrate o artifact homologado da `main`;
+2. mantenha o JAR e seu `.sha256` lado a lado;
+3. abra o Connector Manager e confirme o estado atual;
+4. clique **Atualizar runtime** e selecione o novo Connector JAR;
+5. o updater lê Java/config/secrets DPAPI do runtime instalado, valida o novo JAR antes de parar o task e, quando aplicável, valida o SHA-256;
+6. se o runtime estava em execução, ele precisa voltar a `Running`; se a troca/start falhar, o JAR anterior é restaurado;
+7. confira novamente **Status** e **Validar configuração**.
+
+O fluxo não recebe token, senha, JDBC URL ou `FINEMP_CONNECTOR_*` em argumentos e não regrava `connector.properties` nem `connector-secrets.clixml`.
+
+### Rotação de credencial ou atualização de configuração
+
+Quando **configuração ou secrets mudarem**, use o instalador completo:
 
 1. carregar os novos valores `FINEMP_CONNECTOR_*` somente na sessão PowerShell atual;
 2. manter um JAR/configuração de origem já verificados;

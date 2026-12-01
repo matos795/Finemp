@@ -23,6 +23,7 @@ final class ConnectorManagerFrame extends JFrame {
     private final JButton refresh = new JButton("Atualizar status");
     private final JButton validate = new JButton("Validar configuração");
     private final JButton install = new JButton("Instalar runtime");
+    private final JButton update = new JButton("Atualizar runtime");
     private final JButton start = new JButton("Iniciar");
     private final JButton stop = new JButton("Parar");
     private final JButton restart = new JButton("Reiniciar");
@@ -62,6 +63,7 @@ final class ConnectorManagerFrame extends JFrame {
         refresh.addActionListener(event -> refreshStatus());
         validate.addActionListener(event -> validateConfiguration());
         install.addActionListener(event -> installRuntime());
+        update.addActionListener(event -> updateRuntime());
         start.addActionListener(event -> runLifecycle(ConnectorManagerLifecycleAction.START));
         stop.addActionListener(event -> {
             if (confirmLifecycle("Parar o FINEMP Connector?")) {
@@ -73,7 +75,7 @@ final class ConnectorManagerFrame extends JFrame {
                 runLifecycle(ConnectorManagerLifecycleAction.RESTART);
             }
         });
-        add(new ConnectorManagerFooter(refresh, validate, install, start, stop, restart, message), BorderLayout.SOUTH);
+        add(new ConnectorManagerFooter(refresh, validate, install, update, start, stop, restart, message), BorderLayout.SOUTH);
 
         applyControlAvailability();
         refreshStatus();
@@ -193,6 +195,43 @@ final class ConnectorManagerFrame extends JFrame {
         }.execute();
     }
 
+    private void updateRuntime() {
+        var jar = chooseFile("Selecione o novo Connector JAR");
+        if (jar == null) return;
+
+        int confirmation = JOptionPane.showConfirmDialog(
+                this,
+                "O Windows abrirá um PowerShell elevado para atualizar somente o binário do Connector. Configuração e secrets locais serão preservados.",
+                "Atualizar FINEMP Connector",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+        if (confirmation != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        busy(true, "Validando e atualizando o runtime…");
+        var request = new ConnectorManagerUpdateRequest(jar);
+        new SwingWorker<ConnectorManagerUpdateResult, Void>() {
+            @Override
+            protected ConnectorManagerUpdateResult doInBackground() {
+                return service.updateRuntime(request);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    var result = get();
+                    applyStatus(result.status());
+                    message.setText(result.message());
+                } catch (Exception unavailable) {
+                    message.setText("Não foi possível concluir a atualização do Connector.");
+                } finally {
+                    busy(false, null);
+                }
+            }
+        }.execute();
+    }
+
     private java.nio.file.Path chooseFile(String title) {
         var chooser = new JFileChooser();
         chooser.setDialogTitle(title);
@@ -253,6 +292,8 @@ final class ConnectorManagerFrame extends JFrame {
         var controls = ConnectorManagerControlAvailability.forStatus(lastStatus);
         install.setVisible(controls.installVisible());
         install.setEnabled(controls.installEnabled());
+        update.setVisible(controls.updateVisible());
+        update.setEnabled(controls.updateEnabled());
         start.setVisible(controls.controlsVisible());
         stop.setVisible(controls.controlsVisible());
         restart.setVisible(controls.controlsVisible());
@@ -264,7 +305,9 @@ final class ConnectorManagerFrame extends JFrame {
     private void busy(boolean busy, String text) {
         refresh.setEnabled(!busy);
         validate.setEnabled(!busy);
-        install.setEnabled(!busy && ConnectorManagerControlAvailability.forStatus(lastStatus).installEnabled());
+        var controls = ConnectorManagerControlAvailability.forStatus(lastStatus);
+        install.setEnabled(!busy && controls.installEnabled());
+        update.setEnabled(!busy && controls.updateEnabled());
         if (busy) {
             start.setEnabled(false);
             stop.setEnabled(false);

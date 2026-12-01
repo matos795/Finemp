@@ -14,12 +14,13 @@ class ConnectorManagerFooterTest {
         var refresh = new JButton("Atualizar status");
         var validate = new JButton("Validar configuração");
         var install = new JButton("Instalar runtime");
+        var update = new JButton("Atualizar runtime");
         var start = new JButton("Iniciar");
         var stop = new JButton("Parar");
         var restart = new JButton("Reiniciar");
         var message = new JLabel("Mensagem de resultado da operação");
 
-        var footer = new ConnectorManagerFooter(refresh, validate, install, start, stop, restart, message);
+        var footer = new ConnectorManagerFooter(refresh, validate, install, update, start, stop, restart, message);
         var preferred = footer.getPreferredSize();
         footer.setSize(588, preferred.height);
         footer.doLayout();
@@ -33,6 +34,7 @@ class ConnectorManagerFooterTest {
         }
 
         assertThat(refresh.getParent()).isSameAs(install.getParent());
+        assertThat(update.getParent()).isSameAs(install.getParent());
         assertThat(refresh.getParent()).isNotSameAs(start.getParent());
         assertThat(restart.getParent()).isSameAs(start.getParent());
         assertThat(message.getParent()).isNotSameAs(restart.getParent());

@@ -12,6 +12,8 @@ class ConnectorManagerControlAvailabilityTest {
         var controls = ConnectorManagerControlAvailability.forStatus(status(ConnectorManagerStatus.State.RUNNING));
 
         assertThat(controls.installVisible()).isFalse();
+        assertThat(controls.updateVisible()).isTrue();
+        assertThat(controls.updateEnabled()).isTrue();
         assertThat(controls.controlsVisible()).isTrue();
         assertThat(controls.startEnabled()).isFalse();
         assertThat(controls.stopEnabled()).isTrue();
@@ -62,6 +64,8 @@ class ConnectorManagerControlAvailabilityTest {
 
         assertThat(controls.installVisible()).isTrue();
         assertThat(controls.installEnabled()).isTrue();
+        assertThat(controls.updateVisible()).isFalse();
+        assertThat(controls.updateEnabled()).isFalse();
         assertThat(controls.controlsVisible()).isFalse();
         assertThat(controls.startEnabled()).isFalse();
         assertThat(controls.stopEnabled()).isFalse();
