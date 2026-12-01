@@ -38,7 +38,8 @@ class ConnectorManagerInstallerTest {
                             "Password",
                             "token=",
                             "jdbc:firebird");
-        });
+        String elevatedCommand = invoker.commands.getFirst().getLast();
+        assertThat(elevatedCommand).doesNotContain("' -NonInteractive '", "'-NonInteractive'");
     }
 
     @Test
