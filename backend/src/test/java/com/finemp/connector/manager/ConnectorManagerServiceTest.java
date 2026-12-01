@@ -373,7 +373,8 @@ class ConnectorManagerServiceTest {
         var result = service.installRuntime(new ConnectorManagerInstallRequest(java, jar, config));
 
         assertThat(result.message()).isEqualTo("O FINEMP Connector exige Java 21 no caminho selecionado.");
-        assertThat(invoker.commands).singleElement().contains(java.toRealPath().toString(), "-version");
+        assertThat(invoker.commands).singleElement().satisfies(command ->
+                assertThat(command).contains(java.toRealPath().toString(), "-version"));
         assertThat(installInvoker.commands).isEmpty();
     }
 
