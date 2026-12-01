@@ -14,6 +14,7 @@ import { DeparaScreen } from "../pages/depara-screen"
 import { DiagScreen } from "../pages/diag-screen"
 import { FileImportScreen } from "../pages/file-import-screen"
 import { MovementsScreen } from "../pages/movements-screen"
+import { SyncHistoryScreen } from "../pages/sync-history-screen"
 import { TrialBalanceScreen } from "../pages/trial-balance-screen"
 import { AccountingToasts } from "./accounting-toasts"
 import { AccountingInfoProvider } from "./accounting-info"
@@ -208,6 +209,14 @@ export function AccountingAreaLayout() {
                                         />
                                     ) : current.screen.id === "ctbimp" ? (
                                         <FileImportScreen
+                                            key={company?.companyId ?? "none"}
+                                            screen={current.screen}
+                                            competence={effectiveCompetence}
+                                            baseText={baseText}
+                                            onCompetenceChange={setCompetence}
+                                        />
+                                    ) : current.screen.id === "ctbsync" ? (
+                                        <SyncHistoryScreen
                                             key={company?.companyId ?? "none"}
                                             screen={current.screen}
                                             competence={effectiveCompetence}

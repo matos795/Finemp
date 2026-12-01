@@ -324,7 +324,7 @@ test("the screen lives in Central de Fechamento → Base contábil importada", (
   assert.equal(screen.status, "available")
 
   const base = accountingModules[0].subgroups.find((subgroup) => subgroup.label === "Base contábil importada")
-  assert.deepEqual(base.screens.map((item) => item.id), ["ctbmov", "ctbtot", "ctbbal", "ctbimp"])
+  assert.deepEqual(base.screens.map((item) => item.id), ["ctbmov", "ctbtot", "ctbbal", "ctbimp", "ctbsync"])
   for (const subgroup of accountingModules[0].subgroups.filter((item) => item.label !== "Base contábil importada")) {
     assert.ok(!subgroup.screens.some((item) => item.id === "ctbimp"), subgroup.label)
   }
