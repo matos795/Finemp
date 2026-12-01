@@ -61,20 +61,52 @@ public class AccountingMovementQueryService {
             UUID accountId,
             int page,
             int size) {
+        return search(companyId, startDate, endDate, accountingSourceId, accountId, null, page, size);
+    }
+
+    public AccountingMovementSearchResponse search(
+            UUID companyId,
+            LocalDate startDate,
+            LocalDate endDate,
+            UUID accountingSourceId,
+            UUID accountId,
+            String classificationPrefix,
+            int page,
+            int size) {
         validatePeriod(startDate, endDate);
         if (page < 0 || size < 1 || size > 200) {
             throw new IllegalArgumentException("Invalid movements page.");
         }
-        UUID none = new UUID(0, 0);
-        boolean allSources = accountingSourceId == null;
-        boolean allAccounts = accountId == null;
-        UUID sourceId = allSources ? none : accountingSourceId;
-        UUID account = allAccounts ? none : accountId;
+        var normalizedPrefix = classificationPrefix == null ? null : classificationPrefix.trim();
+        if (normalizedPrefix != null && normalizedPrefix.isEmpty()) {
+            normalizedPrefix = null;
+        }
+        if (normalizedPrefix != null && (accountingSourceId == null || accountId != null)) {
+            throw new IllegalArgumentException(
+                    "Hierarchical movement search requires accountingSourceId and no direct accountId.");
+        }
 
-        var result = accountingMovementRepository.searchByCompanyAndPeriod(companyId, startDate, endDate,
-                allSources, sourceId, allAccounts, account, org.springframework.data.domain.PageRequest.of(page, size));
-        var totals = accountingMovementRepository.totalsByCompanyAndPeriod(companyId, startDate, endDate,
-                allSources, sourceId, allAccounts, account);
+        var pageable = org.springframework.data.domain.PageRequest.of(page, size);
+        org.springframework.data.domain.Page<AccountingMovement> result;
+        AccountingMovementTotals totals;
+
+        if (normalizedPrefix != null) {
+            result = accountingMovementRepository.searchByCompanySourceAndClassificationHierarchy(
+                    companyId, startDate, endDate, accountingSourceId, normalizedPrefix, pageable);
+            totals = accountingMovementRepository.totalsByCompanySourceAndClassificationHierarchy(
+                    companyId, startDate, endDate, accountingSourceId, normalizedPrefix);
+        } else {
+            UUID none = new UUID(0, 0);
+            boolean allSources = accountingSourceId == null;
+            boolean allAccounts = accountId == null;
+            UUID sourceId = allSources ? none : accountingSourceId;
+            UUID account = allAccounts ? none : accountId;
+
+            result = accountingMovementRepository.searchByCompanyAndPeriod(
+                    companyId, startDate, endDate, allSources, sourceId, allAccounts, account, pageable);
+            totals = accountingMovementRepository.totalsByCompanyAndPeriod(
+                    companyId, startDate, endDate, allSources, sourceId, allAccounts, account);
+        }
 
         var metadata = sourceMetadataFor(result.getContent());
 
