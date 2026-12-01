@@ -10,12 +10,13 @@ public interface AccountingTrialBalanceSnapshotRepository
         extends JpaRepository<AccountingTrialBalanceSnapshot, UUID> {
 
     Optional<AccountingTrialBalanceSnapshot>
-            findByAccountingSourceIdAndPeriodStartAndPeriodEnd(
+            findByAccountingSourceIdAndPeriodStartAndPeriodEndAndSupersededAtIsNull(
                     UUID accountingSourceId,
                     LocalDate periodStart,
                     LocalDate periodEnd);
 
-    /** Períodos publicados da fonte, mais recente primeiro (fim, depois início). */
+    /** Períodos vigentes da fonte, mais recente primeiro (fim, depois início). */
     List<AccountingTrialBalanceSnapshot>
-            findAllByAccountingSourceIdOrderByPeriodEndDescPeriodStartDesc(UUID accountingSourceId);
+            findAllByAccountingSourceIdAndSupersededAtIsNullOrderByPeriodEndDescPeriodStartDesc(
+                    UUID accountingSourceId);
 }
