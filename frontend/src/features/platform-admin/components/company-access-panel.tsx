@@ -134,7 +134,7 @@ export function CompanyAccessPanel({
             {revoking ? (
                 <ConfirmDialog
                     title={`Revogar o acesso de ${revoking.name} a ${companyName}?`}
-                    message="A pessoa deixa de ver os dados desta empresa na próxima requisição. A conta e os acessos a outras empresas continuam. Para devolver o acesso, conceda-o de novo no Onboarding SaaS."
+                    message="Remove o acesso explícito desta pessoa a esta empresa; a conta e os acessos a outras empresas continuam. Quem for administrador do sistema continua vendo todas as empresas pela permissão global. Para devolver o acesso, conceda-o de novo no Onboarding SaaS."
                     confirmLabel="Revogar acesso"
                     busy={revoke.isPending}
                     onConfirm={() => revoke.mutate(revoking)}
