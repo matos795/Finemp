@@ -344,6 +344,8 @@ test("trial balance requests only its exact competence from a syncable Questor C
   assert.match(source, /Sincronizar competência/)
   assert.match(source, /disabled=\{requestSync\.isPending \|\| requestSync\.isSuccess\}/)
   assert.match(source, /requestSync\.reset\(\)/)
+  assert.match(source, /selectionKeyRef\.current === submitted\.selectionKey/)
+  assert.match(source, /selectionKeyRef\.current !== submitted\.selectionKey/)
   assert.match(source, /Atualizar Balancete/)
   assert.doesNotMatch(source, /requestSourceSync\([^)]*"INITIAL"/)
 })
