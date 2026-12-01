@@ -1,0 +1,125 @@
+package com.finemp.connector.manager;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
+
+final class ConnectorManagerProfileEditor {
+    static final String TOKEN_PREFIX = "FINEMP_CONNECTOR_PROFILE_";
+
+    ProfileChange prepare(Path configPath, ConnectorManagerAddProfileRequest request) {
+        if (configPath == null || request == null) {
+            throw new IllegalArgumentException("Config and request are required.");
+        }
+        try {
+            var values = new Properties();
+            try (var reader = Files.newBufferedReader(configPath, StandardCharsets.UTF_8)) {
+                values.load(reader);
+            }
+
+            String template = findProfileBySource(values, request.templateSourceId());
+            if (template == null) {
+                throw new IllegalArgumentException("Template profile not found.");
+            }
+            if (findProfileBySource(values, request.sourceId()) != null) {
+                throw new IllegalArgumentException("Source already configured.");
+            }
+
+            String profile = profileName(request.sourceId());
+            var profileNames = parseProfiles(values.getProperty("profiles"));
+            if (profileNames.containsKey(profile)) {
+                throw new IllegalArgumentException("Generated profile name already exists.");
+            }
+
+            String templatePrefix = "profile." + template + ".";
+            String targetPrefix = "profile." + profile + ".";
+            var next = new LinkedHashMap<String, String>();
+            for (String name : values.stringPropertyNames()) {
+                next.put(name, values.getProperty(name));
+            }
+
+            next.put(targetPrefix + "source-id", request.sourceId().toString());
+            for (String field : new String[]{
+                    "origin",
+                    "jdbc-url-env",
+                    "jdbc-user-env",
+                    "jdbc-password-env",
+                    "identity-table",
+                    "identity-code-column",
+                    "identity-cnpj-column",
+                    "identity-establishment-column",
+                    "identity-establishment-value",
+                    "max-records",
+                    "read-seconds",
+                    "query-seconds",
+                    "http-seconds"}) {
+                String value = values.getProperty(templatePrefix + field);
+                if (value != null && !value.isBlank()) {
+                    next.put(targetPrefix + field, value.trim());
+                }
+            }
+
+            String tokenReference = tokenReference(request.sourceId());
+            next.put(targetPrefix + "credential-env", tokenReference);
+            profileNames.put(profile, profile);
+            next.put("profiles", String.join(",", profileNames.keySet()));
+
+            return new ProfileChange(render(next), tokenReference, request.connectorCredential());
+        } catch (IOException unreadable) {
+            throw new IllegalArgumentException("Connector configuration is unavailable.", unreadable);
+        }
+    }
+
+    private String findProfileBySource(Properties values, UUID sourceId) {
+        for (String profile : parseProfiles(values.getProperty("profiles")).keySet()) {
+            if (sourceId.toString().equals(values.getProperty("profile." + profile + ".source-id"))) {
+                return profile;
+            }
+        }
+        return null;
+    }
+
+    private LinkedHashMap<String, String> parseProfiles(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("Connector profiles are missing.");
+        }
+        var result = new LinkedHashMap<String, String>();
+        for (String value : raw.split(",")) {
+            String profile = value.trim();
+            if (!profile.matches("[a-z][a-z0-9-]{0,31}") || result.put(profile, profile) != null) {
+                throw new IllegalArgumentException("Invalid Connector profiles.");
+            }
+        }
+        return result;
+    }
+
+    private String profileName(UUID sourceId) {
+        return "p" + sourceId.toString().replace("-", "").substring(0, 12);
+    }
+
+    private String tokenReference(UUID sourceId) {
+        return TOKEN_PREFIX + sourceId.toString().replace("-", "").substring(0, 16).toUpperCase() + "_TOKEN";
+    }
+
+    private String render(LinkedHashMap<String, String> values) {
+        var out = new StringBuilder();
+        values.forEach((key, value) -> out.append(key).append('=').append(value).append('\n'));
+        return out.toString();
+    }
+
+    record ProfileChange(String propertiesContent, String tokenReference, String connectorCredential) {
+        ProfileChange {
+            if (propertiesContent == null || tokenReference == null || connectorCredential == null) {
+                throw new IllegalArgumentException("Invalid profile change.");
+            }
+            if (propertiesContent.contains(connectorCredential)) {
+                throw new IllegalArgumentException("Secret must never be written to connector.properties.");
+            }
+        }
+    }
+}
