@@ -19,6 +19,12 @@ interface ConnectorManagerProcessInvoker {
         return new SystemProcessInvoker(Duration.ofSeconds(60), 64 * 1024);
     }
 
+    static ConnectorManagerProcessInvoker installationSystem() {
+        // Installation waits for UAC and an interactive Windows password prompt.
+        // Keep lifecycle/status commands on the shorter timeout above.
+        return new SystemProcessInvoker(Duration.ofMinutes(15), 16 * 1024);
+    }
+
     final class SystemProcessInvoker implements ConnectorManagerProcessInvoker {
         private final Duration timeout;
         private final int outputLimitBytes;
