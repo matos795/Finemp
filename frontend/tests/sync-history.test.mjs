@@ -120,3 +120,12 @@ test("the screen is a published FINEMP screen under Base contábil, wired to rea
     }
   }
 })
+
+test("an open detail follows the refreshed run and keeps polling while it is active", () => {
+  const page = read("features/accounting-area/pages/sync-history-screen.tsx")
+  const modal = read("features/accounting-area/components/sync-run-detail-modal.tsx")
+  // O modal recebe a linha atualizada do histórico, não uma cópia congelada.
+  assert.match(page, /runs\.data\?\.items\.find\(\(run\) => run\.id === detail\.id\)/)
+  assert.match(modal, /refetchInterval: active \? 5_000 : false/)
+  assert.match(modal, /\[run\.status, refetchEvents, refetchAttempts\]/)
+})
