@@ -288,7 +288,7 @@ function FinancialPeriodsForCompany({
                 <h2>Períodos registrados</h2>
 
                 <div className="filters">
-                    <div className="fl">
+                    <div className="f">
                         <label htmlFor="period-filter-from">De</label>
                         <input
                             id="period-filter-from"
@@ -299,7 +299,7 @@ function FinancialPeriodsForCompany({
                             }
                         />
                     </div>
-                    <div className="fl">
+                    <div className="f">
                         <label htmlFor="period-filter-to">Até</label>
                         <input
                             id="period-filter-to"
@@ -310,7 +310,7 @@ function FinancialPeriodsForCompany({
                             }
                         />
                     </div>
-                    <div className="fl">
+                    <div className="f">
                         <label htmlFor="period-filter-status">Situação</label>
                         <select
                             id="period-filter-status"
