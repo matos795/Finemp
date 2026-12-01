@@ -88,7 +88,7 @@ const COMPANY_PERMISSION_OPTIONS: Array<{
 
 type HierarchyDeleteTarget =
     | { kind: "firm"; id: string; label: string }
-    | { kind: "client"; id: string; label: string }
+    | { kind: "client"; id: string; firmId: string; label: string }
     | null
 
 function SetupProgressCard({
@@ -96,11 +96,13 @@ function SetupProgressCard({
     title,
     value,
     ready,
+    readyLabel = "Pronto",
 }: {
     step: number
     title: string
     value: string
     ready: boolean
+    readyLabel?: string
 }) {
     return (
         <div className="card">
@@ -108,7 +110,7 @@ function SetupProgressCard({
             <span className="val" style={{ fontSize: 16 }}>{title}</span>
             <span className="note" style={{ marginTop: 6 }}>
                 <span className={ready ? "badge b-ok" : "badge b-neu"}>
-                    {ready ? "Pronto" : "Pendente"}
+                    {ready ? readyLabel : "Pendente"}
                 </span>{" "}
                 {value}
             </span>
@@ -354,6 +356,7 @@ export function PlatformAdminPage() {
                         step={4}
                         title="Acesso operacional"
                         ready={Boolean(selectedCompanyId)}
+                        readyLabel="Disponível"
                         value={
                             selectedCompanyId
                                 ? "Defina o perfil e as permissões abaixo."
@@ -541,6 +544,7 @@ export function PlatformAdminPage() {
                         setDeleteTarget({
                             kind: "client",
                             id: selectedClientId,
+                            firmId: selectedFirmId,
                             label: selectedClient?.name ?? "cliente selecionado",
                         })
                     }
@@ -790,8 +794,8 @@ export function PlatformAdminPage() {
                                 return
                             }
 
-                            await deleteClient(selectedFirmId, target.id)
-                            const page = await listClients(selectedFirmId)
+                            await deleteClient(target.firmId, target.id)
+                            const page = await listClients(target.firmId)
                             setClients(page.items)
                             setSelectedClientId("")
                             setSelectedCompanyId("")
