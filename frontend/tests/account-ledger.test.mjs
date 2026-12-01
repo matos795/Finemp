@@ -96,3 +96,9 @@ test("a failed source discovery never drops the ledger filter nor shows company-
   assert.match(screen, /!ledgerPending/)
   assert.match(screen, /sources\.retry\(\)/)
 })
+
+test("rows and totals of another filter are never shown as the account's while loading", () => {
+  const screen = read("features/accounting-area/pages/movements-screen.tsx")
+  assert.match(screen, /previousQuery\?\.queryKey\[5\] === sourceId && previousQuery\?\.queryKey\[6\] === accountId/)
+  assert.doesNotMatch(screen, /placeholderData: \(previous\) => previous/)
+})
