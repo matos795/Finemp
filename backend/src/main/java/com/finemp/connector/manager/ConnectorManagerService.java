@@ -52,7 +52,7 @@ final class ConnectorManagerService {
                         distributionRoot.toAbsolutePath().normalize()
                                 .resolve("windows")
                                 .resolve("connector-windows-install.ps1"),
-                        invoker));
+                        ConnectorManagerProcessInvoker.installationSystem()));
     }
 
     Path runtimeRoot() {
