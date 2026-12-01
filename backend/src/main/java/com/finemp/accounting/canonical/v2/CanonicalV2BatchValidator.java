@@ -33,6 +33,10 @@ public final class CanonicalV2BatchValidator {
         }
 
         var capabilities = batch.capabilities();
+        if (capabilities.datasets().contains(AccountingDataset.TRIAL_BALANCE)
+                && !capabilities.datasets().contains(AccountingDataset.CHART)) {
+            throw invalid();
+        }
         requireDatasetPresence(capabilities, AccountingDataset.CHART, batch.chart());
         requireDatasetPresence(capabilities, AccountingDataset.MOVEMENTS, batch.entries());
         requireDatasetPresence(capabilities, AccountingDataset.DAILY_TOTALS, batch.dailyTotals());
