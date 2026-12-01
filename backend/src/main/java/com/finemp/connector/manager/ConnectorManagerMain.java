@@ -1,9 +1,12 @@
 package com.finemp.connector.manager;
 
 import java.awt.GraphicsEnvironment;
+import java.io.File;
 import java.io.PrintStream;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 import javax.swing.SwingUtilities;
 
 public final class ConnectorManagerMain {
@@ -57,22 +60,70 @@ public final class ConnectorManagerMain {
     }
 
     static Path distributionRoot() {
+        Path fromClassPath = distributionRootFromClassPath(System.getProperty("java.class.path"));
+        if (fromClassPath != null) {
+            return fromClassPath;
+        }
+
         try {
             var codeSource = ConnectorManagerMain.class.getProtectionDomain().getCodeSource();
             if (codeSource != null && codeSource.getLocation() != null) {
-                Path location = Path.of(codeSource.getLocation().toURI()).toAbsolutePath().normalize();
-                if (Files.isRegularFile(location)) {
-                    Path parent = location.getParent();
-                    if (parent != null) {
-                        return parent;
-                    }
+                Path fromLocation = distributionRootFromLocation(codeSource.getLocation().toExternalForm());
+                if (fromLocation != null) {
+                    return fromLocation;
                 }
-                return location;
             }
         } catch (Exception ignored) {
-            // Fall back to the process working directory; the service still
-            // refuses installation unless the official windows distribution exists.
+            // Fall through to the working directory. Installation still fails
+            // closed unless the official windows distribution is found there.
         }
         return Path.of(".").toAbsolutePath().normalize();
+    }
+
+    static Path distributionRootFromClassPath(String classPath) {
+        if (classPath == null || classPath.isBlank()) {
+            return null;
+        }
+        String[] entries = classPath.split(Pattern.quote(File.pathSeparator));
+        if (entries.length != 1) {
+            return null;
+        }
+        try {
+            Path jar = Path.of(entries[0]).toAbsolutePath().normalize();
+            if (!Files.isRegularFile(jar)
+                    || !jar.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) {
+                return null;
+            }
+            return jar.getParent();
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+    }
+
+    static Path distributionRootFromLocation(String externalLocation) {
+        if (externalLocation == null || externalLocation.isBlank()) {
+            return null;
+        }
+        try {
+            if (externalLocation.startsWith("file:")) {
+                Path location = Path.of(URI.create(externalLocation)).toAbsolutePath().normalize();
+                return Files.isRegularFile(location) ? location.getParent() : location;
+            }
+
+            int nested = externalLocation.indexOf("nested:");
+            if (nested >= 0) {
+                String nestedLocation = externalLocation.substring(nested + "nested:".length());
+                int entry = nestedLocation.indexOf("/!");
+                if (entry < 0) {
+                    return null;
+                }
+                String outerJar = nestedLocation.substring(0, entry);
+                Path jar = Path.of(URI.create("file:" + outerJar)).toAbsolutePath().normalize();
+                return jar.getParent();
+            }
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+        return null;
     }
 }
