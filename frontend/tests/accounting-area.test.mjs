@@ -300,6 +300,15 @@ test("the prototype stylesheet is scoped to the accounting area without renaming
   }
 })
 
+test("sync status describes the last run without claiming continuous coverage", () => {
+  const source = readFileSync(
+    new URL("../src/features/accounting-area/components/sources-sync-panel.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.match(source, /Última execução concluída:/)
+  assert.doesNotMatch(source, /Base sincronizada:/)
+})
+
 test("accounting caches are partitioned by the session user and share one root for logout", async () => {
   const { ACCOUNTING_AREA_QUERY_ROOT, accountingQueryKey } = await import("../src/features/accounting-area/lib/query-keys.ts")
 
