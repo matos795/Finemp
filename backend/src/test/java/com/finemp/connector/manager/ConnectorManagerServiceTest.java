@@ -625,6 +625,117 @@ class ConnectorManagerServiceTest {
         assertThat(result.toString()).doesNotContain(secret, "private", "token=");
     }
 
+    @Test
+    void updateCredentialUsesOnlyTheConfiguredSourceSecretAndKeepsRuntimeRunning() throws Exception {
+        installedRuntime();
+        var source = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        writeInstalledProfile(source);
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        var credentialUpdater = new FakeCredentialUpdater();
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable(),
+                new ConnectorManagerCredentialTargetResolver(),
+                credentialUpdater);
+        String secret = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+
+        var result = service.updateCredential(
+                new ConnectorManagerCredentialUpdateRequest(source, secret));
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.message()).isEqualTo("Credencial atualizada e Connector em execução.");
+        assertThat(credentialUpdater.targets).singleElement().satisfies(target -> {
+            assertThat(target.sourceId()).isEqualTo(source);
+            assertThat(target.credentialReference()).isEqualTo("FINEMP_CONNECTOR_TOKEN");
+            assertThat(target.configSha256()).matches("[a-f0-9]{64}");
+            assertThat(target.toString()).doesNotContain("FINEMP_CONNECTOR_TOKEN", target.configSha256());
+        });
+        assertThat(credentialUpdater.secrets).containsExactly(secret);
+        assertThat(result.toString()).doesNotContain(secret);
+    }
+
+    @Test
+    void updateCredentialRejectsSourceThatIsNotConfiguredBeforeStaging() throws Exception {
+        installedRuntime();
+        writeInstalledProfile(java.util.UUID.fromString("11111111-1111-1111-1111-111111111111"));
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        var credentialUpdater = new FakeCredentialUpdater();
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable(),
+                new ConnectorManagerCredentialTargetResolver(),
+                credentialUpdater);
+
+        var result = service.updateCredential(
+                new ConnectorManagerCredentialUpdateRequest(
+                        java.util.UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                        "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).contains("não está configurada");
+        assertThat(credentialUpdater.targets).isEmpty();
+    }
+
+    @Test
+    void updateCredentialWarnsWhenSecretVaultRollbackCannotBeConfirmed() throws Exception {
+        installedRuntime();
+        var source = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        writeInstalledProfile(source);
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Ready\nLastTaskResult : 0\n",
+                ""));
+        var credentialUpdater = new FakeCredentialUpdater();
+        credentialUpdater.result = new ConnectorManagerProcessInvoker.Result(4, "", "");
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable(),
+                new ConnectorManagerCredentialTargetResolver(),
+                credentialUpdater);
+        String secret = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+
+        var result = service.updateCredential(
+                new ConnectorManagerCredentialUpdateRequest(source, secret));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message())
+                .contains("restauração automática do cofre não pôde ser confirmada")
+                .contains("Não sincronize");
+        assertThat(result.toString()).doesNotContain(secret);
+    }
+
     private void writeInstalledProfile(java.util.UUID sourceId) throws Exception {
         Files.writeString(directory.resolve("connector.properties"), """
                 version=1
@@ -667,6 +778,22 @@ class ConnectorManagerServiceTest {
         legacyRuntime();
         Files.deleteIfExists(directory.resolve("connector-windows-installation.pending"));
         Files.writeString(directory.resolve("connector-windows-installation.complete"), "version=1");
+    }
+
+    private static final class FakeCredentialUpdater implements ConnectorManagerCredentialUpdater {
+        final List<ConnectorManagerCredentialTarget> targets = new ArrayList<>();
+        final List<String> secrets = new ArrayList<>();
+        ConnectorManagerProcessInvoker.Result result =
+                new ConnectorManagerProcessInvoker.Result(0, "", "");
+
+        @Override
+        public ConnectorManagerProcessInvoker.Result update(
+                ConnectorManagerCredentialTarget target,
+                String connectorCredential) {
+            targets.add(target);
+            secrets.add(connectorCredential);
+            return result;
+        }
     }
 
     private static final class FakeProfileInstaller implements ConnectorManagerProfileInstaller {
