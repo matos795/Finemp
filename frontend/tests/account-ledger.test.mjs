@@ -78,3 +78,9 @@ test("a ledger filter only applies to a source of the current company, and reset
   // A página pertence ao filtro: outra conta/fonte começa na página 1.
   assert.match(screen, /pageState\.key === filterKey \? pageState\.page : 0/)
 })
+
+test("the Plano de Contas link uses the source of the rows on screen, not the newly picked one", () => {
+  const chart = read("features/accounting-area/pages/chart-screen.tsx")
+  assert.match(chart, /ledgerLink\(item\.accountId, data\.accountingSourceId\)/)
+  assert.doesNotMatch(chart, /ledgerLink\(item\.accountId, sourceId\)/)
+})
