@@ -10,6 +10,10 @@ const modal = readFileSync(
   new URL("../src/features/accounting-area/components/classification-import-modal.tsx", import.meta.url),
   "utf8",
 )
+const uploadField = readFileSync(
+  new URL("../src/components/finemp/file-upload-field.tsx", import.meta.url),
+  "utf8",
+)
 const depara = readFileSync(
   new URL("../src/features/accounting-area/pages/depara-screen.tsx", import.meta.url),
   "utf8",
@@ -39,6 +43,17 @@ test("De-Para wires the importer only for classification managers and Questor so
   assert.match(depara, /Importar classificação/)
   assert.match(depara, /ClassificationImportModal/)
   assert.match(depara, /source\.type === "QUESTOR"/)
+})
+
+
+test("classification import uses the reusable clickable upload field", () => {
+  assert.match(modal, /FileUploadField/)
+  assert.match(uploadField, /file-upload-box/)
+  assert.match(uploadField, /Selecionar arquivo/)
+  assert.match(uploadField, /Trocar arquivo/)
+  assert.match(uploadField, /Remover arquivo/)
+  assert.match(uploadField, /htmlFor=\{id\}/)
+  assert.doesNotMatch(modal, /type="file"/)
 })
 
 
