@@ -381,6 +381,139 @@ class ConnectorManagerServiceTest {
         assertThat(result.toString()).doesNotContain("private", "password");
     }
 
+    @Test
+    void addProfileAppliesPreparedConfigAndPreservesRunningState() throws Exception {
+        installedRuntime();
+        var templateSource = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var newSource = java.util.UUID.fromString("22222222-2222-2222-2222-222222222222");
+        writeInstalledProfile(templateSource);
+
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        var profileInstaller = new FakeProfileInstaller();
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                profileInstaller);
+        String secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+        var result = service.addProfile(new ConnectorManagerAddProfileRequest(
+                newSource,
+                templateSource,
+                secret));
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.message()).isEqualTo("Empresa adicionada ao Connector e runtime em execução.");
+        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
+        assertThat(profileInstaller.changes).singleElement().satisfies(change -> {
+            assertThat(change.propertiesContent())
+                    .contains("profile.p222222222222.source-id=" + newSource)
+                    .doesNotContain(secret);
+            assertThat(change.connectorCredential()).isEqualTo(secret);
+            assertThat(change.toString()).doesNotContain(secret);
+        });
+        assertThat(result.toString()).doesNotContain(secret);
+    }
+
+    @Test
+    void addProfileRejectsDuplicateSourceBeforeSecretPersistence() throws Exception {
+        installedRuntime();
+        var source = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        writeInstalledProfile(source);
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        var profileInstaller = new FakeProfileInstaller();
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                profileInstaller);
+
+        var result = service.addProfile(new ConnectorManagerAddProfileRequest(
+                source,
+                java.util.UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).contains("Não foi possível preparar");
+        assertThat(profileInstaller.changes).isEmpty();
+    }
+
+    @Test
+    void addProfileFailureReturnsSanitizedRollbackMessage() throws Exception {
+        installedRuntime();
+        var templateSource = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        writeInstalledProfile(templateSource);
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        var profileInstaller = new FakeProfileInstaller();
+        profileInstaller.result = new ConnectorManagerProcessInvoker.Result(
+                3,
+                "private output",
+                "token=private");
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                profileInstaller);
+        String secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+        var result = service.addProfile(new ConnectorManagerAddProfileRequest(
+                java.util.UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                templateSource,
+                secret));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).contains("preservada ou restaurada");
+        assertThat(result.toString()).doesNotContain(secret, "private", "token=");
+    }
+
+    private void writeInstalledProfile(java.util.UUID sourceId) throws Exception {
+        Files.writeString(directory.resolve("connector.properties"), """
+                version=1
+                profiles=finemp
+                poll-seconds=5
+                profile.finemp.source-id=%s
+                profile.finemp.origin=https://app.finemp.com.br
+                profile.finemp.credential-env=FINEMP_CONNECTOR_TOKEN
+                profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL
+                profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
+                profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
+                profile.finemp.identity-table=ESTAB
+                profile.finemp.identity-code-column=CODIGOEMPRESA
+                profile.finemp.identity-cnpj-column=CNPJ
+                profile.finemp.identity-establishment-column=CODIGOESTAB
+                profile.finemp.identity-establishment-value=1
+                """.formatted(sourceId));
+    }
+
     private ConnectorManagerInstallRequest installationFiles() throws Exception {
         Path java = Files.writeString(directory.resolve("java.exe"), "synthetic");
         Path jar = Files.writeString(directory.resolve("connector.jar"), "synthetic");
@@ -404,6 +537,19 @@ class ConnectorManagerServiceTest {
         legacyRuntime();
         Files.deleteIfExists(directory.resolve("connector-windows-installation.pending"));
         Files.writeString(directory.resolve("connector-windows-installation.complete"), "version=1");
+    }
+
+    private static final class FakeProfileInstaller implements ConnectorManagerProfileInstaller {
+        final List<ConnectorManagerProfileEditor.ProfileChange> changes = new ArrayList<>();
+        ConnectorManagerProcessInvoker.Result result =
+                new ConnectorManagerProcessInvoker.Result(0, "", "");
+
+        @Override
+        public ConnectorManagerProcessInvoker.Result install(
+                ConnectorManagerProfileEditor.ProfileChange change) {
+            changes.add(change);
+            return result;
+        }
     }
 
     private final class FakeInstaller implements ConnectorManagerInstaller {
