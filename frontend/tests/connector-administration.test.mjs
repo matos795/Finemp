@@ -263,7 +263,7 @@ test("connector UI never asks for ERP credentials and exposes only safe machine 
     "Emitir credencial do Connector",
     "Rotacionar",
     "Revogar",
-    "Segredo exibido uma única vez",
+    "Segredo do FINEMP Connector — exibido uma única vez",
   ]) {
     assert.ok(section.includes(label), label)
   }
