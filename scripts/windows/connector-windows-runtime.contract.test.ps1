@@ -4,6 +4,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $paths = @(
     "scripts/windows/connector-windows-install.ps1",
+    "scripts/windows/connector-manager-stage-secrets.ps1",
     "scripts/windows/connector-windows-run.ps1",
     "scripts/windows/connector-windows-control.ps1"
 )
@@ -19,6 +20,7 @@ foreach ($relative in $paths) {
 }
 
 $installer = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-install.ps1") -Raw
+$managerSecretStager = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-manager-stage-secrets.ps1") -Raw
 $runner = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-run.ps1") -Raw
 $control = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-control.ps1") -Raw
 
@@ -74,6 +76,25 @@ if ($installer -match '(?i)sc\.exe') {
 
 if ($installer -match '(?i)PASSWORD\s*=\s*["''][^"'']+["'']') {
     throw "Installer appears to contain a hard-coded password."
+}
+
+if (-not $installer.Contains('Import-Clixml -LiteralPath $stagedSecretsPath')) {
+    throw "Installer must accept the Manager DPAPI bridge without command-line secret values."
+}
+
+$managerStagerRequired = @(
+    'GetEnvironmentVariable($name, "Process")',
+    'ConvertTo-SecureString $value -AsPlainText -Force',
+    'Export-Clixml -LiteralPath $output -Force',
+    'Protect-FileForCurrentAccount $output $currentIdentity'
+)
+foreach ($needle in $managerStagerRequired) {
+    if (-not $managerSecretStager.Contains($needle)) {
+        throw "Manager secret staging contract missing: $needle"
+    }
+}
+if ($managerSecretStager -match '(?i)Write-Host.*\$value|Write-Output.*\$value') {
+    throw "Manager secret staging must not print secret values."
 }
 
 $runnerRequired = @(
