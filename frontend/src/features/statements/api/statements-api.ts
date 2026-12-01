@@ -43,6 +43,14 @@ export async function listStatementItems(
         params.set("status", filters.status)
     }
 
+    if (filters.from) {
+        params.set("from", filters.from)
+    }
+
+    if (filters.to) {
+        params.set("to", filters.to)
+    }
+
     return apiRequest<StatementItemPage>(
         `${bankAccountStatementPath(companyId, bankId)}/statement-items?${params}`,
     )
