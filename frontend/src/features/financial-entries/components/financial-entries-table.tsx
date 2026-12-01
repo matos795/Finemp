@@ -24,6 +24,9 @@ interface FinancialEntriesTableProps {
     onEdit: (entry: FinancialEntry) => void
     onSettle: (entry: FinancialEntry) => void
     onReverse: (entry: FinancialEntry) => void
+    canDelete?: (entry: FinancialEntry) => boolean
+    deletingId?: string | null
+    onDelete?: (entry: FinancialEntry) => void
 }
 
 /**
@@ -40,6 +43,9 @@ export function FinancialEntriesTable({
     onEdit,
     onSettle,
     onReverse,
+    canDelete = () => false,
+    deletingId = null,
+    onDelete,
 }: FinancialEntriesTableProps) {
     return (
         <table>
@@ -162,6 +168,20 @@ export function FinancialEntriesTable({
                                         >
                                             Editar
                                         </button>
+                                    ) : null}
+                                    {onDelete && canDelete(entry) ? (
+                                        <>
+                                            {" "}
+                                            <button
+                                                type="button"
+                                                className="btn sec sm"
+                                                title="Excluir o lançamento (com confirmação)"
+                                                disabled={deletingId !== null}
+                                                onClick={() => onDelete(entry)}
+                                            >
+                                                {deletingId === entry.id ? "Excluindo…" : "Excluir"}
+                                            </button>
+                                        </>
                                     ) : null}
                                 </td>
                             ) : null}

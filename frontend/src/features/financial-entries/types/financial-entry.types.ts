@@ -89,8 +89,10 @@ export interface FinancialEntryCommandReceipt {
     companyId: string
     commandId: string
     entryId: string
-    action: "CREATED" | "UPDATED" | "SETTLED" | "SETTLEMENT_REVERSED"
+    action: "CREATED" | "UPDATED" | "SETTLED" | "SETTLEMENT_REVERSED" | "DELETED"
     version: number
+    /** Só na exclusão: raiz primeiro, depois as ocorrências removidas junto (série). */
+    deletedEntries?: { entryId: string; version: number }[]
 }
 
 /**
