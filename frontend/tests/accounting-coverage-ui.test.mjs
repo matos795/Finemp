@@ -159,6 +159,20 @@ test("De-Para states the universe with the agreed wording and keeps a single cla
   assert.match(depara, /fetchNextPage/)
 })
 
+test("trial balance opens the account movements in the exact published snapshot period", () => {
+  const screen = read("features/accounting-area/pages/trial-balance-screen.tsx")
+
+  assert.match(screen, /MovementDrilldownModal/)
+  assert.match(screen, />Movimentos</)
+  assert.match(screen, /initialPeriod=\{drilldown\.period\}/)
+  assert.match(screen, /startDate: period\.startDate/)
+  assert.match(screen, /endDate: period\.endDate/)
+  assert.match(screen, /accountId: row\.accountId/)
+  assert.match(screen, /accountingSourceId: sourceId/)
+  assert.doesNotMatch(screen, /openingBalance\s*[+\-]/)
+  assert.doesNotMatch(screen, /closingBalance\s*=/)
+})
+
 test("pre-closing reads the accumulated coverage, never a sync run", () => {
   const cfpre = read("features/accounting-area/pages/cfpre-screen.tsx")
   assert.match(cfpre, /periodCoverage\(/)
