@@ -1,5 +1,6 @@
 import {
     useCallback,
+    useEffect,
     useState,
 } from "react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -24,6 +25,12 @@ import {
     settlementTargetFromEntry,
 } from "../lib/financial-entry-settlement"
 import { useReverseFinancialEntrySettlement } from "../hooks/use-reverse-financial-entry-settlement"
+import { useDeleteFinancialEntry } from "../hooks/use-delete-financial-entry"
+import {
+    canDeleteFinancialEntry,
+    deletionConfirmation,
+    deletionDoneMessage,
+} from "../lib/financial-entry-deletion"
 import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { useToast } from "../../../components/finemp/toast-context"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
@@ -46,6 +53,7 @@ type DialogState = { companyId: string } & (
     | { mode: "edit", entry: FinancialEntry }
     | { mode: "settle", entry: FinancialEntry }
     | { mode: "reverse", entry: FinancialEntry }
+    | { mode: "delete", entry: FinancialEntry }
 )
 
 const listErrorMessages = {
@@ -57,9 +65,10 @@ const listErrorMessages = {
 /**
  * Fluxo de caixa › Lançamentos (renderLanc do protótipo): lista, filtros,
  * "+ Entrada", "+ Saída", "Editar", "Pagar"/"Receber" (baixa) e "Desfazer
- * baixa" (estorno, com confirmação). Leitura exige FINANCIAL_ENTRY_VIEW ou
- * _MANAGE (rota); escrita, FINANCIAL_ENTRY_MANAGE. Exclusão, repetição,
- * anexos, lote e exportação ficam para entregas próprias.
+ * baixa" (estorno, com confirmação) e "Excluir" (#591, com confirmação).
+ * Leitura exige FINANCIAL_ENTRY_VIEW ou _MANAGE (rota); escrita,
+ * FINANCIAL_ENTRY_MANAGE. Repetição, anexos, lote e exportação ficam para
+ * entregas próprias.
  */
 export function FinancialEntriesPage() {
     const { selectedCompany } = useCompanyAccess()
@@ -86,6 +95,25 @@ function FinancialEntriesCompanyPage() {
     const reverse = useReverseFinancialEntrySettlement(companyId ?? "")
     const reversingId = reverse.isPending ? reverse.variables?.id ?? null : null
 
+    const remove = useDeleteFinancialEntry(companyId ?? "")
+    const deletingId = remove.isPending ? remove.variables?.id ?? null : null
+
+    async function confirmDeletion(entry: FinancialEntry) {
+        try {
+            const receipt = await remove.mutateAsync(entry)
+            showToast(deletionDoneMessage(receipt))
+        } catch (error) {
+            if (apiErrorStatus(error) === 401) {
+                queryClient.setQueryData(currentUserQueryKey, null)
+                return
+            }
+
+            showToast(describeFinancialEntryError(error, "delete"), true)
+        } finally {
+            setDialog(null)
+        }
+    }
+
     async function confirmReversal(entry: FinancialEntry) {
         try {
             await reverse.mutateAsync(entry)
@@ -103,6 +131,15 @@ function FinancialEntriesCompanyPage() {
     }
 
     const entries = useFinancialEntries(companyId, filter, page)
+
+    // Depois de excluir (inclusive uma série inteira), a página atual pode
+    // deixar de existir: volta para a última página válida.
+    const totalPages = entries.data?.totalPages
+    useEffect(() => {
+        if (totalPages !== undefined && page > 0 && page >= totalPages) {
+            setPage(Math.max(totalPages - 1, 0))
+        }
+    }, [totalPages, page, setPage])
     const { bankAccounts, categories, resultCenters } = useFinancialEntryCatalogs(companyId)
 
     const changeFilter = useCallback(
@@ -202,6 +239,9 @@ function FinancialEntriesCompanyPage() {
                                 canReverse={(entry) => canReverseFinancialEntrySettlement(entry, hasPermission)}
                                 reversingId={reversingId}
                                 onReverse={(entry) => setDialog({ companyId: companyId!, mode: "reverse", entry })}
+                                canDelete={(entry) => canDeleteFinancialEntry(entry, hasPermission)}
+                                deletingId={deletingId}
+                                onDelete={(entry) => setDialog({ companyId: companyId!, mode: "delete", entry })}
                             />
                         </div>
 
@@ -232,6 +272,15 @@ function FinancialEntriesCompanyPage() {
                     {...reversalConfirmation(dialog.entry)}
                     busy={reverse.isPending}
                     onConfirm={() => confirmReversal(dialog.entry)}
+                    onCancel={() => setDialog(null)}
+                />
+            ) : null}
+
+            {dialog?.mode === "delete" && companyId && dialog.companyId === companyId ? (
+                <ConfirmDialog
+                    {...deletionConfirmation(dialog.entry)}
+                    busy={remove.isPending}
+                    onConfirm={() => confirmDeletion(dialog.entry)}
                     onCancel={() => setDialog(null)}
                 />
             ) : null}

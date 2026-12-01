@@ -32,6 +32,7 @@ export interface SyncAttemptItem {
     finishedAt: string | null
     nextAttemptAt: string | null
     failureCode: string | null
+    diagnosticCode: string | null
 }
 
 export const SYNC_STATUS_FILTERS: { value: SyncRunStatus | null; label: string }[] = [
@@ -62,6 +63,26 @@ export function syncFailureLabel(code: string | null | undefined): string {
     if (!code) return ""
 
     return `${FAILURE_LABELS[code] ?? "falha"} (${code})`
+}
+
+const CONFLICT_DIAGNOSTIC_LABELS: Record<string, string> = {
+    PAYLOAD_CONFLICT: "payload já publicado diverge",
+    ACCOUNT_AUTHORITY_DUPLICATE: "conta duplicada na autoridade da origem",
+    EXISTING_ACCOUNT_DUPLICATE: "conta já persistida em duplicidade",
+    ACCOUNT_KEY_MISMATCH: "chave da conta diverge",
+    ACCOUNT_DESCRIPTION_MISMATCH: "descrição da conta diverge",
+    MOVEMENT_IDENTITY_DUPLICATE: "identidade do lançamento está duplicada",
+    MOVEMENT_CONTENT_MISMATCH: "conteúdo do lançamento diverge",
+    MOVEMENT_ACCOUNT_MISMATCH: "conta do lançamento diverge",
+    MOVEMENT_DATE_MISMATCH: "data do lançamento diverge",
+    MOVEMENT_AMOUNT_MISMATCH: "valor do lançamento diverge",
+    MOVEMENT_HISTORY_MISMATCH: "histórico do lançamento diverge",
+    CANONICAL_DATASET_CONFLICT: "dataset contábil publicado diverge",
+}
+
+export function conflictDiagnosticLabel(code: string | null | undefined): string {
+    if (!code) return ""
+    return `${CONFLICT_DIAGNOSTIC_LABELS[code] ?? "diagnóstico de conflito"} (${code})`
 }
 
 export function eventActorLabel(actor: SyncRunEventItem["actorType"]): string {

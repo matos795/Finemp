@@ -57,11 +57,16 @@ class ConnectorCompletionServiceTest {
         verifyNoInteractions(lifecycle);
     }
 
-    @Test void shouldKeepV2ConflictDiagnosticInternalWhileReturningGenericFailure() {
+    @Test void shouldPersistV2ConflictDiagnosticWhileReturningGenericFailure() {
         doThrow(new SyncPublicationRejectedException(
                 SyncFailureCode.DATA_CONFLICT,
                 AccountingConflictDiagnosticCode.ACCOUNT_KEY_MISMATCH))
                 .when(publication).publishConnectorV2(any(), any());
+        when(lifecycle.failIfCurrent(
+                claim,
+                SyncFailureCode.DATA_CONFLICT,
+                AccountingConflictDiagnosticCode.ACCOUNT_KEY_MISMATCH))
+                .thenReturn(SyncFailureDisposition.TERMINAL_FAILURE);
         when(context.result(identity, attemptId))
                 .thenReturn(receipt(SyncRunStatus.FAILED, SyncFailureCode.DATA_CONFLICT));
 
@@ -70,7 +75,10 @@ class ConnectorCompletionServiceTest {
         assertThat(result.httpStatus()).isEqualTo(422);
         assertThat(result.result().attemptFailureCode()).isEqualTo(SyncFailureCode.DATA_CONFLICT);
         assertThat(result.toString()).doesNotContain("ACCOUNT_KEY_MISMATCH");
-        verify(lifecycle).failIfCurrent(claim, SyncFailureCode.DATA_CONFLICT);
+        verify(lifecycle).failIfCurrent(
+                claim,
+                SyncFailureCode.DATA_CONFLICT,
+                AccountingConflictDiagnosticCode.ACCOUNT_KEY_MISMATCH);
     }
 
     @Test void shouldLeaveTheRunUntouchedWhenTheEnvelopeCannotBeParsed() {
