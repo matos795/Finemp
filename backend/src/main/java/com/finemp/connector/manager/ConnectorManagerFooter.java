@@ -12,6 +12,7 @@ final class ConnectorManagerFooter extends JPanel {
     ConnectorManagerFooter(
             JButton refresh,
             JButton validate,
+            JButton install,
             JButton start,
             JButton stop,
             JButton restart,
@@ -22,6 +23,7 @@ final class ConnectorManagerFooter extends JPanel {
         var generalActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         generalActions.add(refresh);
         generalActions.add(validate);
+        generalActions.add(install);
 
         var lifecycleActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         lifecycleActions.add(start);
