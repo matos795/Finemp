@@ -149,12 +149,18 @@ $updaterRequired = @(
     'SHA-256 do Connector JAR não confere',
     'Import-Clixml -LiteralPath $secretsPath',
     'Set-ProcessSecret $name $secrets[$name]',
-    'Clear-ProcessSecrets $secretNames'
+    'Clear-ProcessSecrets $secretNames',
+    'System.Diagnostics.ProcessStartInfo',
+    'RedirectStandardError = $true',
+    '$versionOutput = $javaStdout + $javaStderr'
 )
 foreach ($needle in $updaterRequired) {
     if (-not $updater.Contains($needle)) {
         throw "Updater contract missing: $needle"
     }
+}
+if ($updater.Contains('$javaProbe = (& $java -version 2>&1 | Out-String)')) {
+    throw "Updater Java probe must not invoke java -version through the PowerShell error stream."
 }
 if ($updater -match '(?i)FINEMP_CONNECTOR_[A-Z0-9_]+\s*=|password\s*=') {
     throw "Updater must not embed or transport connector secrets."

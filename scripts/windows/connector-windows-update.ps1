@@ -94,8 +94,23 @@ if (Test-Path -LiteralPath $shaFile -PathType Leaf) {
     }
 }
 
-$javaProbe = (& $java -version 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0 -or $javaProbe -notmatch 'version "21(?:\.|")') {
+$javaProbe = New-Object System.Diagnostics.ProcessStartInfo
+$javaProbe.FileName = $java
+$javaProbe.Arguments = "-version"
+$javaProbe.UseShellExecute = $false
+$javaProbe.RedirectStandardOutput = $true
+$javaProbe.RedirectStandardError = $true
+$javaProbe.CreateNoWindow = $true
+
+$javaProcess = New-Object System.Diagnostics.Process
+$javaProcess.StartInfo = $javaProbe
+[void]$javaProcess.Start()
+$javaStdout = $javaProcess.StandardOutput.ReadToEnd()
+$javaStderr = $javaProcess.StandardError.ReadToEnd()
+$javaProcess.WaitForExit()
+$versionOutput = $javaStdout + $javaStderr
+
+if ($javaProcess.ExitCode -ne 0 -or $versionOutput -notmatch 'version "21(?:\.|")') {
     throw "O runtime instalado não aponta para Java 21."
 }
 
