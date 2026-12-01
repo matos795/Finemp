@@ -13,7 +13,8 @@ record ConnectorManagerControlAvailability(
             return new ConnectorManagerControlAvailability(false, false, false, false, false, false);
         }
 
-        if (status.state() == ConnectorManagerStatus.State.NOT_INSTALLED) {
+        if (status.state() == ConnectorManagerStatus.State.NOT_INSTALLED
+                || status.state() == ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE) {
             return new ConnectorManagerControlAvailability(true, true, false, false, false, false);
         }
 
@@ -22,7 +23,8 @@ record ConnectorManagerControlAvailability(
             case STOPPED, FAILED -> new ConnectorManagerControlAvailability(false, false, true, true, false, true);
             case STATUS_UNAVAILABLE -> new ConnectorManagerControlAvailability(false, false, true, false, false, false);
             case UNKNOWN -> new ConnectorManagerControlAvailability(false, false, true, false, false, true);
-            case NOT_INSTALLED -> new ConnectorManagerControlAvailability(true, true, false, false, false, false);
+            case NOT_INSTALLED, INSTALLATION_INCOMPLETE ->
+                    new ConnectorManagerControlAvailability(true, true, false, false, false, false);
         };
     }
 }
