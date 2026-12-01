@@ -162,7 +162,8 @@ public class CanonicalV2DatasetStore {
                     total.sourceAccountId(),
                     total.day(),
                     total.entryTypeCode());
-            if (incomingByKey.putIfAbsent(key, total) != null) {
+            var previous = incomingByKey.putIfAbsent(key, total);
+            if (previous != null && !sameDailyTotal(previous, total)) {
                 throw new CanonicalPersistenceConflictException();
             }
         }
@@ -259,7 +260,8 @@ public class CanonicalV2DatasetStore {
                     total.sourceAccountId(),
                     month,
                     total.entryTypeCode());
-            if (incomingByKey.putIfAbsent(key, total) != null) {
+            var previous = incomingByKey.putIfAbsent(key, total);
+            if (previous != null && !sameMonthlyTotal(previous, total)) {
                 throw new CanonicalPersistenceConflictException();
             }
         }
@@ -520,6 +522,20 @@ public class CanonicalV2DatasetStore {
                 && Objects.equals(stored.getOperationGroupKey(), incoming.operationGroupKey())
                 && Objects.equals(stored.getTransactionKey(), incoming.transactionKey())
                 && Objects.equals(stored.getOriginEstablishmentCode(), incoming.originEstablishmentCode());
+    }
+
+    private boolean sameDailyTotal(
+            CanonicalAccountDailyDebitCreditTotals first,
+            CanonicalAccountDailyDebitCreditTotals second) {
+        return sameMoney(first.debitTotal(), second.debitTotal())
+                && sameMoney(first.creditTotal(), second.creditTotal());
+    }
+
+    private boolean sameMonthlyTotal(
+            CanonicalAccountMonthlyDebitCreditTotals first,
+            CanonicalAccountMonthlyDebitCreditTotals second) {
+        return sameMoney(first.debitTotal(), second.debitTotal())
+                && sameMoney(first.creditTotal(), second.creditTotal());
     }
 
     private boolean sameDailyTotal(
