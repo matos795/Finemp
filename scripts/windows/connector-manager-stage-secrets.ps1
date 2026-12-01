@@ -75,6 +75,9 @@ foreach ($name in $secretNames) {
     $sealedSecrets[$name] = ConvertTo-SecureString $value -AsPlainText -Force
 }
 
+# O Java cria o arquivo temporário vazio. Restrinja a ACL antes de gravar
+# qualquer SecureString e reaplique depois para manter a fronteira explícita.
+Protect-FileForCurrentAccount $output $currentIdentity
 $sealedSecrets | Export-Clixml -LiteralPath $output -Force
 Protect-FileForCurrentAccount $output $currentIdentity
 Write-Host "Secrets locais preparados com DPAPI para a instalação elevada."
