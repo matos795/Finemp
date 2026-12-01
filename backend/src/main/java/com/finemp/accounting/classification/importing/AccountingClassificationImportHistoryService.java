@@ -92,6 +92,7 @@ public class AccountingClassificationImportHistoryService {
                             draft.accountingAccountId(),
                             draft.previousDreClassificationId(),
                             draft.appliedDreClassificationId(),
+                            draft.appliedClassificationVersion(),
                             draft.action()))
                     .toList());
         }
@@ -194,6 +195,7 @@ public class AccountingClassificationImportHistoryService {
             AccountingAccountClassification current) {
         if (current == null || current.getClassification() == null) return false;
         if (!change.getAppliedDreClassificationId().equals(current.getClassification().getId())) return false;
+        if (change.getAppliedClassificationVersion() != current.getVersion()) return false;
         return batch.getAccountingSourceId().equals(
                 current.getAccountingAccount().getAccountingSource().getId());
     }
@@ -218,10 +220,14 @@ public class AccountingClassificationImportHistoryService {
             UUID accountingAccountId,
             UUID previousDreClassificationId,
             UUID appliedDreClassificationId,
+            long appliedClassificationVersion,
             AccountingClassificationImportAction action) {
         public ChangeDraft {
             Objects.requireNonNull(accountingAccountId);
             Objects.requireNonNull(appliedDreClassificationId);
+            if (appliedClassificationVersion < 0) {
+                throw new IllegalArgumentException("Invalid applied classification version.");
+            }
             Objects.requireNonNull(action);
             if (action == AccountingClassificationImportAction.CLASSIFIED
                     && previousDreClassificationId != null) {
