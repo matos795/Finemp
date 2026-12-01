@@ -11,7 +11,8 @@ Não registrar em Issue, chat ou log: CNPJ, nomes de contas reais, valores reais
   - `01/01–30/11` → um único Balancete acumulado de janeiro a novembro;
   - `01/11–26/11` → Balancete parcial até 26/11.
 - A tela lista os períodos publicados (#557) e não soma nem recorta snapshots.
-- Re-sincronizar **o mesmo período** com valores diferentes na origem falha com `DATA_CONFLICT` (#561). Repetição sem mudança é idempotente.
+- Repetir **o mesmo período sem mudança** é idempotente.
+- Após #561/V62, uma mudança legítima nos agregados da origem cria uma nova revisão vigente de `TRIAL_BALANCE`/totais, preservando a revisão anterior. Conflito financeiro de um movimento já existente continua fail-closed.
 
 ## Pré-requisitos
 - Deploy da `main` com #553, #556 e #559 em produção (Railway com status SUCCESS).
@@ -47,17 +48,21 @@ Não registrar em Issue, chat ou log: CNPJ, nomes de contas reais, valores reais
 1. Sincronizar de novo o mesmo período **sem mudanças no Questor**.
 2. Esperado: SyncRun concluída e Balancete idêntico.
 
-## 5. (Opcional) Confirmar o risco da #561
-Só em empresa e período de teste combinados com o escritório:
-1. Incluir um lançamento de teste no Questor dentro do mês sincronizado.
-2. Sincronizar o mesmo período.
-3. Registrar na #561 o status e o `failureCode`. Esperado pelo código: `DATA_CONFLICT`.
-4. Estornar o lançamento de teste no Questor conforme a rotina do escritório.
+## 5. (Opcional) Homologar a revisão de agregados (#561)
+Só em empresa e período de teste combinados com o escritório, e somente depois de V62 estar em produção:
+1. Incluir um **novo** lançamento de teste no Questor dentro do mês já sincronizado.
+2. Sincronizar novamente o mesmo período.
+3. Esperado: SyncRun **concluída**; o novo movimento é importado; Balancete e totais passam a mostrar a revisão mais recente.
+4. Conferir novamente as contas afetadas contra a consulta oficial.
+5. Repetir a SyncRun sem nova mudança: deve ser idempotente e não criar outra revisão financeira.
+6. Estornar o lançamento de teste no Questor conforme a rotina do escritório e, se o estorno gerar um novo lançamento, sincronizar novamente.
+
+Não use este teste para editar conta/data/valor de um movimento já publicado. A semântica de edição/exclusão de movimentos individuais continua aberta e conflitos financeiros permanecem fail-closed.
 
 ## Falhas
 | Código | Leitura |
 |---|---|
-| `DATA_CONFLICT` | Período já publicado com valores diferentes (#561). |
+| `DATA_CONFLICT` | Conflito financeiro em fato de identidade estável (por exemplo, movimento já publicado com conta/data/valor divergente). Mudança legítima apenas nos agregados não deve mais gerar este código após V62. |
 | `RESOURCE_LIMIT` | Plano ou Balancete acima do limite de linhas do Connector. |
 | `READ_FAILED` | Consulta na origem falhou. Ver permissões read-only (Fase B, `SALDOCTB`/`SALDOCTBMENSAL`). |
 | `INVALID_PAYLOAD` | Linha do Balancete com conta fora do plano lido, ou valor inválido. |
