@@ -58,3 +58,9 @@ test("financial entries wire a real Retenções action", () => {
   assert.match(page, /FinancialEntryWithholdingsModal/)
   assert.match(page, /mode: "withholdings"/)
 })
+
+
+test("retention editor cannot switch drafts while a save is pending", () => {
+  assert.match(modal, /if \(save\.isPending\) return/)
+  assert.match(modal, /disabled=\{save\.isPending \|\| remove\.isPending\}/)
+})
