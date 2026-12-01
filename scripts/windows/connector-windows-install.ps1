@@ -197,6 +197,12 @@ New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 Protect-DirectoryForCurrentAccount $logRoot $currentIdentity
 
 $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+$installStatePath = Join-Path $RuntimeRoot "connector-windows-install.state"
+if ($null -eq $existingTask) {
+    Write-Utf8NoBom $installStatePath "pending"
+    Protect-FileForCurrentAccount $installStatePath $currentIdentity
+}
+
 if ($null -ne $existingTask -and $existingTask.State -eq "Running") {
     Stop-ScheduledTask -TaskName $TaskName
     for ($attempt = 0; $attempt -lt 30; $attempt++) {
@@ -257,6 +263,8 @@ try {
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($accountPassword)
     $plainPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
     Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -User $currentIdentity -Password $plainPassword -RunLevel Highest -Force | Out-Null
+    Write-Utf8NoBom $installStatePath "installed"
+    Protect-FileForCurrentAccount $installStatePath $currentIdentity
 } finally {
     $plainPassword = $null
     if ($bstr -ne [IntPtr]::Zero) {
