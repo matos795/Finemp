@@ -171,3 +171,32 @@ export function deleteFinancialEntry(
         },
     )
 }
+
+/** Recibo de `POST …/financial-entry-series/monthly`: ocorrências na ordem do calendário. */
+export interface FinancialEntrySeriesReceipt {
+    companyId: string
+    commandId: string
+    seriesId: string
+    items: { entryId: string; version?: number }[]
+}
+
+/**
+ * `POST …/financial-entry-series/monthly` (#607): cria de 2 a 120 lançamentos
+ * mensais com os mesmos valores; o backend gera o calendário (documento,
+ * competência e vencimento avançam; pagamento só na primeira ocorrência).
+ */
+export function createMonthlyFinancialEntrySeries(
+    companyId: string,
+    quantity: number,
+    values: FinancialEntryCommandValues,
+    idempotencyKey: string,
+): Promise<FinancialEntrySeriesReceipt> {
+    return apiRequest<FinancialEntrySeriesReceipt>(
+        `/api/companies/${encodeURIComponent(companyId)}/financial-entry-series/monthly`,
+        {
+            method: "POST",
+            headers: { "Idempotency-Key": idempotencyKey },
+            body: JSON.stringify({ quantity, values }),
+        },
+    )
+}
