@@ -33,8 +33,41 @@ function describeConnectorError(error: unknown) {
     return "Não foi possível concluir a operação do FINEMP Connector."
 }
 
+type ConnectorCredentialState = "ACTIVE" | "EXPIRED" | "REVOKED"
+
+function credentialState(
+    credential: ConnectorCredential,
+    now = Date.now(),
+): ConnectorCredentialState {
+    if (credential.revokedAt) return "REVOKED"
+
+    const expiresAt = Date.parse(credential.expiresAt)
+    return Number.isFinite(expiresAt) && expiresAt > now
+        ? "ACTIVE"
+        : "EXPIRED"
+}
+
 function credentialStatus(credential: ConnectorCredential) {
-    return credential.revokedAt ? "Revogada" : "Ativa"
+    return switchCredentialState(credentialState(credential), {
+        ACTIVE: "Ativa",
+        EXPIRED: "Expirada",
+        REVOKED: "Revogada",
+    })
+}
+
+function credentialBadgeClass(credential: ConnectorCredential) {
+    return switchCredentialState(credentialState(credential), {
+        ACTIVE: "badge b-ok",
+        EXPIRED: "badge b-gold",
+        REVOKED: "badge b-neu",
+    })
+}
+
+function switchCredentialState<T>(
+    state: ConnectorCredentialState,
+    values: Record<ConnectorCredentialState, T>,
+): T {
+    return values[state]
 }
 
 function SetupStep({
@@ -92,7 +125,12 @@ export function ConnectorAdministrationSection({
         ),
         [credentials, selectedSourceId],
     )
-    const activeCredential = sourceCredentials.find((credential) => !credential.revokedAt)
+    const activeCredential = sourceCredentials.find(
+        (credential) => credentialState(credential) === "ACTIVE",
+    )
+    const expiredCredential = sourceCredentials.find(
+        (credential) => credentialState(credential) === "EXPIRED",
+    )
     const hasQuestorCode = Boolean(selectedSource?.externalReference?.trim())
 
     async function refreshSources() {
@@ -204,7 +242,13 @@ export function ConnectorAdministrationSection({
                     number={3}
                     title="Credencial do Connector"
                     done={Boolean(activeCredential)}
-                    note={activeCredential ? "Credencial ativa." : "Emita a credencial desta fonte."}
+                    note={
+                        activeCredential
+                            ? "Credencial ativa."
+                            : expiredCredential
+                                ? "Credencial expirada. Rotacione para renovar o acesso."
+                                : "Emita a credencial desta fonte."
+                    }
                 />
             </div>
 
@@ -458,6 +502,14 @@ export function ConnectorAdministrationSection({
                             Emitir credencial do Connector
                         </button>
 
+                        {expiredCredential ? (
+                            <div className="alert w" style={{ marginTop: 12 }}>
+                                <b>A credencial desta fonte expirou.</b>{" "}
+                                Use <b>Rotacionar</b> abaixo para gerar um novo segredo e renovar a validade.
+                                O perfil local deverá receber o novo segredo.
+                            </div>
+                        ) : null}
+
                         <div className="tblwrap" style={{ marginTop: 12 }}>
                             <table>
                                 <thead>
@@ -474,11 +526,7 @@ export function ConnectorAdministrationSection({
                                             <td>{credential.label}</td>
                                             <td>
                                                 <span
-                                                    className={
-                                                        credential.revokedAt
-                                                            ? "badge b-neu"
-                                                            : "badge b-ok"
-                                                    }
+                                                    className={credentialBadgeClass(credential)}
                                                 >
                                                     {credentialStatus(credential)}
                                                 </span>
