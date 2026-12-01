@@ -259,6 +259,8 @@ O fluxo assistido não reimplementa Task Scheduler, ACL, DPAPI, cópia de runtim
 
 Quando um runtime já está instalado, o Manager não oferece reinstalação automática/destrutiva. Atualização de JAR/configuração/segredos continua usando o procedimento explícito de rotação abaixo.
 
+Na primeira instalação, o installer grava o marcador não sensível `connector-windows-install.state` como `pending` antes de registrar a Scheduled Task e só troca para `installed` após `Register-ScheduledTask` concluir. Se a senha Windows for recusada ou a instalação falhar nesse intervalo, o Manager volta a tratar o estado como **Não instalado** e permite repetir a instalação sem apagar arquivos manualmente. Instalações antigas sem esse marcador continuam conservadoras e nunca são consideradas reinstaláveis apenas porque o status não pôde ser consultado.
+
 A instalação manual por PowerShell documentada acima permanece suportada e é a referência para diagnóstico/rollback.
 
 ### Controle
