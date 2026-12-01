@@ -1,0 +1,121 @@
+import { afterEach, test } from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import {
+  SYNC_STATUS_FILTERS,
+  attemptStatusLabel,
+  canCancelRun,
+  cancelRunError,
+  eventActorLabel,
+  syncFailureLabel,
+  syncSourceOptions,
+} from "../src/features/accounting-area/lib/sync-history.ts"
+import {
+  cancelSyncRun,
+  listSourceSyncRuns,
+  listSyncRunAttempts,
+  listSyncRunEvents,
+} from "../src/features/accounting-area/api/accounting-area-api.ts"
+import { findAccountingScreenById } from "../src/features/accounting-area/lib/accounting-screens.ts"
+
+// #581: histórico de sincronizações por fonte com os contratos oficiais de SyncRun.
+
+const originalFetch = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = originalFetch
+})
+
+function read(path) {
+  return readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8")
+}
+
+function capture(body = { items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }) {
+  const calls = []
+  globalThis.fetch = async (path, init) => {
+    calls.push({ path, method: init?.method ?? "GET" })
+    return init?.method === "DELETE" ? new Response(null, { status: 204 }) : Response.json(body)
+  }
+  return calls
+}
+
+test("history API uses the official SyncRun endpoints and omits an empty status filter", async () => {
+  const calls = capture()
+
+  await listSourceSyncRuns("s1", { status: null, page: 2, size: 20 })
+  await listSourceSyncRuns("s1", { status: "FAILED", page: 0, size: 20 })
+  await listSyncRunEvents("s1", "r1")
+  await listSyncRunAttempts("s1", "r1")
+  await cancelSyncRun("s1", "r1")
+
+  const first = new URL(calls[0].path, "http://x")
+  assert.equal(first.pathname, "/api/accounting-sources/s1/sync-runs")
+  assert.equal(first.searchParams.has("status"), false)
+  assert.equal(first.searchParams.get("page"), "2")
+  assert.equal(new URL(calls[1].path, "http://x").searchParams.get("status"), "FAILED")
+  assert.equal(new URL(calls[2].path, "http://x").pathname, "/api/accounting-sources/s1/sync-runs/r1/events")
+  assert.equal(new URL(calls[3].path, "http://x").pathname, "/api/accounting-sources/s1/sync-runs/r1/attempts")
+  assert.equal(calls[4].method, "DELETE")
+  assert.equal(new URL(calls[4].path, "http://x").pathname, "/api/accounting-sources/s1/sync-runs/r1")
+})
+
+test("only a run still waiting for the Connector can be cancelled (backend rule)", () => {
+  assert.equal(canCancelRun({ status: "REQUESTED" }), true)
+  for (const status of ["RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"]) {
+    assert.equal(canCancelRun({ status }), false, status)
+  }
+  assert.match(cancelRunError(409), /aguardando/i)
+  assert.match(cancelRunError(403), /QUESTOR_SYNC/)
+})
+
+test("failure codes get neutral labels and keep the raw code; unknown codes are not invented", () => {
+  assert.equal(syncFailureLabel("DATA_CONFLICT"), "conflito com dados já publicados (DATA_CONFLICT)")
+  assert.equal(syncFailureLabel("RESOURCE_LIMIT"), "volume acima do limite (RESOURCE_LIMIT)")
+  assert.equal(syncFailureLabel("NEW_CODE"), "falha (NEW_CODE)")
+  assert.equal(syncFailureLabel(null), "")
+})
+
+test("events and attempts are described without exposing identifiers", () => {
+  assert.equal(eventActorLabel("USER"), "Usuário")
+  assert.equal(eventActorLabel("CONNECTOR"), "FINEMP Connector")
+  assert.equal(eventActorLabel("SYSTEM"), "FINEMP")
+  assert.equal(attemptStatusLabel("EXPIRED"), "Interrompida (prazo expirado)")
+  assert.equal(attemptStatusLabel("SUCCEEDED"), "Concluída")
+})
+
+test("file-import sources have their own history and stay out of SyncRun history", () => {
+  const options = syncSourceOptions([
+    { accountingSourceId: "a", type: "QUESTOR", connectionMode: "CONNECTOR", active: true, latestRun: null, latestSucceededRun: null },
+    { accountingSourceId: "b", type: "FILE_IMPORT", connectionMode: "DIRECT", active: true, latestRun: null, latestSucceededRun: null },
+    { accountingSourceId: "c", type: "QUESTOR", connectionMode: "DIRECT", active: false, latestRun: null, latestSucceededRun: null },
+  ])
+  assert.deepEqual(options.map((option) => option.id), ["a", "c"])
+  assert.equal(options[0].label, "Questor · FINEMP Connector")
+  assert.equal(options[1].label, "Questor · Leitura direta · inativa")
+  assert.deepEqual(SYNC_STATUS_FILTERS.map((filter) => filter.value), [null, "REQUESTED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"])
+})
+
+test("the screen is a published FINEMP screen under Base contábil, wired to real data and actions", () => {
+  const screen = findAccountingScreenById("ctbsync")
+  assert.equal(screen.status, "available")
+  assert.equal(screen.path, "/contabilidade/central-de-fechamento/base-contabil/sincronizacoes")
+
+  const layout = read("features/accounting-area/components/accounting-area-layout.tsx")
+  assert.match(layout, /"ctbsync"/)
+  assert.match(layout, /SyncHistoryScreen/)
+
+  const page = read("features/accounting-area/pages/sync-history-screen.tsx")
+  const modal = read("features/accounting-area/components/sync-run-detail-modal.tsx")
+  assert.match(page, /listSourceSyncRuns\(/)
+  assert.match(page, /cancelSyncRun\(/)
+  assert.match(page, /window\.confirm\(/)
+  assert.match(page, /<Pager/)
+  assert.match(modal, /listSyncRunEvents\(/)
+  assert.match(modal, /listSyncRunAttempts\(/)
+  for (const source of [page, modal]) {
+    assert.doesNotMatch(source, /sincronizad[oa] até/i)
+    assert.doesNotMatch(source, /requestedByUserId|actorId/)
+    for (const match of source.matchAll(/<button\b[\s\S]*?>/g)) {
+      assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])
+    }
+  }
+})
