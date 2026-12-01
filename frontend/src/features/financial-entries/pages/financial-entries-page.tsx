@@ -13,6 +13,7 @@ import { FinancialEntriesTable } from "../components/financial-entries-table"
 import { FinancialEntryDialog } from "../components/financial-entry-dialog"
 import { FinancialEntryFilters } from "../components/financial-entry-filters"
 import { FinancialEntrySettlementDialog } from "../components/financial-entry-settlement-dialog"
+import { FinancialEntryWithholdingsModal } from "../components/financial-entry-withholdings-modal"
 import { FinancialOnboardingPanel } from "../components/financial-onboarding-panel"
 import { useFinancialEntries } from "../hooks/use-financial-entries"
 import { useFinancialEntryCatalogs } from "../hooks/use-financial-entry-catalogs"
@@ -54,6 +55,7 @@ type DialogState = { companyId: string } & (
     | { mode: "settle", entry: FinancialEntry }
     | { mode: "reverse", entry: FinancialEntry }
     | { mode: "delete", entry: FinancialEntry }
+    | { mode: "withholdings", entry: FinancialEntry }
 )
 
 const listErrorMessages = {
@@ -86,6 +88,9 @@ function FinancialEntriesCompanyPage() {
     const { selectedCompany, hasPermission } = useCompanyAccess()
     const companyId = selectedCompany?.id
     const canManage = canManageFinancialEntries(hasPermission)
+    const canViewWithholdings =
+        hasPermission("FINANCIAL_ENTRY_VIEW") ||
+        hasPermission("FINANCIAL_ENTRY_MANAGE")
 
     const [filter, setFilter] = useState<FinancialEntryFilter>(emptyFinancialEntryFilter)
     const [page, setPage] = useCompanyPage(companyId, JSON.stringify(filter))
@@ -237,6 +242,10 @@ function FinancialEntriesCompanyPage() {
                                 onEdit={(entry) => setDialog({ companyId: companyId!, mode: "edit", entry })}
                                 onSettle={(entry) => setDialog({ companyId: companyId!, mode: "settle", entry })}
                                 canReverse={(entry) => canReverseFinancialEntrySettlement(entry, hasPermission)}
+                                showWithholdings={canViewWithholdings}
+                                onWithholdings={(entry) =>
+                                    setDialog({ companyId: companyId!, mode: "withholdings", entry })
+                                }
                                 reversingId={reversingId}
                                 onReverse={(entry) => setDialog({ companyId: companyId!, mode: "reverse", entry })}
                                 canDelete={(entry) => canDeleteFinancialEntry(entry, hasPermission)}
@@ -282,6 +291,16 @@ function FinancialEntriesCompanyPage() {
                     busy={remove.isPending}
                     onConfirm={() => confirmDeletion(dialog.entry)}
                     onCancel={() => setDialog(null)}
+                />
+            ) : null}
+
+            {dialog?.mode === "withholdings" && companyId && dialog.companyId === companyId ? (
+                <FinancialEntryWithholdingsModal
+                    key={`withholdings-${dialog.entry.id}-${dialog.entry.version}`}
+                    companyId={companyId}
+                    entry={dialog.entry}
+                    canManage={canManage}
+                    onClose={() => setDialog(null)}
                 />
             ) : null}
 
