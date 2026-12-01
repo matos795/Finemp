@@ -328,7 +328,16 @@ export function DiagScreen(props: DiagScreenProps) {
                                 </tr>
                             </thead>
                             <tbody>
-                                <CheckRows checks={groups.inconsistencies} onResolve={(path) => navigate(path)} />
+                                <CheckRows
+                                    checks={groups.inconsistencies}
+                                    onResolve={(path) => {
+                                        const trialBalancePath = findAccountingScreenById("ctbbal")?.path
+                                        if (path === trialBalancePath) {
+                                            props.onCompetenceChange(range.to)
+                                        }
+                                        navigate(path)
+                                    }}
+                                />
                             </tbody>
                         </table>
                     </div>
