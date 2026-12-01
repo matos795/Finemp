@@ -43,7 +43,8 @@ test("withholdings modal exposes informed values without tax calculations", () =
   assert.match(modal, /Código do tributo/)
   assert.match(modal, /Referência documental/)
   assert.match(modal, /Histórico/)
-  assert.doesNotMatch(modal, /al[ií]quota|base de c[aá]lculo|percentual/i)
+  assert.match(modal, /não calcula alíquota/)
+  assert.doesNotMatch(modal, /parseFloat|Number\(|Math\./)
 })
 
 test("financial entries wire a real Retenções action", () => {
