@@ -144,7 +144,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                         <button
                             type="button"
                             className="btn primary"
-                            disabled={requestSync.isPending}
+                            disabled={requestSync.isPending || requestSync.isSuccess}
                             onClick={() => {
                                 setSyncMessage(null)
                                 requestSync.mutate()
@@ -237,6 +237,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                             onChange={(value) => {
                                 setChosenSource(value)
                                 setSyncMessage(null)
+                                requestSync.reset()
                                 setPage(0)
                             }}
                         />
@@ -250,6 +251,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                                     if (event.target.value) {
                                         props.onCompetenceChange(event.target.value)
                                         setSyncMessage(null)
+                                        requestSync.reset()
                                         setPage(0)
                                     }
                                 }}
