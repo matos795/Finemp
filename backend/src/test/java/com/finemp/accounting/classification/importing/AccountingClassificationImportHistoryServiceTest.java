@@ -48,8 +48,8 @@ class AccountingClassificationImportHistoryServiceTest {
     @Test
     void shouldRevertNewClassificationWhenAccountStillMatchesImportedState() {
         var batch = batch(AccountingClassificationImportBatchStatus.APPLIED);
-        var change = change(AccountingClassificationImportAction.CLASSIFIED, null, appliedId);
-        var current = currentClassification(appliedId);
+        var change = change(AccountingClassificationImportAction.CLASSIFIED, null, appliedId, appliedVersion);
+        var current = currentClassification(appliedId, appliedVersion);
 
         when(batches.findLockedByIdAndCompanyId(batchId, companyId)).thenReturn(Optional.of(batch));
         when(changes.findAllByBatchIdOrderById(batchId)).thenReturn(List.of(change));
@@ -69,7 +69,7 @@ class AccountingClassificationImportHistoryServiceTest {
     void shouldRestorePreviousClassificationForReclassifiedAccount() {
         UUID previousId = UUID.randomUUID();
         var batch = batch(AccountingClassificationImportBatchStatus.APPLIED);
-        var change = change(AccountingClassificationImportAction.RECLASSIFIED, previousId, appliedId);
+        var change = change(AccountingClassificationImportAction.RECLASSIFIED, previousId, appliedId, appliedVersion);
         var current = currentClassification(appliedId);
         var previous = mock(DreClassification.class);
         when(previous.getId()).thenReturn(previousId);
