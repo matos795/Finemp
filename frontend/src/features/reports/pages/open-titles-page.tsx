@@ -2,6 +2,8 @@ import { useState } from "react"
 import { Pager } from "../../../components/finemp/pager"
 import { Panel } from "../../../components/finemp/panel"
 import { QueryError } from "../../../components/finemp/query-error"
+import { useToast } from "../../../components/finemp/toast-context"
+import { downloadCsv } from "../../../lib/export/download-csv"
 import { useCompanyPage } from "../../../lib/api/use-company-page"
 import {
     formatExactCurrency,
@@ -19,6 +21,11 @@ import {
     useOpenTitlesList,
 } from "../hooks/use-open-titles"
 import { useOpenTitlesAging } from "../hooks/use-open-titles-aging"
+import {
+    loadOpenTitlesForExport,
+    openTitlesCsv,
+    openTitlesCsvFilename,
+} from "../lib/open-titles-export"
 import {
     agingBands,
     isOverdueBand,
@@ -60,7 +67,8 @@ const TITLES_PAGE_SIZE = 50
  * Relatórios › Contas a receber / a pagar em aberto (relRec/relPag do
  * protótipo). Totais, vencidos, a vencer em 30 dias, faixas, subtotais por
  * parceiro, dias de atraso e a lista vêm do backend. Percentuais, prazo
- * médio, centro de resultado e exportação seguem pendentes (PA13).
+ * médio e centro de resultado seguem pendentes (PA13). A exportação (.csv,
+ * #617) leva todos os títulos do filtro atual, como o servidor os envia.
  * "Receber"/"Pagar" abre a mesma baixa de Lançamentos (#330), só com
  * FINANCIAL_ENTRY_MANAGE; depois dela o relatório é recarregado.
  */
@@ -97,6 +105,8 @@ export function OpenTitlesPage({
     const [scope, setScope] = useState<AgingScope>("ALL")
     const [band, setBand] = useState<AgingBandCode | "">("")
     const [grouped, setGrouped] = useState(true)
+    const [exporting, setExporting] = useState(false)
+    const toast = useToast()
 
     const filter: OpenTitlesFilter = {
         direction,
@@ -159,6 +169,25 @@ export function OpenTitlesPage({
         overdueAmount !== undefined && /[1-9]/.test(overdueAmount)
 
     const active = grouped ? groups : list
+
+    async function exportCsv() {
+        if (!companyId) return
+
+        setExporting(true)
+
+        try {
+            const { titles, partnerNames } = await loadOpenTitlesForExport(companyId, filter)
+            downloadCsv(
+                openTitlesCsvFilename(direction, filter.asOf, filter.band),
+                openTitlesCsv(titles, partnerNames, isIncome),
+            )
+            toast(`${titles.length} título(s) exportado(s).`)
+        } catch {
+            toast("Não foi possível exportar os títulos. Tente novamente.", true)
+        } finally {
+            setExporting(false)
+        }
+    }
 
     const isEmpty = grouped
         ? groups.data?.items.length === 0
@@ -242,10 +271,11 @@ export function OpenTitlesPage({
                 <button
                     type="button"
                     className="btn sec sm"
-                    disabled
-                    title={PENDING_TITLE}
+                    disabled={!companyId || exporting}
+                    title="Todos os títulos do filtro atual, para abrir no Excel"
+                    onClick={() => void exportCsv()}
                 >
-                    Exportar (.xlsx)
+                    {exporting ? "Exportando…" : "Exportar (.csv)"}
                 </button>
 
                 <button
