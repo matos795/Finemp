@@ -1,4 +1,5 @@
 import { PlatformPermissionsEditor } from "../components/platform-permissions-editor"
+import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { hasPlatformAccess } from "../../auth/types/auth.types"
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -85,6 +86,36 @@ const COMPANY_PERMISSION_OPTIONS: Array<{
     { value: "EMPLOYEE_MANAGE", label: "Gestão de pessoas — gerenciar" },
 ]
 
+type HierarchyDeleteTarget =
+    | { kind: "firm"; id: string; label: string }
+    | { kind: "client"; id: string; label: string }
+    | null
+
+function SetupProgressCard({
+    step,
+    title,
+    value,
+    ready,
+}: {
+    step: number
+    title: string
+    value: string
+    ready: boolean
+}) {
+    return (
+        <div className="card">
+            <span className="lab">Etapa {step}</span>
+            <span className="val" style={{ fontSize: 16 }}>{title}</span>
+            <span className="note" style={{ marginTop: 6 }}>
+                <span className={ready ? "badge b-ok" : "badge b-neu"}>
+                    {ready ? "Pronto" : "Pendente"}
+                </span>{" "}
+                {value}
+            </span>
+        </div>
+    )
+}
+
 const READ_ONLY_PERMISSIONS = COMPANY_PERMISSION_OPTIONS
     .map((option) => option.value)
     .filter((permission) => permission.endsWith("_VIEW"))
@@ -135,6 +166,7 @@ export function PlatformAdminPage() {
     const [message, setMessage] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
+    const [deleteTarget, setDeleteTarget] = useState<HierarchyDeleteTarget>(null)
 
     const firmSelectionRequest = useRef(0)
     const clientSelectionRequest = useRef(0)
@@ -263,6 +295,10 @@ export function PlatformAdminPage() {
         }
     }
 
+    const selectedFirm = firms.find((firm) => firm.id === selectedFirmId)
+    const selectedClient = clients.find((client) => client.id === selectedClientId)
+    const selectedCompany = companies.find((company) => company.id === selectedCompanyId)
+
     function togglePermission(permission: CompanyPermission) {
         setPermissions((current) =>
             current.includes(permission)
@@ -278,11 +314,64 @@ export function PlatformAdminPage() {
                 automaticamente acesso financeiro a nenhuma empresa.
             </div>
 
+            <div className="panel" style={{ padding: 14 }}>
+                <div className="toolbar">
+                    <div className="l">
+                        <h3 style={{ margin: 0 }}>Onboarding da empresa</h3>
+                        <span className="tag est">siga da esquerda para a direita</span>
+                    </div>
+                </div>
+                <p className="help">
+                    Primeiro escolha o escritório, depois o cliente e a empresa. Só então conceda
+                    o acesso operacional e configure a fonte Questor/Connector.
+                </p>
+                <div className="cards">
+                    <SetupProgressCard
+                        step={1}
+                        title="Escritório"
+                        ready={Boolean(selectedFirmId && firmAccessReady)}
+                        value={
+                            selectedFirm
+                                ? firmAccessReady
+                                    ? selectedFirm.name
+                                    : `${selectedFirm.name} · falta acesso administrativo`
+                                : "Selecione ou crie um escritório."
+                        }
+                    />
+                    <SetupProgressCard
+                        step={2}
+                        title="Cliente"
+                        ready={Boolean(selectedClientId)}
+                        value={selectedClient?.name ?? "Escolha o cliente do escritório."}
+                    />
+                    <SetupProgressCard
+                        step={3}
+                        title="Empresa"
+                        ready={Boolean(selectedCompanyId)}
+                        value={selectedCompany?.legalName ?? "Escolha ou crie a empresa."}
+                    />
+                    <SetupProgressCard
+                        step={4}
+                        title="Acesso operacional"
+                        ready={Boolean(selectedCompanyId)}
+                        value={
+                            selectedCompanyId
+                                ? "Defina o perfil e as permissões abaixo."
+                                : "Disponível depois de selecionar a empresa."
+                        }
+                    />
+                </div>
+            </div>
+
             {message && <div className="alert i">{message}</div>}
             {error && <div className="alert e">{error}</div>}
 
             <section className="mbox">
                 <h2>1. Escritório contábil</h2>
+                <p className="help">
+                    O escritório é o nível administrativo superior. Selecione um existente ou crie
+                    um novo; sem acesso administrativo, Cliente e Empresa permanecem bloqueados.
+                </p>
 
                 <div className="fl">
                     <label htmlFor="firm-select">Escritório existente</label>
@@ -375,37 +464,13 @@ export function PlatformAdminPage() {
                             !selectedFirmId ||
                             clients.length > 0
                         }
-                        onClick={() => {
-                            if (!window.confirm(
-                                "Excluir o escritório selecionado? A operação só é permitida quando ele está vazio.",
-                            )) {
-                                return
-                            }
-
-                            void run(async () => {
-                                const deletedFirmId = selectedFirmId
-                                await deleteAccountingFirm(deletedFirmId)
-
-                                if (canViewFirms) {
-                                    const page = await listAccountingFirms()
-                                    setFirms(page.items)
-                                } else {
-                                    setFirms((current) =>
-                                        current.filter(
-                                            (firm) => firm.id !== deletedFirmId,
-                                        ),
-                                    )
-                                }
-
-                                setSelectedFirmId("")
-                                setSelectedClientId("")
-                                setSelectedCompanyId("")
-                                setClients([])
-                                setCompanies([])
-                                setFirmAccessReady(false)
-                                setMessage("Escritório vazio excluído.")
+                        onClick={() =>
+                            setDeleteTarget({
+                                kind: "firm",
+                                id: selectedFirmId,
+                                label: selectedFirm?.name ?? "escritório selecionado",
                             })
-                        }}
+                        }
                     >
                         Excluir escritório vazio
                     </button>
@@ -414,6 +479,9 @@ export function PlatformAdminPage() {
 
             <section className="mbox">
                 <h2>2. Cliente</h2>
+                <p className="help">
+                    O cliente agrupa uma ou mais empresas atendidas pelo escritório selecionado.
+                </p>
 
                 <div className="fl">
                     <label htmlFor="client-select">Cliente existente</label>
@@ -469,28 +537,13 @@ export function PlatformAdminPage() {
                         !firmAccessReady ||
                         companies.length > 0
                     }
-                    onClick={() => {
-                        if (!window.confirm(
-                            "Excluir o cliente selecionado? A operação só é permitida quando ele não possui empresas.",
-                        )) {
-                            return
-                        }
-
-                        void run(async () => {
-                            const deletedClientId = selectedClientId
-                            await deleteClient(
-                                selectedFirmId,
-                                deletedClientId,
-                            )
-
-                            const page = await listClients(selectedFirmId)
-                            setClients(page.items)
-                            setSelectedClientId("")
-                            setSelectedCompanyId("")
-                            setCompanies([])
-                            setMessage("Cliente vazio excluído.")
+                    onClick={() =>
+                        setDeleteTarget({
+                            kind: "client",
+                            id: selectedClientId,
+                            label: selectedClient?.name ?? "cliente selecionado",
                         })
-                    }}
+                    }
                 >
                     Excluir cliente vazio
                 </button>
@@ -498,6 +551,10 @@ export function PlatformAdminPage() {
 
             <section className="mbox">
                 <h2>3. Empresa</h2>
+                <p className="help">
+                    A empresa é o CNPJ que usará os módulos operacionais do FINEMP. Depois de criar,
+                    conceda o acesso da etapa 4 antes de configurar Questor/Connector.
+                </p>
 
                 <div className="fl">
                     <label htmlFor="company-select">Empresa existente</label>
@@ -572,6 +629,10 @@ export function PlatformAdminPage() {
 
             <section className="mbox">
                 <h2>4. Meu acesso operacional à empresa</h2>
+                <p className="help">
+                    Escolha o perfil e as permissões que seu usuário terá dentro da empresa selecionada.
+                    Isso é separado do acesso administrativo ao escritório.
+                </p>
 
                 <div className="fl">
                     <label htmlFor="company-role">Perfil</label>
@@ -691,6 +752,55 @@ export function PlatformAdminPage() {
                 companyId={selectedCompanyId}
                 firmAccessReady={firmAccessReady}
             />
+
+            {deleteTarget ? (
+                <ConfirmDialog
+                    title={deleteTarget.kind === "firm" ? "Excluir escritório vazio?" : "Excluir cliente vazio?"}
+                    message={
+                        deleteTarget.kind === "firm"
+                            ? `O escritório "${deleteTarget.label}" só será excluído se não possuir clientes. Esta ação não afeta outros escritórios.`
+                            : `O cliente "${deleteTarget.label}" só será excluído se não possuir empresas. Esta ação não afeta outros clientes.`
+                    }
+                    confirmLabel="Excluir"
+                    busy={busy}
+                    onCancel={() => setDeleteTarget(null)}
+                    onConfirm={() => {
+                        const target = deleteTarget
+                        setDeleteTarget(null)
+                        void run(async () => {
+                            if (target.kind === "firm") {
+                                await deleteAccountingFirm(target.id)
+
+                                if (canViewFirms) {
+                                    const page = await listAccountingFirms()
+                                    setFirms(page.items)
+                                } else {
+                                    setFirms((current) =>
+                                        current.filter((firm) => firm.id !== target.id),
+                                    )
+                                }
+
+                                setSelectedFirmId("")
+                                setSelectedClientId("")
+                                setSelectedCompanyId("")
+                                setClients([])
+                                setCompanies([])
+                                setFirmAccessReady(false)
+                                setMessage("Escritório vazio excluído.")
+                                return
+                            }
+
+                            await deleteClient(selectedFirmId, target.id)
+                            const page = await listClients(selectedFirmId)
+                            setClients(page.items)
+                            setSelectedClientId("")
+                            setSelectedCompanyId("")
+                            setCompanies([])
+                            setMessage("Cliente vazio excluído.")
+                        })
+                    }}
+                />
+            ) : null}
 
             <section className="mbox">
                 <h2>Usuários da plataforma</h2>
