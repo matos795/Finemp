@@ -105,6 +105,57 @@ class ConnectorManagerProfileEditorTest {
     }
 
     @Test
+    void shouldRejectSourceAlreadyConfiguredWithWhitespace() throws Exception {
+        var source = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var config = directory.resolve("connector.properties");
+        Files.writeString(config, """
+                version=1
+                profiles=finemp
+                profile.finemp.source-id=11111111-1111-1111-1111-111111111111   
+                """);
+
+        assertThatThrownBy(() -> new ConnectorManagerProfileEditor().prepare(
+                config,
+                new ConnectorManagerAddProfileRequest(
+                        source,
+                        UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("already configured");
+    }
+
+    @Test
+    void shouldUseTemplateSourceWithWhitespace() throws Exception {
+        var templateSource = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var newSource = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        var config = directory.resolve("connector.properties");
+        Files.writeString(config, """
+                version=1
+                profiles=finemp
+                profile.finemp.source-id=11111111-1111-1111-1111-111111111111   
+                profile.finemp.origin=https://app.finemp.com.br
+                profile.finemp.credential-env=FINEMP_CONNECTOR_TOKEN
+                profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL
+                profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
+                profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
+                profile.finemp.identity-table=ESTAB
+                profile.finemp.identity-code-column=CODIGOEMPRESA
+                profile.finemp.identity-cnpj-column=CNPJ
+                """);
+
+        var change = new ConnectorManagerProfileEditor().prepare(
+                config,
+                new ConnectorManagerAddProfileRequest(
+                        newSource,
+                        templateSource,
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+
+        assertThat(change.propertiesContent())
+                .contains("profile.p222222222222.source-id=" + newSource)
+                .contains("profile.p222222222222.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL");
+    }
+
+    @Test
     void shouldRejectSourceAlreadyConfigured() throws Exception {
         var source = UUID.fromString("11111111-1111-1111-1111-111111111111");
         var config = directory.resolve("connector.properties");
