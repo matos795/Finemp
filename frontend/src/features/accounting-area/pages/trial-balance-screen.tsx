@@ -9,7 +9,7 @@ import { SourcePicker } from "../components/source-picker"
 import { useCompanySyncStatus, useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { effectiveSource, useAccountingSources } from "../hooks/use-accounting-sources"
 import type { AccountingScreen } from "../lib/accounting-screens"
-import { lastDayOf } from "../lib/accounting-period"
+import { lastDayOf, monthLabel } from "../lib/accounting-period"
 import { accountingV2Access, formatDay } from "../lib/accounting-v2"
 import { formatExactDecimal, isNegativeDecimal } from "../lib/exact-decimal"
 import { accountingQueryKey } from "../lib/query-keys"
@@ -222,7 +222,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                 </div>
             ) : (
                 <div className="empty">
-                    Nenhum Balancete publicado termina em {formatDay(props.competence)}. Escolha um dos
+                    Nenhum Balancete publicado termina em {monthLabel(props.competence)}. Escolha um dos
                     períodos publicados ou sincronize essa competência a partir do dia 1º.
                 </div>
             )
