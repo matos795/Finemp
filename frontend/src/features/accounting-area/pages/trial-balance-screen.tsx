@@ -5,6 +5,7 @@ import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { useAccountingContext } from "../accounting-context"
 import { getTrialBalance, getTrialBalancePeriods } from "../api/accounting-data-api"
 import { requestSourceSync } from "../api/accounting-area-api"
+import { MovementDrilldownModal, type MovementDrilldownAccount } from "../components/movement-drilldown-modal"
 import { SourcePicker } from "../components/source-picker"
 import { useCompanySyncStatus, useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { effectiveSource, useAccountingSources } from "../hooks/use-accounting-sources"
@@ -54,6 +55,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
     const [syncFeedback, setSyncFeedback] = useState<{ selectionKey: string; text: string } | null>(null)
     const [page, setPage] = useState(0)
     const [chosenPeriod, setChosenPeriod] = useState<string | null>(null)
+    const [drilldown, setDrilldown] = useState<MovementDrilldownAccount | null>(null)
 
     const periods = useQuery({
         queryKey: accountingQueryKey(userId, "trial-balance-periods", companyId, sourceId),
@@ -263,6 +265,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                                 <th className="r">Crédito</th>
                                 <th className="r">Movimento</th>
                                 <th className="r">Saldo atual</th>
+                                <th>Ações</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -276,11 +279,27 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                                     <Money value={row.creditTotal} />
                                     <Money value={row.movement} />
                                     <Money value={row.closingBalance} />
+                                    <td>
+                                        <button
+                                            type="button"
+                                            className="lnk"
+                                            onClick={() =>
+                                                setDrilldown({
+                                                    accountId: row.accountId,
+                                                    accountingSourceId: sourceId as string,
+                                                    accountKey: row.classificationCode,
+                                                    description: row.description,
+                                                })
+                                            }
+                                        >
+                                            Movimentos
+                                        </button>
+                                    </td>
                                 </tr>
                             ))}
                             {data.items.length === 0 && (
                                 <tr>
-                                    <td colSpan={8} className="empty">
+                                    <td colSpan={9} className="empty">
                                         Balancete publicado sem contas para esta competência.
                                     </td>
                                 </tr>
@@ -314,6 +333,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                             onChange={(value) => {
                                 setChosenSource(value)
                                 setChosenPeriod(null)
+                                setDrilldown(null)
                                 setPage(0)
                             }}
                         />
@@ -327,6 +347,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                                     if (event.target.value) {
                                         props.onCompetenceChange(event.target.value)
                                         setChosenPeriod(null)
+                                        setDrilldown(null)
                                         setPage(0)
                                     }
                                 }}
@@ -340,6 +361,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                                 disabled={published.length === 0}
                                 onChange={(event) => {
                                     setChosenPeriod(event.target.value || null)
+                                    setDrilldown(null)
                                     setPage(0)
                                 }}
                             >
@@ -369,6 +391,15 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                 {targetSyncPanel}
                 {body}
             </div>
+
+            {drilldown && companyId && period && (
+                <MovementDrilldownModal
+                    companyId={companyId}
+                    account={drilldown}
+                    initialPeriod={{ startDate: period.startDate, endDate: period.endDate }}
+                    onClose={() => setDrilldown(null)}
+                />
+            )}
         </section>
     )
 }
