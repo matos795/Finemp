@@ -7,7 +7,6 @@ import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import javax.swing.BorderFactory;
@@ -147,41 +146,28 @@ final class ConnectorManagerAddCompanyDialog extends JDialog {
             return;
         }
 
-        UUID newSourceId;
-        try {
-            newSourceId = UUID.fromString(sourceId.getText().trim());
-        } catch (RuntimeException invalid) {
-            message.setText("Informe um ID de fonte FINEMP válido.");
-            sourceId.requestFocusInWindow();
-            return;
-        }
-
-        if (newSourceId.equals(selected.sourceId())) {
-            message.setText("A nova fonte deve ser diferente da fonte usada como modelo.");
-            sourceId.requestFocusInWindow();
-            return;
-        }
-
         char[] entered = credential.getPassword();
-        String secret;
-        try {
-            secret = new String(entered);
-        } finally {
-            Arrays.fill(entered, '\0');
-            credential.setText("");
-        }
-
         ConnectorManagerAddProfileRequest request;
         try {
-            request = new ConnectorManagerAddProfileRequest(
-                    newSourceId,
+            request = ConnectorManagerAddCompanyRequestFactory.create(
+                    sourceId.getText(),
                     selected.sourceId(),
-                    secret);
+                    entered);
         } catch (IllegalArgumentException invalid) {
-            message.setText("A credencial do Connector é inválida. Gere ou copie novamente pelo FINEMP.");
-            credential.requestFocusInWindow();
+            credential.setText("");
+            if (!looksLikeUuid(sourceId.getText())) {
+                message.setText("Informe um ID de fonte FINEMP válido.");
+                sourceId.requestFocusInWindow();
+            } else if (sourceId.getText().trim().equals(selected.sourceId().toString())) {
+                message.setText("A nova fonte deve ser diferente da fonte usada como modelo.");
+                sourceId.requestFocusInWindow();
+            } else {
+                message.setText("A credencial do Connector é inválida. Gere ou copie novamente pelo FINEMP.");
+                credential.requestFocusInWindow();
+            }
             return;
         }
+        credential.setText("");
 
         busy(true, "Validando e adicionando a empresa…");
         new SwingWorker<ConnectorManagerAddProfileResult, Void>() {
@@ -209,6 +195,16 @@ final class ConnectorManagerAddCompanyDialog extends JDialog {
                 }
             }
         }.execute();
+    }
+
+    private static boolean looksLikeUuid(String value) {
+        if (value == null) return false;
+        try {
+            UUID.fromString(value.trim());
+            return true;
+        } catch (RuntimeException invalid) {
+            return false;
+        }
     }
 
     private void busy(boolean busy, String status) {
