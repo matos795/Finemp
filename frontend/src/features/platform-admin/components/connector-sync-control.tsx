@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { ApiError } from "../../../lib/api/api-client"
+import { syncFailureLabel } from "../../../lib/sync/sync-failure-label"
 import {
     listSyncRuns,
     requestInitialSyncRun,
@@ -196,7 +197,7 @@ export function ConnectorSyncControl({
                                         {statusLabel(syncRun.status)}
                                     </span>
                                     {syncRun.failureCode ? (
-                                        <div className="help">{syncRun.failureCode}</div>
+                                        <div className="help">{syncFailureLabel(syncRun.failureCode)}</div>
                                     ) : null}
                                 </td>
                                 <td>{syncRun.readCount ?? "—"}</td>
