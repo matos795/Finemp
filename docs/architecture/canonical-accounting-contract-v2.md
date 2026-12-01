@@ -15,6 +15,26 @@ Convenções:
 - **PROPOSTA** — decisão deste documento.
 - **ABERTO** — continua sem evidência ou sem decisão.
 
+> **Atualização de implementação — #561 / V62**
+>
+> Esta especificação nasceu antes da implementação do C2 e preserva a evidência histórica que levou ao contrato.
+> Depois da homologação real, ficou explícita a diferença entre **fatos de identidade estável** e
+> **agregados calculados pela origem**:
+>
+> - `MOVEMENTS`: mesma identidade `(sourceEntryKey, side)` com conta, data ou valor divergente continua
+>   `DATA_CONFLICT` (fail-closed);
+> - `DAILY_TOTALS`, `MONTHLY_TOTALS` e `TRIAL_BALANCE`: uma nova SyncRun pode legitimamente alterar o
+>   estado da origem. A publicação cria uma nova revisão auditável do escopo, marca a anterior como
+>   superseded e mantém somente a revisão vigente nas APIs;
+> - replay numericamente idêntico é idempotente e não cria revisão;
+> - desaparecimento de uma linha agregada na nova leitura remove essa linha apenas da **visão vigente**;
+>   a revisão anterior permanece no histórico;
+> - congelamento de período continua separado e **não** é inferido pelo versionamento;
+> - O3 permanece aberto para **edição/exclusão de movimentos individuais**, não para revisão de agregados.
+>
+> Portanto, referências antigas abaixo a “conflito continua falha fechada” devem ser lidas no contexto de
+> movimentos/fatos de identidade estável. Para agregados calculados pela origem, prevalece a decisão #561.
+
 ## 1. Evidência base
 
 Instalação Questor real: Firebird 2.5.8, sessão somente leitura, uma empresa. Detalhes nos comentários da #457.
@@ -313,7 +333,7 @@ O catálogo é capability opcional (`ORIGIN_CATALOG`). Sem permissão de leitura
 | Operação | `operationGroupKey` (`CHAVEORIGEM`), atributo de agrupamento | PROPOSTA; não é identidade |
 | Transação | `transactionKey` (`TRANSCTB`), opcional | PROPOSTA |
 | Totais D/C | `(source, estab, conta, dia/mês, entryType)` | PROPOSTA; unicidade da origem ABERTA |
-| Alteração na origem | v1: mesma chave + conteúdo diferente → `DATA_CONFLICT` (falha fechada) | Mantido até O3 |
+| Alteração na origem | Movimento: mesma chave + conteúdo financeiro diferente → `DATA_CONFLICT` (falha fechada). Agregados D/C e Balancete usam revisões auditáveis (#561) | O3 continua aberto para edição/exclusão de movimentos |
 | Exclusão na origem | Sem estratégia. `LCTOCTBEXCLUIDO` existe, mas tem zero linhas | **ABERTO (O3)**: sem tombstone, sem delete |
 | Metadados em linha já publicada (v1) | **Anexo único:** se o núcleo é idêntico e o metadado está ausente, grava; se já existe e difere → `DATA_CONFLICT` | PROPOSTA |
 
@@ -436,9 +456,10 @@ A correção mínima de #449 **não** faz parte desta fase. É a primeira PR do 
 
 ## 11. Deliberadamente aberto
 
-- **O3 — alteração/exclusão na origem.**
+- **O3 — alteração/exclusão de movimentos individuais na origem.**
   - Não há dados em `LCTOCTBEXCLUIDO` nem semântica confirmada de `DATAHORALCTOCTB`.
-  - Sem tombstone, delete ou sync incremental. Conflito continua falha fechada.
+  - Sem tombstone, delete ou sync incremental para `MOVEMENTS`; conflito financeiro de mesma identidade continua falha fechada.
+  - Isso não se aplica aos agregados calculados pela origem: `DAILY_TOTALS`, `MONTHLY_TOTALS` e `TRIAL_BALANCE` são revisionados conforme #561.
 - **Significado dos códigos** `TIPOCONTA` (inferido, não documentado), `TIPOCONTACALC`, `NATURSALDO`, `CTRLSALDO`, `EMITIRBALANCO`, `TIPOLANCAMENTO` (só `LN`) e `ORIGEMDADO` (só `1`).
 - **Saldo inicial/final:** não há coluna de saldo; só totais D/C. Qualquer saldo exige fórmula e início de escrituração comprovados.
 - **Encerramento:** nenhum identificador comprovado. Não classificar por 31/12, `FP`, origem ou lote.
