@@ -349,20 +349,10 @@ public final class CanonicalV2BatchValidator {
             validateAmount(row.closingBalance());
 
             var previous = unique.putIfAbsent(row.sourceAccountId(), row);
-            if (previous != null && !sameTrialBalanceRow(previous, row)) {
-                throw conflict();
+            if (previous != null) {
+                throw invalid();
             }
         }
-    }
-
-    private static boolean sameTrialBalanceRow(
-            CanonicalTrialBalanceRow first,
-            CanonicalTrialBalanceRow second) {
-        return sameAmount(first.openingBalance(), second.openingBalance())
-                && sameAmount(first.debitTotal(), second.debitTotal())
-                && sameAmount(first.creditTotal(), second.creditTotal())
-                && sameAmount(first.movement(), second.movement())
-                && sameAmount(first.closingBalance(), second.closingBalance());
     }
 
     private static void validateOriginCatalog(
