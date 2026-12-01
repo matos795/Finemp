@@ -364,3 +364,16 @@ test("file import makes the active company explicit and never offers upload with
   assert.match(screen, /Selecione uma empresa para importar o Razão/)
   assert.match(screen, /company && canImport && sourceId !== null/)
 })
+
+
+test("ledger import uses the reusable clickable upload field", () => {
+  const screen = read("features/accounting-area/pages/file-import-screen.tsx")
+  const upload = read("components/finemp/file-upload-field.tsx")
+
+  assert.match(screen, /FileUploadField/)
+  assert.match(screen, /label="Arquivo do Razão"/)
+  assert.match(screen, /Razão Analítico em \.xls/)
+  assert.doesNotMatch(screen, /type="file"/)
+  assert.match(upload, /useEffect/)
+  assert.match(upload, /inputRef\.current\.value = ""/)
+})
