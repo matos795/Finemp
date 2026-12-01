@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Pager } from "../../../components/finemp/pager"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
@@ -46,6 +46,9 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
     const [syncMessage, setSyncMessage] = useState<string | null>(null)
     const [page, setPage] = useState(0)
     const period = totalsPeriod(props.competence, props.competence)
+    const selectionKey = `${sourceId ?? ""}|${period.startDate}|${period.endDate}`
+    const selectionKeyRef = useRef(selectionKey)
+    selectionKeyRef.current = selectionKey
 
     const trialBalance = useQuery({
         queryKey: accountingQueryKey(
@@ -70,20 +73,29 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
     })
 
     const requestSync = useMutation({
-        mutationFn: () =>
+        mutationFn: (submitted: {
+            sourceId: string
+            startDate: string
+            endDate: string
+            selectionKey: string
+        }) =>
             requestSourceSync(
-                sourceId as string,
-                period.startDate,
-                period.endDate,
+                submitted.sourceId,
+                submitted.startDate,
+                submitted.endDate,
                 crypto.randomUUID(),
             ),
-        onSuccess: async () => {
-            setSyncMessage("Sincronização solicitada. O Connector poderá assumir a competência no próximo ciclo.")
+        onSuccess: async (_response, submitted) => {
+            if (selectionKeyRef.current === submitted.selectionKey) {
+                setSyncMessage("Sincronização solicitada. O Connector poderá assumir a competência no próximo ciclo.")
+            }
             await queryClient.invalidateQueries({
                 queryKey: accountingQueryKey(userId, "sync-status", companyId),
             })
         },
-        onError: (error) => {
+        onError: (error, submitted) => {
+            if (selectionKeyRef.current !== submitted.selectionKey) return
+
             const status = apiErrorStatus(error)
             setSyncMessage(
                 status === 409
@@ -147,7 +159,12 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                             disabled={requestSync.isPending || requestSync.isSuccess}
                             onClick={() => {
                                 setSyncMessage(null)
-                                requestSync.mutate()
+                                requestSync.mutate({
+                                    sourceId: sourceId as string,
+                                    startDate: period.startDate,
+                                    endDate: period.endDate,
+                                    selectionKey,
+                                })
                             }}
                         >
                             {requestSync.isPending ? "Solicitando…" : "Sincronizar competência"}
