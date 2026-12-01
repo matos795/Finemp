@@ -1,5 +1,6 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { useSearchParams } from "react-router"
 import { Pager } from "../../../components/finemp/pager"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { useAccountingContext } from "../accounting-context"
@@ -11,6 +12,7 @@ import { SourcePicker } from "../components/source-picker"
 import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { effectiveSource, useAccountingSources } from "../hooks/use-accounting-sources"
 import { useOriginCatalogs } from "../hooks/use-origin-catalogs"
+import { accountFilterLabel, readLedgerParams } from "../lib/account-ledger"
 import type { AccountingScreen } from "../lib/accounting-screens"
 import { accountingV2Access, defaultMonthRange, formatDay, formatInstant, totalsPeriod } from "../lib/accounting-v2"
 import { formatExactDecimal, isNegativeDecimal } from "../lib/exact-decimal"
@@ -46,10 +48,33 @@ export function MovementsScreen(props: MovementsScreenProps) {
     const companyId = company?.companyId ?? null
     const access = accountingV2Access(companyGrant?.permissions ?? [])
     const sources = useAccountingSources(companyId, companyGrant?.permissions ?? [])
+    // Razão por conta (#583): conta e fonte vêm da URL para abrir a partir de outras telas.
+    const [searchParams, setSearchParams] = useSearchParams()
+    const ledger = readLedgerParams(searchParams)
+    // Só vale filtro de conta de uma fonte desta empresa (URL antiga de outra empresa não filtra).
+    const sourceKnown = ledger.sourceId !== null && sources.options.some((option) => option.id === ledger.sourceId)
+    const accountId = sourceKnown ? ledger.accountId : null
+    // Filtro na URL ainda não confirmado (fontes carregando ou com falha): não consulta sem a conta.
+    const ledgerPending = ledger.accountId !== null && !sourceKnown
+    const [accountLabel, setAccountLabel] = useState<{ accountId: string; label: string | null } | null>(null)
     const [chosenSource, setChosenSource] = useState<string | null>(null)
-    const sourceId = effectiveSource(sources.options, chosenSource)
+    // A fonte da URL (razão da conta) prevalece: Voltar/Avançar do navegador restauram conta e fonte juntas.
+    const sourceId = effectiveSource(sources.options, ledger.sourceId ?? chosenSource)
     const [chosenRange, setRange] = useState<{ from: string; to: string } | null>(null)
-    const [page, setPage] = useState(0)
+    // A página pertence ao filtro: outra conta/fonte (inclusive por Voltar/Avançar) começa na página 1.
+    const filterKey = `${accountId ?? "-"}|${sourceId ?? "-"}`
+    const [pageState, setPageState] = useState({ key: filterKey, page: 0 })
+    const page = pageState.key === filterKey ? pageState.page : 0
+    const setPage = (next: number) => setPageState({ key: filterKey, page: next })
+
+    // Conta/fonte que não pertencem às fontes desta empresa saem da URL.
+    useEffect(() => {
+        if (!sources.loaded || sourceKnown || (ledger.accountId === null && ledger.sourceId === null)) return
+        const next = new URLSearchParams(searchParams)
+        next.delete("conta")
+        next.delete("fonte")
+        setSearchParams(next, { replace: true })
+    }, [sources.loaded, sourceKnown, ledger.accountId, ledger.sourceId, searchParams, setSearchParams])
     const [open, setOpen] = useState<string | null>(null)
     const [composition, setComposition] = useState<MovementItem | null>(null)
     // Mesma chave do CoverageStatus: uma só consulta para a faixa e o período inicial.
@@ -63,17 +88,24 @@ export function MovementsScreen(props: MovementsScreenProps) {
     const period = totalsPeriod(range.from, range.to)
 
     const movements = useQuery({
-        queryKey: accountingQueryKey(userId, "movements", companyId, "v2", sourceId, period.startDate, period.endDate, page),
+        queryKey: accountingQueryKey(
+            userId, "movements", companyId, "v2", sourceId, accountId, period.startDate, period.endDate, page,
+        ),
         queryFn: () =>
             searchMovements(companyId as string, {
+                accountId: accountId ?? undefined,
                 accountingSourceId: sourceId ?? undefined,
                 startDate: period.startDate,
                 endDate: period.endDate,
                 page,
                 size: PAGE_SIZE,
             }),
-        enabled: companyId !== null && access.ledger && period.valid && !sources.loading && !coverage.isLoading,
-        placeholderData: (previous) => previous,
+        enabled:
+            companyId !== null && access.ledger && period.valid && !sources.loading && !coverage.isLoading && !ledgerPending,
+        // Só mantém a página anterior para a mesma fonte e conta (ex.: troca de página ou período);
+        // outra conta nunca exibe linhas/totais do filtro anterior como se fossem dela.
+        placeholderData: (previous, previousQuery) =>
+            previousQuery?.queryKey[5] === sourceId && previousQuery?.queryKey[6] === accountId ? previous : undefined,
         retry: false,
     })
 
@@ -90,6 +122,32 @@ export function MovementsScreen(props: MovementsScreenProps) {
         [movements.data],
     )
     const catalogs = useOriginCatalogs(companyId, pageSources, access.ledger)
+
+    function filterAccount(item: MovementItem | null) {
+        const next = new URLSearchParams(searchParams)
+
+        if (item) {
+            next.set("conta", item.accountId)
+            next.set("fonte", item.accountingSourceId)
+            setAccountLabel({ accountId: item.accountId, label: accountFilterLabel([item], item.accountId) })
+        } else {
+            next.delete("conta")
+            next.delete("fonte")
+            setAccountLabel(null)
+            // Ao remover o filtro, continua na mesma fonte da conta.
+            if (ledger.sourceId) setChosenSource(ledger.sourceId)
+        }
+
+        setSearchParams(next)
+        setPage(0)
+        setOpen(null)
+    }
+
+    const filterLabel =
+        accountId === null
+            ? null
+            : ((accountLabel?.accountId === accountId ? accountLabel.label : null) ??
+              accountFilterLabel(movements.data?.items ?? [], accountId))
 
     function changeRange(next: { from: string; to: string }) {
         setRange(next)
@@ -109,7 +167,16 @@ export function MovementsScreen(props: MovementsScreenProps) {
         )
     } else if (!period.valid) {
         body = <div className="empty">O início deve ser anterior ao fim.</div>
-    } else if (movements.isLoading || sources.loading || coverage.isLoading) {
+    } else if (ledgerPending && sources.failed) {
+        body = (
+            <div className="empty">
+                Não foi possível confirmar a fonte contábil da conta.{" "}
+                <button type="button" className="lnk" onClick={() => sources.retry()}>
+                    Tentar de novo
+                </button>
+            </div>
+        )
+    } else if (movements.isLoading || sources.loading || coverage.isLoading || ledgerPending) {
         body = <div className="empty">Carregando…</div>
     } else if (movements.isError) {
         body = (
@@ -162,6 +229,16 @@ export function MovementsScreen(props: MovementsScreenProps) {
                                             >
                                                 {open === item.id ? "Ocultar" : "Detalhes"}
                                             </button>
+                                            {accountId !== item.accountId && (
+                                                <button
+                                                    type="button"
+                                                    className="btn sq"
+                                                    title="Lançamentos desta conta no período, com os totais da conta"
+                                                    onClick={() => filterAccount(item)}
+                                                >
+                                                    Razão da conta
+                                                </button>
+                                            )}
                                             <button
                                                 type="button"
                                                 className="btn sq"
@@ -187,7 +264,9 @@ export function MovementsScreen(props: MovementsScreenProps) {
                             {data.items.length === 0 && (
                                 <tr>
                                     <td colSpan={7} className="empty">
-                                        Sem lançamentos importados no período.
+                                        {accountId
+                                            ? "Sem lançamentos importados lançados diretamente nesta conta no período."
+                                            : "Sem lançamentos importados no período."}
                                     </td>
                                 </tr>
                             )}
@@ -195,7 +274,10 @@ export function MovementsScreen(props: MovementsScreenProps) {
                         {data.totalItems > 0 && (
                             <tfoot>
                                 <tr className="tot">
-                                    <td colSpan={4}>Totais do período ({data.totalItems} lançamentos)</td>
+                                    <td colSpan={4}>
+                                        {accountId ? "Totais da conta no período" : "Totais do período"} (
+                                        {data.totalItems} lançamentos)
+                                    </td>
                                     <Amount value={data.totals.debit} />
                                     <Amount value={data.totals.credit} />
                                     <td />
@@ -216,13 +298,15 @@ export function MovementsScreen(props: MovementsScreenProps) {
             <div className="panel">
                 <div className="toolbar">
                     <div className="l">
-                        <h3 style={{ margin: 0 }}>Lançamentos do período</h3>
+                        <h3 style={{ margin: 0 }}>{accountId ? "Razão da conta" : "Lançamentos do período"}</h3>
                     </div>
                     <div className="rr">
                         <SourcePicker
                             options={sources.options}
                             value={sourceId}
                             onChange={(value) => {
+                                // A conta pertence a uma fonte: trocar de fonte remove o filtro da URL.
+                                if (accountId || ledger.sourceId) filterAccount(null)
                                 setChosenSource(value)
                                 setPage(0)
                             }}
@@ -250,6 +334,15 @@ export function MovementsScreen(props: MovementsScreenProps) {
 
                 {company && access.ledger && sourceId !== null && (
                     <CoverageStatus companyId={company.companyId} accountingSourceId={sourceId} dataset="MOVEMENTS" />
+                )}
+
+                {company && access.ledger && accountId && (
+                    <div className="sub" role="status">
+                        Conta: <b>{filterLabel ?? "conta selecionada"}</b> ·{" "}
+                        <button type="button" className="lnk" onClick={() => filterAccount(null)}>
+                            Remover filtro
+                        </button>
+                    </div>
                 )}
 
                 {body}

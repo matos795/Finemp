@@ -10,6 +10,7 @@ import { SourcePicker } from "../components/source-picker"
 import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { effectiveSource, useAccountingSources } from "../hooks/use-accounting-sources"
 import { useDebounced } from "../hooks/use-debounced"
+import { ledgerLink } from "../lib/account-ledger"
 import type { AccountingScreen } from "../lib/accounting-screens"
 import { findAccountingScreenById } from "../lib/accounting-screens"
 import { accountingV2Access, chartUniverse } from "../lib/accounting-v2"
@@ -155,7 +156,17 @@ export function ChartScreen(props: ChartScreenProps) {
                                         <td>
                                             <InferredKind accountType={item.sourceCodes.accountType} />
                                         </td>
-                                        <td>
+                                        <td className="ctb-acts">
+                                            {access.ledger && (
+                                                <button
+                                                    type="button"
+                                                    className="btn sq"
+                                                    title="Lançamentos importados desta conta (razão da conta)"
+                                                    onClick={() => navigate(ledgerLink(item.accountId, data.accountingSourceId))}
+                                                >
+                                                    Movimentos
+                                                </button>
+                                            )}
                                             <button
                                                 type="button"
                                                 className="btn sq"
@@ -229,6 +240,7 @@ export function ChartScreen(props: ChartScreenProps) {
                             <tr>
                                 <th>Conta</th>
                                 <th>Classificação na DRE</th>
+                                {access.ledger && <th />}
                             </tr>
                         </thead>
                         <tbody>
@@ -245,11 +257,23 @@ export function ChartScreen(props: ChartScreenProps) {
                                             <span className="tag pend">Pendente</span>
                                         )}
                                     </td>
+                                    {access.ledger && (
+                                        <td className="ctb-acts">
+                                            <button
+                                                type="button"
+                                                className="btn sq"
+                                                title="Lançamentos importados desta conta (razão da conta)"
+                                                onClick={() => navigate(ledgerLink(account.accountId, account.accountingSourceId))}
+                                            >
+                                                Movimentos
+                                            </button>
+                                        </td>
+                                    )}
                                 </tr>
                             ))}
                             {data.items.length === 0 && (
                                 <tr>
-                                    <td colSpan={2} className="empty">
+                                    <td colSpan={access.ledger ? 3 : 2} className="empty">
                                         {search ? "Nenhuma conta para a busca." : "Nenhuma conta importada ainda."}
                                     </td>
                                 </tr>
