@@ -3,6 +3,11 @@ import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { ConnectorSyncControl } from "./connector-sync-control"
 import { ApiError } from "../../../lib/api/api-client"
 import {
+    connectorCredentialBadgeClass,
+    connectorCredentialState,
+    connectorCredentialStatus,
+} from "../lib/connector-credential-status"
+import {
     createAccountingSource,
     issueConnectorCredential,
     listAccountingSources,
@@ -31,10 +36,6 @@ function describeConnectorError(error: unknown) {
     }
 
     return "Não foi possível concluir a operação do FINEMP Connector."
-}
-
-function credentialStatus(credential: ConnectorCredential) {
-    return credential.revokedAt ? "Revogada" : "Ativa"
 }
 
 function SetupStep({
@@ -92,7 +93,12 @@ export function ConnectorAdministrationSection({
         ),
         [credentials, selectedSourceId],
     )
-    const activeCredential = sourceCredentials.find((credential) => !credential.revokedAt)
+    const activeCredential = sourceCredentials.find(
+        (credential) => connectorCredentialState(credential) === "ACTIVE",
+    )
+    const expiredCredential = sourceCredentials.find(
+        (credential) => connectorCredentialState(credential) === "EXPIRED",
+    )
     const hasQuestorCode = Boolean(selectedSource?.externalReference?.trim())
 
     async function refreshSources() {
@@ -204,7 +210,13 @@ export function ConnectorAdministrationSection({
                     number={3}
                     title="Credencial do Connector"
                     done={Boolean(activeCredential)}
-                    note={activeCredential ? "Credencial ativa." : "Emita a credencial desta fonte."}
+                    note={
+                        activeCredential
+                            ? "Credencial ativa."
+                            : expiredCredential
+                                ? "Credencial expirada. Rotacione para renovar o acesso."
+                                : "Emita a credencial desta fonte."
+                    }
                 />
             </div>
 
@@ -458,6 +470,14 @@ export function ConnectorAdministrationSection({
                             Emitir credencial do Connector
                         </button>
 
+                        {expiredCredential ? (
+                            <div className="alert w" style={{ marginTop: 12 }}>
+                                <b>A credencial desta fonte expirou.</b>{" "}
+                                Use <b>Rotacionar</b> abaixo para gerar um novo segredo e renovar a validade.
+                                O perfil local deverá receber o novo segredo.
+                            </div>
+                        ) : null}
+
                         <div className="tblwrap" style={{ marginTop: 12 }}>
                             <table>
                                 <thead>
@@ -474,13 +494,9 @@ export function ConnectorAdministrationSection({
                                             <td>{credential.label}</td>
                                             <td>
                                                 <span
-                                                    className={
-                                                        credential.revokedAt
-                                                            ? "badge b-neu"
-                                                            : "badge b-ok"
-                                                    }
+                                                    className={connectorCredentialBadgeClass(credential)}
                                                 >
-                                                    {credentialStatus(credential)}
+                                                    {connectorCredentialStatus(credential)}
                                                 </span>
                                             </td>
                                             <td>

@@ -12,6 +12,11 @@ import {
   rotateConnectorCredential,
   updateAccountingSourceExternalReference,
 } from "../src/features/platform-admin/api/platform-admin-api.ts"
+import {
+  connectorCredentialBadgeClass,
+  connectorCredentialState,
+  connectorCredentialStatus,
+} from "../src/features/platform-admin/lib/connector-credential-status.ts"
 
 const originalFetch = globalThis.fetch
 
@@ -318,4 +323,52 @@ test("connector onboarding is step-by-step and supports safe secret copy/revocat
   assert.doesNotMatch(section, /window\.confirm/)
   assert.match(section, /!hasQuestorCode/)
   assert.match(section, /Informe o código da empresa no Questor antes/)
+})
+
+
+test("connector credential status follows backend expiration semantics", () => {
+  const now = Date.parse("2026-12-01T20:00:00Z")
+  const active = {
+    expiresAt: "2026-12-02T20:00:00Z",
+    revokedAt: null,
+  }
+  const expired = {
+    expiresAt: "2026-12-01T19:59:59Z",
+    revokedAt: null,
+  }
+  const revoked = {
+    expiresAt: "2027-01-01T00:00:00Z",
+    revokedAt: "2026-12-01T19:00:00Z",
+  }
+
+  assert.equal(connectorCredentialState(active, now), "ACTIVE")
+  assert.equal(connectorCredentialStatus(active, now), "Ativa")
+  assert.equal(connectorCredentialBadgeClass(active, now), "badge b-ok")
+
+  assert.equal(connectorCredentialState(expired, now), "EXPIRED")
+  assert.equal(connectorCredentialStatus(expired, now), "Expirada")
+  assert.equal(connectorCredentialBadgeClass(expired, now), "badge b-gold")
+
+  assert.equal(connectorCredentialState(revoked, now), "REVOKED")
+  assert.equal(connectorCredentialStatus(revoked, now), "Revogada")
+  assert.equal(connectorCredentialBadgeClass(revoked, now), "badge b-neu")
+
+  assert.equal(
+    connectorCredentialState({ expiresAt: "invalid", revokedAt: null }, now),
+    "EXPIRED",
+  )
+})
+
+test("expired connector credential leaves onboarding pending and guides rotation", () => {
+  const section = readFileSync(
+    new URL("../src/features/platform-admin/components/connector-administration-section.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(section, /connectorCredentialState\(credential\) === "ACTIVE"/)
+  assert.match(section, /connectorCredentialState\(credential\) === "EXPIRED"/)
+  assert.match(section, /Credencial expirada\. Rotacione para renovar o acesso\./)
+  assert.match(section, /A credencial desta fonte expirou\./)
+  assert.match(section, /Use <b>Rotacionar<\/b>/)
+  assert.match(section, /connectorCredentialBadgeClass\(credential\)/)
 })
