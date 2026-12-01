@@ -396,6 +396,47 @@ class CanonicalV2DatasetStoreIntegrationTest {
     }
 
     @Test
+    void shouldDeduplicateEquivalentAggregateRowsByNumericMoneyValue() {
+        var fixture = fixture("REV-DUP");
+        var start = LocalDate.of(2026, 7, 1);
+        var end = LocalDate.of(2026, 7, 31);
+        var run = runningSyncRun(fixture.source(), start, end);
+
+        store.replaceDailyTotalsScope(
+                fixture.source().getId(),
+                start,
+                end,
+                run,
+                Instant.parse("2026-08-01T10:00:00Z"),
+                java.util.List.of(
+                        new CanonicalAccountDailyDebitCreditTotals(
+                                "1", "100", LocalDate.of(2026, 7, 10), "LN",
+                                new BigDecimal("10.0"), new BigDecimal("2.00")),
+                        new CanonicalAccountDailyDebitCreditTotals(
+                                "1", "100", LocalDate.of(2026, 7, 10), "LN",
+                                new BigDecimal("10.0000"), new BigDecimal("2.0000"))));
+
+        store.replaceMonthlyTotalsScope(
+                fixture.source().getId(),
+                start,
+                end,
+                run,
+                Instant.parse("2026-08-01T10:00:00Z"),
+                java.util.List.of(
+                        new CanonicalAccountMonthlyDebitCreditTotals(
+                                "1", "100", YearMonth.of(2026, 7), "LN",
+                                new BigDecimal("10.0"), new BigDecimal("2.00")),
+                        new CanonicalAccountMonthlyDebitCreditTotals(
+                                "1", "100", YearMonth.of(2026, 7), "LN",
+                                new BigDecimal("10.0000"), new BigDecimal("2.0000"))));
+
+        assertThat(dailyTotals.findAllByAccountingSourceIdAndDayBetweenAndSupersededAtIsNull(
+                fixture.source().getId(), start, end)).hasSize(1);
+        assertThat(monthlyTotals.findAllByAccountingSourceIdAndMonthBetweenAndSupersededAtIsNull(
+                fixture.source().getId(), start, end)).hasSize(1);
+    }
+
+    @Test
     void shouldRejectNegativeDebitCreditTotalsAtTheDatabaseBoundary() {
         var fixture = fixture("D1");
 
