@@ -6,7 +6,8 @@ $paths = @(
     "scripts/windows/connector-windows-install.ps1",
     "scripts/windows/connector-manager-stage-secrets.ps1",
     "scripts/windows/connector-windows-run.ps1",
-    "scripts/windows/connector-windows-control.ps1"
+    "scripts/windows/connector-windows-control.ps1",
+    "scripts/windows/connector-windows-update.ps1"
 )
 
 foreach ($relative in $paths) {
@@ -23,6 +24,7 @@ $installer = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/conn
 $managerSecretStager = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-manager-stage-secrets.ps1") -Raw
 $runner = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-run.ps1") -Raw
 $control = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-control.ps1") -Raw
+$updater = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-update.ps1") -Raw
 
 $installerRequired = @(
     'New-ScheduledTaskTrigger -AtStartup',
@@ -136,6 +138,23 @@ if ($runner.IndexOf($validateOnly, [System.StringComparison]::Ordinal) -lt 0 -or
     $runner.IndexOf($importSecrets, [System.StringComparison]::Ordinal) -gt
     $runner.IndexOf($validateOnly, [System.StringComparison]::Ordinal)) {
     throw "ValidateOnly must reuse the installed DPAPI secret environment before Connector --validate."
+}
+
+$updaterRequired = @(
+    '--validate $config',
+    'Copy-Item -LiteralPath $currentJar -Destination $backup -Force',
+    'Copy-Item -LiteralPath $newJar -Destination $currentJar -Force',
+    'Copy-Item -LiteralPath $backup -Destination $currentJar -Force',
+    'Start-ScheduledTask -TaskName $TaskName',
+    'SHA-256 do Connector JAR não confere'
+)
+foreach ($needle in $updaterRequired) {
+    if (-not $updater.Contains($needle)) {
+        throw "Updater contract missing: $needle"
+    }
+}
+if ($updater -match '(?i)FINEMP_CONNECTOR_[A-Z0-9_]+\s*=|password\s*=') {
+    throw "Updater must not embed or transport connector secrets."
 }
 
 foreach ($action in @('"Start"', '"Stop"', '"Restart"', '"Status"', '"Uninstall"')) {
