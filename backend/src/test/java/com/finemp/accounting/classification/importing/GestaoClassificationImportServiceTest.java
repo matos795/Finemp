@@ -1,0 +1,154 @@
+package com.finemp.accounting.classification.importing;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.finemp.access.CompanyPermission;
+import com.finemp.access.CompanyPermissionAuthorizationService;
+import com.finemp.accounting.account.AccountingAccount;
+import com.finemp.accounting.account.AccountingAccountRepository;
+import com.finemp.accounting.classification.AccountingAccountClassification;
+import com.finemp.accounting.classification.AccountingAccountClassificationRepository;
+import com.finemp.accounting.classification.DreClassification;
+import com.finemp.accounting.classification.DreClassificationRepository;
+import com.finemp.accounting.source.AccountingSource;
+import com.finemp.accounting.source.AccountingSourceRepository;
+import com.finemp.accounting.source.AccountingSourceType;
+import com.finemp.company.Company;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class GestaoClassificationImportServiceTest {
+    private final GestaoPlanoQWorkbookReader reader = mock(GestaoPlanoQWorkbookReader.class);
+    private final AccountingSourceRepository sources = mock(AccountingSourceRepository.class);
+    private final CompanyPermissionAuthorizationService permissions =
+            mock(CompanyPermissionAuthorizationService.class);
+    private final AccountingAccountRepository accounts = mock(AccountingAccountRepository.class);
+    private final AccountingAccountClassificationRepository classifications =
+            mock(AccountingAccountClassificationRepository.class);
+    private final DreClassificationRepository catalog = mock(DreClassificationRepository.class);
+
+    private final GestaoClassificationImportService service =
+            new GestaoClassificationImportService(
+                    reader, sources, permissions, accounts, classifications, catalog);
+
+    private final UUID actorId = UUID.randomUUID();
+    private final UUID companyId = UUID.randomUUID();
+    private final UUID sourceId = UUID.randomUUID();
+    private final byte[] file = "synthetic-ooxml".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    private final Company company = mock(Company.class);
+    private final AccountingSource source = mock(AccountingSource.class);
+    private final AccountingAccount account = mock(AccountingAccount.class);
+    private final UUID accountId = UUID.randomUUID();
+    private final String accountKey = "1.1.01.001.001.10";
+
+    @BeforeEach
+    void prepare() {
+        when(company.getId()).thenReturn(companyId);
+        when(source.getId()).thenReturn(sourceId);
+        when(source.getCompany()).thenReturn(company);
+        when(source.getType()).thenReturn(AccountingSourceType.QUESTOR);
+        when(source.isActive()).thenReturn(true);
+        when(sources.findById(sourceId)).thenReturn(Optional.of(source));
+        when(permissions.hasFreshPermission(actorId, companyId, CompanyPermission.ACCOUNT_CLASSIFICATION_MANAGE))
+                .thenReturn(true);
+
+        when(account.getId()).thenReturn(accountId);
+        when(account.getAccountKey()).thenReturn(accountKey);
+        when(account.getDescription()).thenReturn("Conta sintética de teste");
+
+        when(reader.read(file)).thenReturn(new GestaoPlanoQWorkbook(List.of(
+                new GestaoPlanoQRow(2, accountKey, "RESULTADO", "RECEITAS", "SERVICOS"))));
+        when(accounts.findAllByAccountingSourceIdAndAccountKeyIn(eq(sourceId), anyCollection()))
+                .thenReturn(List.of(account));
+        when(classifications.findAllByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
+        when(catalog.findAll()).thenReturn(List.of(
+                new DreClassification("RESULTADO", "RECEITAS", "SERVICOS")));
+    }
+
+    @Test
+    void shouldResolveAccountKeyOnlyInsideSelectedAccountingSource() {
+        var preview = service.preview(actorId, companyId, sourceId, file);
+
+        assertThat(preview.readyCount()).isEqualTo(1);
+        assertThat(preview.rows()).singleElement()
+                .satisfies(row -> {
+                    assertThat(row.accountKey()).isEqualTo(accountKey);
+                    assertThat(row.status()).isEqualTo(GestaoClassificationImportStatus.READY);
+                });
+        verify(accounts).findAllByAccountingSourceIdAndAccountKeyIn(
+                eq(sourceId), argThat(keys -> keys.size() == 1 && keys.contains(accountKey)));
+    }
+
+    @Test
+    void shouldClassifyPendingAccountAfterMatchingPreview() {
+        var preview = service.preview(actorId, companyId, sourceId, file);
+
+        when(accounts.findAllLockedByAccountingSourceIdAndAccountKeyIn(eq(sourceId), anyCollection()))
+                .thenReturn(List.of(account));
+        when(classifications.findAllLockedByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
+        when(catalog.findAll()).thenReturn(List.of(
+                new DreClassification("RESULTADO", "RECEITAS", "SERVICOS")));
+
+        var receipt = service.confirm(
+                actorId,
+                companyId,
+                sourceId,
+                preview.fileSha256(),
+                preview.previewFingerprint(),
+                false,
+                file);
+
+        assertThat(receipt.classifiedCount()).isEqualTo(1);
+        assertThat(receipt.reclassifiedCount()).isZero();
+        verify(classifications).saveAllAndFlush(argThat(items -> items.size() == 1));
+    }
+
+    @Test
+    void shouldRequireExplicitPermissionBeforeReclassifyingExistingAccount() {
+        var oldTarget = new DreClassification("RESULTADO", "DESPESAS", "OUTROS");
+        var existing = new AccountingAccountClassification(account, oldTarget);
+
+        when(classifications.findAllByAccountingAccountIdIn(anyCollection())).thenReturn(List.of(existing));
+
+        var preview = service.preview(actorId, companyId, sourceId, file);
+        assertThat(preview.wouldReclassifyCount()).isEqualTo(1);
+
+        when(accounts.findAllLockedByAccountingSourceIdAndAccountKeyIn(eq(sourceId), anyCollection()))
+                .thenReturn(List.of(account));
+        when(classifications.findAllLockedByAccountingAccountIdIn(anyCollection())).thenReturn(List.of(existing));
+
+        assertThatThrownBy(() -> service.confirm(
+                actorId,
+                companyId,
+                sourceId,
+                preview.fileSha256(),
+                preview.previewFingerprint(),
+                false,
+                file))
+                .isInstanceOfSatisfying(
+                        GestaoClassificationImportException.class,
+                        error -> assertThat(error.reason()).isEqualTo(
+                                GestaoClassificationImportException.Reason.RECLASSIFICATION_CONFIRMATION_REQUIRED));
+
+        verify(classifications, never()).saveAllAndFlush(any());
+    }
+
+    @Test
+    void shouldRejectSourceFromAnotherCompanyEvenWithSameAccountKey() {
+        UUID anotherCompanyId = UUID.randomUUID();
+        when(company.getId()).thenReturn(anotherCompanyId);
+
+        assertThatThrownBy(() -> service.preview(actorId, companyId, sourceId, file))
+                .isInstanceOfSatisfying(
+                        GestaoClassificationImportException.class,
+                        error -> assertThat(error.reason()).isEqualTo(
+                                GestaoClassificationImportException.Reason.SOURCE_NOT_AVAILABLE));
+
+        verifyNoInteractions(accounts, classifications, catalog);
+    }
+}
