@@ -1,40 +1,68 @@
 package com.finemp.connector.manager;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 final class ConnectorManagerService {
     private static final String CONTROL = "connector-windows-control.ps1";
     private static final String RUNNER = "connector-windows-run.ps1";
+    private static final String INSTALLER = "connector-windows-install.ps1";
     private static final String RUNTIME = "connector-windows-runtime.json";
+    private static final Pattern JAVA_21 = Pattern.compile("\\bversion\\s+\\\"21(?:\\.|\\\")");
 
     private final Path runtimeRoot;
+    private final Path distributionRoot;
     private final String powershellExecutable;
     private final ConnectorManagerProcessInvoker invoker;
+    private final ConnectorManagerProcessInvoker installationInvoker;
 
     ConnectorManagerService(Path runtimeRoot, String powershellExecutable, ConnectorManagerProcessInvoker invoker) {
-        if (runtimeRoot == null || powershellExecutable == null || powershellExecutable.isBlank() || invoker == null) {
+        this(runtimeRoot, runtimeRoot, powershellExecutable, invoker, invoker);
+    }
+
+    ConnectorManagerService(
+            Path runtimeRoot,
+            Path distributionRoot,
+            String powershellExecutable,
+            ConnectorManagerProcessInvoker invoker,
+            ConnectorManagerProcessInvoker installationInvoker) {
+        if (runtimeRoot == null
+                || distributionRoot == null
+                || powershellExecutable == null
+                || powershellExecutable.isBlank()
+                || invoker == null
+                || installationInvoker == null) {
             throw new IllegalArgumentException("Invalid Connector Manager local configuration.");
         }
         this.runtimeRoot = runtimeRoot.toAbsolutePath().normalize();
+        this.distributionRoot = distributionRoot.toAbsolutePath().normalize();
         this.powershellExecutable = powershellExecutable;
         this.invoker = invoker;
+        this.installationInvoker = installationInvoker;
     }
 
-    static ConnectorManagerService system(Path runtimeRoot, Path powershellExecutable) {
+    static ConnectorManagerService system(Path runtimeRoot, Path powershellExecutable, Path distributionRoot) {
         if (powershellExecutable == null) {
             throw new IllegalArgumentException("Invalid PowerShell path.");
         }
         return new ConnectorManagerService(
                 runtimeRoot,
+                distributionRoot,
                 powershellExecutable.toAbsolutePath().normalize().toString(),
-                ConnectorManagerProcessInvoker.system());
+                ConnectorManagerProcessInvoker.system(),
+                ConnectorManagerProcessInvoker.installationSystem());
     }
 
     Path runtimeRoot() {
         return runtimeRoot;
+    }
+
+    Path distributionRoot() {
+        return distributionRoot;
     }
 
     ConnectorManagerStatus status() {
@@ -62,6 +90,88 @@ final class ConnectorManagerService {
 
         var state = classify(taskState, lastTaskResult);
         return new ConnectorManagerStatus(state, lastRunTime, lastTaskResult, runtimeRoot);
+    }
+
+    ConnectorManagerInstallResult installRuntime(ConnectorManagerInstallRequest request) {
+        if (runtimeFilesPresent()) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "O runtime já está instalado. Use os controles de ciclo de vida.",
+                    null);
+        }
+        if (!distributionFilesPresent()) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "Distribuição incompleta do FINEMP Connector Manager.",
+                    null);
+        }
+        if (request == null) {
+            return invalidSelection();
+        }
+
+        Path java = existingFile(request.javaExePath());
+        Path jar = existingFile(request.connectorJarPath());
+        Path config = existingFile(request.configPath());
+        if (java == null || jar == null || config == null) {
+            return invalidSelection();
+        }
+
+        var javaProbe = invoker.invoke(List.of(java.toString(), "-version"));
+        String versionOutput = safe(javaProbe.stdout()) + safe(javaProbe.stderr());
+        if (javaProbe.exitCode() != 0 || !JAVA_21.matcher(versionOutput).find()) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "O FINEMP Connector exige Java 21 no caminho selecionado.",
+                    null);
+        }
+
+        var validation = invoker.invoke(List.of(
+                java.toString(),
+                "-jar",
+                jar.toString(),
+                "--validate",
+                config.toString()));
+        if (validation.exitCode() != 0) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "O Connector recusou a configuração selecionada.",
+                    null);
+        }
+
+        Path installer = existingFile(distributionRoot.resolve("windows").resolve(INSTALLER));
+        if (installer == null) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "Distribuição incompleta do FINEMP Connector Manager.",
+                    null);
+        }
+
+        var installation = installationInvoker.invoke(ConnectorManagerInstallCommand.elevated(
+                powershellExecutable,
+                installer,
+                java,
+                jar,
+                config,
+                runtimeRoot));
+        if (installation.exitCode() != 0) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "A instalação elevada do FINEMP Connector não foi concluída.",
+                    status());
+        }
+
+        var observed = status();
+        if (observed.state() == ConnectorManagerStatus.State.NOT_INSTALLED) {
+            return new ConnectorManagerInstallResult(
+                    false,
+                    "A instalação terminou, mas o runtime não foi detectado.",
+                    observed);
+        }
+
+        String message = observed.state() == ConnectorManagerStatus.State.RUNNING
+                ? "FINEMP Connector instalado e executando."
+                : "FINEMP Connector instalado. Estado local atualizado.";
+        return new ConnectorManagerInstallResult(true, message, observed);
     }
 
     ConnectorManagerLifecycleResult changeRuntimeState(ConnectorManagerLifecycleAction action) {
@@ -125,10 +235,39 @@ final class ConnectorManagerService {
                 "Não foi possível validar a configuração instalada do Connector.");
     }
 
+    private ConnectorManagerInstallResult invalidSelection() {
+        return new ConnectorManagerInstallResult(
+                false,
+                "Selecione arquivos válidos para instalar o Connector.",
+                null);
+    }
+
     private boolean runtimeFilesPresent() {
         return Files.isRegularFile(runtimeRoot.resolve(CONTROL))
                 && Files.isRegularFile(runtimeRoot.resolve(RUNNER))
                 && Files.isRegularFile(runtimeRoot.resolve(RUNTIME));
+    }
+
+    private boolean distributionFilesPresent() {
+        Path windows = distributionRoot.resolve("windows");
+        return Files.isRegularFile(windows.resolve(INSTALLER))
+                && Files.isRegularFile(windows.resolve(RUNNER))
+                && Files.isRegularFile(windows.resolve(CONTROL));
+    }
+
+    private static Path existingFile(Path candidate) {
+        if (candidate == null || !Files.isRegularFile(candidate)) {
+            return null;
+        }
+        try {
+            return candidate.toRealPath();
+        } catch (IOException unavailable) {
+            return null;
+        }
+    }
+
+    private static String safe(String value) {
+        return value == null ? "" : value;
     }
 
     private static ConnectorManagerStatus.State classify(String rawState, Long lastTaskResult) {
