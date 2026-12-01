@@ -407,12 +407,16 @@ public final class FirebirdQuestorCanonicalV2Reader implements CanonicalAccounti
                     AccountingDataset.DAILY_TOTALS);
 
             var dailyTotals = readDailyTotalsOn(session.connection(), companyCode, request);
-            var trialBalance = readTrialBalanceOn(
-                    session.connection(),
-                    companyCode,
-                    request,
-                    accountIds);
-            datasets.add(AccountingDataset.TRIAL_BALANCE);
+
+            CanonicalTrialBalanceSnapshot trialBalance = null;
+            if (request.startDate().getDayOfMonth() == 1) {
+                trialBalance = readTrialBalanceOn(
+                        session.connection(),
+                        companyCode,
+                        request,
+                        accountIds);
+                datasets.add(AccountingDataset.TRIAL_BALANCE);
+            }
 
             List<CanonicalAccountMonthlyDebitCreditTotals> monthlyTotals = null;
             var months = completeMonths(request.startDate(), request.endDate());
