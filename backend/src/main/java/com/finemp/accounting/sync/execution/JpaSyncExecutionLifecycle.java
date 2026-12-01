@@ -96,6 +96,15 @@ public class JpaSyncExecutionLifecycle implements SyncExecutionLifecycle {
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SyncFailureDisposition failIfCurrent(ClaimedSyncRun claim, SyncFailureCode code) {
+        return failIfCurrent(claim, code, null);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public SyncFailureDisposition failIfCurrent(
+            ClaimedSyncRun claim,
+            SyncFailureCode code,
+            AccountingConflictDiagnosticCode diagnosticCode) {
         transactions.requireReadCommitted();
         var locked = lock(claim.runId(), claim.request().accountingSourceId());
         if (locked.isEmpty()) return SyncFailureDisposition.STALE;
@@ -105,7 +114,8 @@ public class JpaSyncExecutionLifecycle implements SyncExecutionLifecycle {
         var attempt = currentAttempt(run, claim, now);
         if (attempt.isEmpty()) return SyncFailureDisposition.STALE;
         boolean canRetry = retry.canRetry(code, attempt.get().getAttemptNumber());
-        attempt.get().fail(code, now, canRetry ? now.plus(retry.delayAfter(attempt.get().getAttemptNumber())) : null);
+        attempt.get().fail(code, diagnosticCode, now,
+                canRetry ? now.plus(retry.delayAfter(attempt.get().getAttemptNumber())) : null);
         if (canRetry) return SyncFailureDisposition.RETRY_SCHEDULED;
         boolean exhausted = code == SyncFailureCode.READ_FAILED || code == SyncFailureCode.PUBLICATION_FAILED;
         reject(run, exhausted && retry.maxAttempts() > 1 ? SyncFailureCode.RETRY_LIMIT : code, now);

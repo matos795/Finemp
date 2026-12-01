@@ -20,6 +20,7 @@ public class SyncAttempt {
     @Column(name = "finished_at") private Instant finishedAt;
     @Column(name = "next_attempt_at") private Instant nextAttemptAt;
     @Enumerated(EnumType.STRING) @Column(name = "failure_code", length = 40) private SyncFailureCode failureCode;
+    @Enumerated(EnumType.STRING) @Column(name = "diagnostic_code", length = 60) private AccountingConflictDiagnosticCode diagnosticCode;
     @Column(name = "connector_credential_id", updatable = false) private UUID connectorCredentialId;
     @Column(name = "connector_credential_version", updatable = false) private Long connectorCredentialVersion;
     protected SyncAttempt() { }
@@ -42,7 +43,16 @@ public class SyncAttempt {
         lastRenewedAt = now; leaseExpiresAt = now.plus(lease);
     }
     public void fail(SyncFailureCode code, Instant now, Instant next) {
-        requireLive(now); finish(SyncAttemptStatus.FAILED, Objects.requireNonNull(code), now, next);
+        fail(code, null, now, next);
+    }
+    public void fail(SyncFailureCode code, AccountingConflictDiagnosticCode diagnostic, Instant now, Instant next) {
+        requireLive(now);
+        Objects.requireNonNull(code);
+        if (diagnostic != null && code != SyncFailureCode.DATA_CONFLICT) {
+            throw new IllegalArgumentException("Conflict diagnostics require DATA_CONFLICT.");
+        }
+        diagnosticCode = diagnostic;
+        finish(SyncAttemptStatus.FAILED, code, now, next);
     }
     public void expire(Instant now, Instant next) {
         if (status != SyncAttemptStatus.RUNNING || now == null || now.isBefore(leaseExpiresAt))
@@ -65,6 +75,7 @@ public class SyncAttempt {
     public Instant getFinishedAt() { return finishedAt; }
     public Instant getNextAttemptAt() { return nextAttemptAt; }
     public SyncFailureCode getFailureCode() { return failureCode; }
+    public AccountingConflictDiagnosticCode getDiagnosticCode() { return diagnosticCode; }
     public SyncClaimAgent getAgent() { return new SyncClaimAgent(connectorCredentialId, connectorCredentialVersion); }
     public SyncAttemptStatus getStatus() { return status; }
     @Override public String toString() { return "SyncAttempt[number=" + attemptNumber + ", status=" + status + "]"; }

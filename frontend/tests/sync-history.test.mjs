@@ -5,6 +5,7 @@ import {
   SYNC_STATUS_FILTERS,
   attemptStatusLabel,
   canCancelRun,
+  conflictDiagnosticLabel,
   cancelRunError,
   eventActorLabel,
   syncFailureLabel,
@@ -75,6 +76,15 @@ test("failure codes get neutral labels and keep the raw code; unknown codes are 
   assert.equal(syncFailureLabel(null), "")
 })
 
+test("conflict diagnostics are sanitized enums with neutral fallback", () => {
+  assert.equal(
+    conflictDiagnosticLabel("MOVEMENT_AMOUNT_MISMATCH"),
+    "valor do lançamento diverge (MOVEMENT_AMOUNT_MISMATCH)",
+  )
+  assert.equal(conflictDiagnosticLabel("NEW_DIAGNOSTIC"), "diagnóstico de conflito (NEW_DIAGNOSTIC)")
+  assert.equal(conflictDiagnosticLabel(null), "")
+})
+
 test("events and attempts are described without exposing identifiers", () => {
   assert.equal(eventActorLabel("USER"), "Usuário")
   assert.equal(eventActorLabel("CONNECTOR"), "FINEMP Connector")
@@ -112,6 +122,7 @@ test("the screen is a published FINEMP screen under Base contábil, wired to rea
   assert.match(page, /<Pager/)
   assert.match(modal, /listSyncRunEvents\(/)
   assert.match(modal, /listSyncRunAttempts\(/)
+  assert.match(modal, /conflictDiagnosticLabel\(attempt\.diagnosticCode\)/)
   for (const source of [page, modal]) {
     assert.doesNotMatch(source, /sincronizad[oa] até/i)
     assert.doesNotMatch(source, /requestedByUserId|actorId/)
