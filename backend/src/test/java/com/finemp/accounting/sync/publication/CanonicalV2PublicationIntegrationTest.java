@@ -163,6 +163,69 @@ class CanonicalV2PublicationIntegrationTest {
     }
 
     @Test
+    void shouldAcceptRetroactiveNewEntryAndVersionChangedSourceAggregates(){
+        var first=claim();
+        publication.publishConnectorV2(first,batch(first,"Origin A",false));
+
+        var revised=claim();
+        publication.publishConnectorV2(
+                revised,
+                withRetroactiveEntryAndUpdatedTotals(batch(revised,"Origin A",false)));
+
+        var revisedRun=run(revised);
+        assertThat(revisedRun.getStatus()).isEqualTo(SyncRunStatus.SUCCEEDED);
+        assertThat(revisedRun.getReadCount()).isEqualTo(4);
+        assertThat(revisedRun.getImportedCount()).isEqualTo(2);
+        assertThat(revisedRun.getSkippedCount()).isEqualTo(2);
+
+        assertThat(count("accounting_movements")).isEqualTo(4);
+        assertThat(count("accounting_daily_debit_credit_totals")).isEqualTo(2);
+        assertThat(count("accounting_monthly_debit_credit_totals")).isEqualTo(2);
+
+        assertThat(jdbc.queryForObject(
+                """
+                SELECT debit_total
+                FROM accounting_daily_debit_credit_totals
+                WHERE accounting_source_id = ?
+                  AND superseded_at IS NULL
+                """,
+                BigDecimal.class,
+                sourceId)).isEqualByComparingTo("11.0000");
+        assertThat(jdbc.queryForObject(
+                """
+                SELECT debit_total
+                FROM accounting_monthly_debit_credit_totals
+                WHERE accounting_source_id = ?
+                  AND superseded_at IS NULL
+                """,
+                BigDecimal.class,
+                sourceId)).isEqualByComparingTo("11.0000");
+
+        assertThat(jdbc.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM accounting_daily_debit_credit_totals
+                WHERE accounting_source_id = ?
+                  AND superseded_by_sync_run_id = ?
+                  AND superseded_at IS NOT NULL
+                """,
+                Long.class,
+                sourceId,
+                revised.runId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM accounting_monthly_debit_credit_totals
+                WHERE accounting_source_id = ?
+                  AND superseded_by_sync_run_id = ?
+                  AND superseded_at IS NOT NULL
+                """,
+                Long.class,
+                sourceId,
+                revised.runId())).isEqualTo(1);
+    }
+
+    @Test
     void shouldAcceptLegacyFirebirdRightPaddingWhenV2PublishesEquivalentAccounts(){
         var legacy=claim();
         var observed=new ExternalCompanyIdentity(
@@ -584,6 +647,45 @@ class CanonicalV2PublicationIntegrationTest {
                 base.originCatalog(),
                 base.participants(),
                 base.costAllocations());
+    }
+
+    private CanonicalAccountingBatch withRetroactiveEntryAndUpdatedTotals(
+            CanonicalAccountingBatch base){
+        var entries=new ArrayList<>(base.entries().entries());
+        entries.add(new CanonicalAccountingEntry(
+                "entry-2",
+                start.plusDays(10),
+                "100",
+                "200",
+                new BigDecimal("1.0000"),
+                "1",
+                "Synthetic retroactive adjustment"));
+
+        var metadata=new ArrayList<>(base.entries().metadata());
+        metadata.add(new CanonicalEntrySourceMetadata(
+                "entry-2",
+                Instant.parse("2026-08-01T12:00:00Z"),
+                "H2","FI","LN","SYN","B2","DOC2","G2","T2","1"));
+
+        return new CanonicalAccountingBatch(
+                base.contractVersion(),
+                base.observedIdentity(),
+                base.capabilities(),
+                base.chart(),
+                base.observedAccountDescriptors(),
+                new CanonicalEntriesDataset(
+                        base.entries().startDate(),
+                        base.entries().endDate(),
+                        entries,
+                        metadata),
+                List.of(new CanonicalAccountDailyDebitCreditTotals(
+                        "1","100",start,"LN",new BigDecimal("11.0000"),BigDecimal.ZERO)),
+                List.of(new CanonicalAccountMonthlyDebitCreditTotals(
+                        "1","100",YearMonth.of(2026,7),"LN",new BigDecimal("11.0000"),BigDecimal.ZERO)),
+                base.originCatalog(),
+                base.participants(),
+                base.costAllocations(),
+                base.trialBalance());
     }
 
     private void assertMovementConflict(

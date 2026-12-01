@@ -83,13 +83,13 @@ class CanonicalV2DatasetStoreIntegrationTest {
         assertThat(monthlyTotals.count()).isEqualTo(1);
         assertThat(originCatalog.count()).isEqualTo(1);
 
-        var storedDaily = dailyTotals.findByAccountingSourceIdAndEstablishmentCodeAndSourceAccountIdAndDayAndEntryTypeCode(
+        var storedDaily = dailyTotals.findByAccountingSourceIdAndEstablishmentCodeAndSourceAccountIdAndDayAndEntryTypeCodeAndSupersededAtIsNull(
                 fixture.source().getId(), "1", "100", LocalDate.of(2026, 7, 10), "NORMAL").orElseThrow();
         assertThat(storedDaily.getDebitTotal()).isEqualByComparingTo("10.1000");
         assertThat(storedDaily.getCreditTotal()).isEqualByComparingTo("0.0001");
 
         var storedMonthly = monthlyTotals
-                .findByAccountingSourceIdAndEstablishmentCodeAndSourceAccountIdAndMonthAndEntryTypeCode(
+                .findByAccountingSourceIdAndEstablishmentCodeAndSourceAccountIdAndMonthAndEntryTypeCodeAndSupersededAtIsNull(
                         fixture.source().getId(), "1", "100", LocalDate.of(2026, 7, 1), "NORMAL")
                 .orElseThrow();
         assertThat(storedMonthly.getDebitTotal()).isEqualByComparingTo("100.1000");
@@ -200,7 +200,7 @@ class CanonicalV2DatasetStoreIntegrationTest {
         assertThat(trialBalanceSnapshots.count()).isEqualTo(1);
         assertThat(trialBalanceRows.count()).isEqualTo(1);
         var storedSnapshot = trialBalanceSnapshots
-                .findByAccountingSourceIdAndPeriodStartAndPeriodEnd(
+                .findByAccountingSourceIdAndPeriodStartAndPeriodEndAndSupersededAtIsNull(
                         fixture.source().getId(), start, end)
                 .orElseThrow();
         var stored = trialBalanceRows.findAllBySnapshotIdOrderBySourceAccountIdAsc(storedSnapshot.getId()).getFirst();
@@ -221,6 +221,219 @@ class CanonicalV2DatasetStoreIntegrationTest {
 
         assertThatThrownBy(() -> store.persistTrialBalance(fixture.source().getId(), divergent))
                 .isInstanceOf(CanonicalPersistenceConflictException.class);
+    }
+
+    @Test
+    void shouldVersionDailyScopeIncludingRowsRemovedByTheSourceAndReplayIdempotently() {
+        var fixture = fixture("REV-D");
+        var start = LocalDate.of(2026, 7, 1);
+        var end = LocalDate.of(2026, 7, 31);
+        var run1 = completedSyncRun(fixture.source(), start, end);
+        var run2 = completedSyncRun(fixture.source(), start, end);
+        var run3 = completedSyncRun(fixture.source(), start, end);
+        var firstPublishedAt = Instant.parse("2026-08-01T10:00:00Z");
+        var secondPublishedAt = Instant.parse("2026-08-02T10:00:00Z");
+
+        var first = java.util.List.of(
+                new CanonicalAccountDailyDebitCreditTotals(
+                        "1", "100", LocalDate.of(2026, 7, 10), "LN",
+                        new BigDecimal("10.0000"), BigDecimal.ZERO),
+                new CanonicalAccountDailyDebitCreditTotals(
+                        "2", "100", LocalDate.of(2026, 7, 11), "LN",
+                        new BigDecimal("20.0000"), BigDecimal.ZERO));
+
+        store.replaceDailyTotalsScope(
+                fixture.source().getId(), start, end, run1, firstPublishedAt, first);
+
+        var changed = java.util.List.of(
+                new CanonicalAccountDailyDebitCreditTotals(
+                        "1", "100", LocalDate.of(2026, 7, 10), "LN",
+                        new BigDecimal("15.0000"), BigDecimal.ZERO));
+
+        store.replaceDailyTotalsScope(
+                fixture.source().getId(), start, end, run2, secondPublishedAt, changed);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(dailyTotals.count()).isEqualTo(3);
+        var current = dailyTotals.findAllByAccountingSourceIdAndDayBetweenAndSupersededAtIsNull(
+                fixture.source().getId(), start, end);
+        assertThat(current).singleElement().satisfies(row -> {
+            assertThat(row.getEstablishmentCode()).isEqualTo("1");
+            assertThat(row.getDebitTotal()).isEqualByComparingTo("15.0000");
+            assertThat(row.getPublishedBySyncRunId()).isEqualTo(run2);
+            assertThat(row.getSupersededAt()).isNull();
+        });
+
+        var historical = dailyTotals.findAll().stream()
+                .filter(row -> row.getSupersededAt() != null)
+                .toList();
+        assertThat(historical).hasSize(2).allSatisfy(row -> {
+            assertThat(row.getSupersededBySyncRunId()).isEqualTo(run2);
+            assertThat(row.getSupersededAt()).isEqualTo(secondPublishedAt);
+        });
+
+        // Same complete source scope is a replay, not a third financial revision.
+        store.replaceDailyTotalsScope(
+                fixture.source().getId(),
+                start,
+                end,
+                run3,
+                Instant.parse("2026-08-03T10:00:00Z"),
+                changed);
+        assertThat(dailyTotals.count()).isEqualTo(3);
+        assertThat(dailyTotals.findAllByAccountingSourceIdAndDayBetweenAndSupersededAtIsNull(
+                fixture.source().getId(), start, end))
+                .singleElement()
+                .extracting(AccountingDailyDebitCreditTotals::getPublishedBySyncRunId)
+                .isEqualTo(run2);
+    }
+
+    @Test
+    void shouldVersionMonthlyScopeInsteadOfConflictingOnChangedSourceTotals() {
+        var fixture = fixture("REV-M");
+        var start = LocalDate.of(2026, 7, 1);
+        var end = LocalDate.of(2026, 7, 31);
+        var run1 = completedSyncRun(fixture.source(), start, end);
+        var run2 = completedSyncRun(fixture.source(), start, end);
+
+        store.replaceMonthlyTotalsScope(
+                fixture.source().getId(),
+                start,
+                end,
+                run1,
+                Instant.parse("2026-08-01T10:00:00Z"),
+                java.util.List.of(new CanonicalAccountMonthlyDebitCreditTotals(
+                        "1", "100", YearMonth.of(2026, 7), "LN",
+                        new BigDecimal("100.0000"), new BigDecimal("10.0000"))));
+
+        store.replaceMonthlyTotalsScope(
+                fixture.source().getId(),
+                start,
+                end,
+                run2,
+                Instant.parse("2026-08-02T10:00:00Z"),
+                java.util.List.of(new CanonicalAccountMonthlyDebitCreditTotals(
+                        "1", "100", YearMonth.of(2026, 7), "LN",
+                        new BigDecimal("130.0000"), new BigDecimal("10.0000"))));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(monthlyTotals.count()).isEqualTo(2);
+        var current = monthlyTotals.findAllByAccountingSourceIdAndMonthBetweenAndSupersededAtIsNull(
+                fixture.source().getId(), start, end);
+        assertThat(current).singleElement().satisfies(row -> {
+            assertThat(row.getDebitTotal()).isEqualByComparingTo("130.0000");
+            assertThat(row.getPublishedBySyncRunId()).isEqualTo(run2);
+        });
+        assertThat(monthlyTotals.findAll().stream().filter(row -> row.getSupersededAt() != null))
+                .singleElement()
+                .extracting(AccountingMonthlyDebitCreditTotals::getSupersededBySyncRunId)
+                .isEqualTo(run2);
+    }
+
+    @Test
+    void shouldVersionChangedTrialBalanceAndKeepOnlyLatestSnapshotCurrent() {
+        var fixture = fixture("REV-TB");
+        var start = LocalDate.of(2026, 5, 1);
+        var end = LocalDate.of(2026, 5, 31);
+        var run1 = completedSyncRun(fixture.source(), start, end);
+        var run2 = completedSyncRun(fixture.source(), start, end);
+        var run3 = completedSyncRun(fixture.source(), start, end);
+
+        var first = new CanonicalTrialBalanceSnapshot(
+                start,
+                end,
+                java.util.List.of(new CanonicalTrialBalanceRow(
+                        "100",
+                        new BigDecimal("10.0000"),
+                        new BigDecimal("5.0000"),
+                        new BigDecimal("2.0000"),
+                        new BigDecimal("3.0000"),
+                        new BigDecimal("13.0000"))));
+        var changed = new CanonicalTrialBalanceSnapshot(
+                start,
+                end,
+                java.util.List.of(new CanonicalTrialBalanceRow(
+                        "100",
+                        new BigDecimal("12.0000"),
+                        new BigDecimal("5.0000"),
+                        new BigDecimal("2.0000"),
+                        new BigDecimal("3.0000"),
+                        new BigDecimal("15.0000"))));
+
+        store.replaceTrialBalanceSnapshot(
+                fixture.source().getId(), run1, Instant.parse("2026-06-01T10:00:00Z"), first);
+        store.replaceTrialBalanceSnapshot(
+                fixture.source().getId(), run2, Instant.parse("2026-06-02T10:00:00Z"), changed);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(trialBalanceSnapshots.count()).isEqualTo(2);
+        assertThat(trialBalanceRows.count()).isEqualTo(2);
+
+        var current = trialBalanceSnapshots
+                .findByAccountingSourceIdAndPeriodStartAndPeriodEndAndSupersededAtIsNull(
+                        fixture.source().getId(), start, end)
+                .orElseThrow();
+        assertThat(current.getPublishedBySyncRunId()).isEqualTo(run2);
+        assertThat(trialBalanceRows.findAllBySnapshotIdOrderBySourceAccountIdAsc(current.getId()))
+                .singleElement()
+                .extracting(AccountingTrialBalanceRow::getClosingBalance)
+                .isEqualTo(new BigDecimal("15.0000"));
+
+        var superseded = trialBalanceSnapshots.findAll().stream()
+                .filter(snapshot -> snapshot.getSupersededAt() != null)
+                .toList();
+        assertThat(superseded).singleElement().satisfies(snapshot -> {
+            assertThat(snapshot.getSupersededBySyncRunId()).isEqualTo(run2);
+            assertThat(snapshot.getSupersededAt()).isEqualTo(Instant.parse("2026-06-02T10:00:00Z"));
+        });
+
+        store.replaceTrialBalanceSnapshot(
+                fixture.source().getId(), run3, Instant.parse("2026-06-03T10:00:00Z"), changed);
+        assertThat(trialBalanceSnapshots.count()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldDeduplicateEquivalentAggregateRowsByNumericMoneyValue() {
+        var fixture = fixture("REV-DUP");
+        var start = LocalDate.of(2026, 7, 1);
+        var end = LocalDate.of(2026, 7, 31);
+        var run = completedSyncRun(fixture.source(), start, end);
+
+        store.replaceDailyTotalsScope(
+                fixture.source().getId(),
+                start,
+                end,
+                run,
+                Instant.parse("2026-08-01T10:00:00Z"),
+                java.util.List.of(
+                        new CanonicalAccountDailyDebitCreditTotals(
+                                "1", "100", LocalDate.of(2026, 7, 10), "LN",
+                                new BigDecimal("10.0"), new BigDecimal("2.00")),
+                        new CanonicalAccountDailyDebitCreditTotals(
+                                "1", "100", LocalDate.of(2026, 7, 10), "LN",
+                                new BigDecimal("10.0000"), new BigDecimal("2.0000"))));
+
+        store.replaceMonthlyTotalsScope(
+                fixture.source().getId(),
+                start,
+                end,
+                run,
+                Instant.parse("2026-08-01T10:00:00Z"),
+                java.util.List.of(
+                        new CanonicalAccountMonthlyDebitCreditTotals(
+                                "1", "100", YearMonth.of(2026, 7), "LN",
+                                new BigDecimal("10.0"), new BigDecimal("2.00")),
+                        new CanonicalAccountMonthlyDebitCreditTotals(
+                                "1", "100", YearMonth.of(2026, 7), "LN",
+                                new BigDecimal("10.0000"), new BigDecimal("2.0000"))));
+
+        assertThat(dailyTotals.findAllByAccountingSourceIdAndDayBetweenAndSupersededAtIsNull(
+                fixture.source().getId(), start, end)).hasSize(1);
+        assertThat(monthlyTotals.findAllByAccountingSourceIdAndMonthBetweenAndSupersededAtIsNull(
+                fixture.source().getId(), start, end)).hasSize(1);
     }
 
     @Test
@@ -306,6 +519,30 @@ class CanonicalV2DatasetStoreIntegrationTest {
                 .get().extracting(AccountingAccountSourceAttributes::getClassificationCode).isEqualTo("1");
         assertThat(accountAttributes.findByAccountingSourceIdAndSourceAccountId(second.source().getId(), "100"))
                 .get().extracting(AccountingAccountSourceAttributes::getClassificationCode).isEqualTo("2");
+    }
+
+    private UUID completedSyncRun(AccountingSource source, LocalDate startDate, LocalDate endDate) {
+        var runId = UUID.randomUUID();
+        var requestedAt = java.time.OffsetDateTime.parse("2026-07-01T00:00:00Z");
+        var finishedAt = requestedAt.plusSeconds(1);
+        jdbc.update(
+                """
+                INSERT INTO sync_runs(
+                    id, accounting_source_id, requested_by_user_id, idempotency_key,
+                    mode, status, start_date, end_date, requested_at, started_at, finished_at,
+                    read_count, imported_count, skipped_count, version)
+                VALUES (?, ?, ?, ?, 'INITIAL', 'SUCCEEDED', ?, ?, ?, ?, ?, 0, 0, 0, 0)
+                """,
+                runId,
+                source.getId(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                startDate,
+                endDate,
+                requestedAt,
+                requestedAt,
+                finishedAt);
+        return runId;
     }
 
     private Fixture fixture(String suffix) {

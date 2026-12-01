@@ -21,6 +21,7 @@ interface AccountingDebitCreditTotalsReadRepository extends Repository<Accountin
               on account.accountingSource.id = totals.accountingSourceId
              and account.externalAccountId = totals.sourceAccountId
             where totals.accountingSourceId = :sourceId
+              and totals.supersededAt is null
               and totals.day between :startDate and :endDate
               and (:allEstablishments = true or totals.establishmentCode = :establishmentCode)
               and (:allAccounts = true or totals.sourceAccountId = :sourceAccountId)
@@ -31,6 +32,7 @@ interface AccountingDebitCreditTotalsReadRepository extends Repository<Accountin
             select count(totals)
             from AccountingDailyDebitCreditTotals totals
             where totals.accountingSourceId = :sourceId
+              and totals.supersededAt is null
               and totals.day between :startDate and :endDate
               and (:allEstablishments = true or totals.establishmentCode = :establishmentCode)
               and (:allAccounts = true or totals.sourceAccountId = :sourceAccountId)
@@ -54,6 +56,7 @@ interface AccountingDebitCreditTotalsReadRepository extends Repository<Accountin
               on account.accountingSource.id = totals.accountingSourceId
              and account.externalAccountId = totals.sourceAccountId
             where totals.accountingSourceId = :sourceId
+              and totals.supersededAt is null
               and totals.month between :startDate and :endDate
               and (:allEstablishments = true or totals.establishmentCode = :establishmentCode)
               and (:allAccounts = true or totals.sourceAccountId = :sourceAccountId)
@@ -64,6 +67,7 @@ interface AccountingDebitCreditTotalsReadRepository extends Repository<Accountin
             select count(totals)
             from AccountingMonthlyDebitCreditTotals totals
             where totals.accountingSourceId = :sourceId
+              and totals.supersededAt is null
               and totals.month between :startDate and :endDate
               and (:allEstablishments = true or totals.establishmentCode = :establishmentCode)
               and (:allAccounts = true or totals.sourceAccountId = :sourceAccountId)

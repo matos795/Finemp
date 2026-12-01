@@ -126,7 +126,7 @@ public class AccountingV2ReadService {
         }
         requireSourceOfCompany(companyId, accountingSourceId);
 
-        var snapshot = trialBalanceSnapshots.findByAccountingSourceIdAndPeriodStartAndPeriodEnd(
+        var snapshot = trialBalanceSnapshots.findByAccountingSourceIdAndPeriodStartAndPeriodEndAndSupersededAtIsNull(
                 accountingSourceId,
                 startDate,
                 endDate);
@@ -160,7 +160,7 @@ public class AccountingV2ReadService {
         requireSourceOfCompany(companyId, accountingSourceId);
         return new AccountingTrialBalancePeriodsResponse(
                 accountingSourceId,
-                trialBalanceSnapshots.findAllByAccountingSourceIdOrderByPeriodEndDescPeriodStartDesc(accountingSourceId)
+                trialBalanceSnapshots.findAllByAccountingSourceIdAndSupersededAtIsNullOrderByPeriodEndDescPeriodStartDesc(accountingSourceId)
                         .stream()
                         .map(snapshot -> new AccountingTrialBalancePeriodsResponse.Period(
                                 snapshot.getPeriodStart(), snapshot.getPeriodEnd()))
