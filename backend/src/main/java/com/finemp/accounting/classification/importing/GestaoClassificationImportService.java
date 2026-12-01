@@ -122,14 +122,22 @@ public class GestaoClassificationImportService {
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
 
         int createdCatalogEntries = 0;
-        if (!missingTriples.isEmpty()) {
-            var created = missingTriples.stream()
-                    .map(triple -> new DreClassification(triple.dre(), triple.dreOpen(), triple.ebitda()))
-                    .toList();
-            for (var classification : catalog.saveAllAndFlush(created)) {
-                resolvedCatalog.put(Triple.from(classification), classification);
-                createdCatalogEntries++;
-            }
+        for (var triple : missingTriples) {
+            int inserted = catalog.insertIfAbsent(
+                    UUID.randomUUID(),
+                    triple.dre(),
+                    triple.dreOpen(),
+                    triple.ebitda());
+            createdCatalogEntries += inserted;
+            var resolved = catalog
+                    .findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
+                            triple.dre(),
+                            triple.dreOpen(),
+                            triple.ebitda())
+                    .orElseThrow(() -> failure(
+                            PREVIEW_CHANGED,
+                            "Catálogo DRE mudou durante a confirmação."));
+            resolvedCatalog.put(triple, resolved);
         }
 
         var changed = new ArrayList<AccountingAccountClassification>();
