@@ -346,7 +346,9 @@ final class ConnectorManagerFrame extends JFrame {
         }
 
         int count = lastSources.sources().size();
-        sourcesValue.setText(count == 1 ? "1 fonte" : count + " fontes");
+        sourcesValue.setText(count >= 8
+                ? count + " fontes (limite)"
+                : count == 1 ? "1 fonte" : count + " fontes");
         sourcesDetails.setEnabled(count > 0 && !lifecycleInFlight);
         addCompany.setEnabled(count > 0 && count < 8 && !lifecycleInFlight);
         addCompany.setToolTipText(count >= 8
