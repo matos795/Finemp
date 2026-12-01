@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
-import { searchMovements, type ImportedAccount } from "../api/accounting-data-api"
+import { searchMovements } from "../api/accounting-data-api"
 import { useCompanySyncStatus, useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { useOriginCatalogs } from "../hooks/use-origin-catalogs"
 import { accountingQueryKey } from "../lib/query-keys"
@@ -30,9 +30,17 @@ function Amount({ value }: { value: string }) {
     return <td className={isNegativeDecimal(value) ? "n neg" : "n"}>{formatExactDecimal(value)}</td>
 }
 
+export interface MovementDrilldownAccount {
+    accountId: string
+    accountingSourceId: string
+    accountKey: string
+    description: string
+}
+
 interface MovementDrilldownModalProps {
     companyId: string
-    account: ImportedAccount
+    account: MovementDrilldownAccount
+    initialPeriod?: { startDate: string; endDate: string }
     onClose: () => void
 }
 
@@ -41,19 +49,26 @@ interface MovementDrilldownModalProps {
  * débitos, créditos e totais exatos vindos do backend (#444). Contrapartida e
  * demais campos não sincronizados não são exibidos como existentes.
  */
-export function MovementDrilldownModal({ companyId, account, onClose }: MovementDrilldownModalProps) {
+export function MovementDrilldownModal({
+    companyId,
+    account,
+    initialPeriod,
+    onClose,
+}: MovementDrilldownModalProps) {
     const userId = useSessionUserId()
     const sync = useCompanySyncStatus(companyId)
     const base = syncedUntil(sync.data)
     const today = new Date()
     const fallbackMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`
-    const initial = monthWindow((base ?? fallbackMonth).slice(0, 7), 12)
+    const fallbackPeriod = monthWindow((base ?? fallbackMonth).slice(0, 7), 12)
+    const initialStartDate = initialPeriod?.startDate ?? fallbackPeriod.startDate
+    const initialEndDate = initialPeriod?.endDate ?? fallbackPeriod.endDate
     const [range, setRange] = useState<{ from: string; to: string } | null>(null)
     const [open, setOpen] = useState<string | null>(null)
-    const from = range?.from ?? initial.startDate.slice(0, 7)
-    const to = range?.to ?? initial.endDate.slice(0, 7)
-    const startDate = `${from}-01`
-    const endDate = lastDayOf(to)
+    const from = range?.from ?? initialStartDate.slice(0, 7)
+    const to = range?.to ?? initialEndDate.slice(0, 7)
+    const startDate = range === null ? initialStartDate : `${from}-01`
+    const endDate = range === null ? initialEndDate : lastDayOf(to)
     const validRange = startDate <= endDate
 
     useEffect(() => {
@@ -128,6 +143,13 @@ export function MovementDrilldownModal({ companyId, account, onClose }: Movement
                     </label>
                     {!validRange && <span className="muted">O início deve ser anterior ao fim.</span>}
                 </div>
+
+                {initialPeriod && range === null && (
+                    <p className="sub">
+                        Período exato do Balancete: <b>{brDate(initialStartDate)}</b> a{" "}
+                        <b>{brDate(initialEndDate)}</b>.
+                    </p>
+                )}
 
                 {movements.isLoading ? (
                     <div className="empty">Carregando…</div>
