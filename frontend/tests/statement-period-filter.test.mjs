@@ -38,3 +38,12 @@ test("the period filters the list and the tab counts, and resets paging", () => 
   assert.match(page, /Limpar período/)
   assert.match(hooks, /listStatementItems\(companyId!, bankId!, \{ status, \.\.\.period \}/)
 })
+
+test("an empty period is not reported as an account without imports", async () => {
+  const { statementEmptyMessage } = await import("../src/features/statements/lib/statement-period.ts")
+  assert.equal(statementEmptyMessage(0, false), "Nenhum extrato importado para esta conta.")
+  assert.equal(statementEmptyMessage(0, true), "Nenhum item do extrato neste período.")
+  assert.equal(statementEmptyMessage(5, true), "Nada nesta situação.")
+  const page = readFileSync(new URL("../src/features/statements/pages/statements-page.tsx", import.meta.url), "utf8")
+  assert.match(page, /statementEmptyMessage\(counts\.ALL, Boolean\(period\.from \|\| period\.to\)\)/)
+})
