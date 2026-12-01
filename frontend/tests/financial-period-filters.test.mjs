@@ -81,3 +81,16 @@ test("the screen wires filters, standard pager and a confirmation before closing
     assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])
   }
 })
+
+test("changing the filter key stores page 0, so restoring the old filter does not resurrect its page", async () => {
+  const { syncCompanyPageState } = await import("../src/lib/api/use-company-page.ts")
+  const onPage3 = { companyId: "c1", resetKey: "a", page: 3 }
+  assert.equal(syncCompanyPageState(onPage3, "c1", "a"), onPage3)
+  const filtered = syncCompanyPageState(onPage3, "c1", "b")
+  assert.deepEqual(filtered, { companyId: "c1", resetKey: "b", page: 0 })
+  // De volta ao filtro original: continua na página 1, não na 4.
+  assert.equal(syncCompanyPageState(filtered, "c1", "a").page, 0)
+  assert.equal(syncCompanyPageState(onPage3, "c2", "a").page, 0)
+  const hook = read("lib/api/use-company-page.ts")
+  assert.match(hook, /if \(synced !== state\) \{\s*setState\(synced\)/)
+})
