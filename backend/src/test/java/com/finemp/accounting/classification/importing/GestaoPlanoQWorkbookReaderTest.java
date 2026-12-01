@@ -44,6 +44,16 @@ class GestaoPlanoQWorkbookReaderTest {
     }
 
     @Test
+    void shouldApplyDecompressionLimitToIgnoredMacroEntry() {
+        byte[] workbook = workbookWithLargeIgnoredMacro();
+
+        assertThatThrownBy(() -> reader.read(workbook))
+                .isInstanceOf(GestaoClassificationImportException.class)
+                .extracting(error -> ((GestaoClassificationImportException) error).reason())
+                .isEqualTo(GestaoClassificationImportException.Reason.RESOURCE_LIMIT);
+    }
+
+    @Test
     void shouldRejectWorkbookWithoutRequiredHeader() {
         byte[] workbook = workbook(
                 List.of("N_CONTARESUMIDA", "DRE", "EBITDA"),
@@ -62,6 +72,49 @@ class GestaoPlanoQWorkbookReaderTest {
                 .isInstanceOf(GestaoClassificationImportException.class)
                 .extracting(error -> ((GestaoClassificationImportException) error).reason())
                 .isEqualTo(GestaoClassificationImportException.Reason.INVALID_FILE);
+    }
+
+    private byte[] workbookWithLargeIgnoredMacro() {
+        try {
+            var output = new ByteArrayOutputStream();
+            try (var zip = new ZipOutputStream(output)) {
+                put(zip, "xl/workbook.xml", """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+                                  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                          <sheets><sheet name="Plano" sheetId="1" r:id="rId1"/></sheets>
+                        </workbook>
+                        """);
+                put(zip, "xl/_rels/workbook.xml.rels", """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                          <Relationship Id="rId1"
+                            Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+                            Target="worksheets/sheet1.xml"/>
+                        </Relationships>
+                        """);
+                put(zip, "xl/sharedStrings.xml", """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>
+                        """);
+                put(zip, "xl/worksheets/sheet1.xml", """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>
+                        """);
+                zip.putNextEntry(new ZipEntry("xl/vbaProject.bin"));
+                byte[] block = new byte[8192];
+                int remaining = 16 * 1024 * 1024 + 1;
+                while (remaining > 0) {
+                    int write = Math.min(block.length, remaining);
+                    zip.write(block, 0, write);
+                    remaining -= write;
+                }
+                zip.closeEntry();
+            }
+            return output.toByteArray();
+        } catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     private byte[] workbook(List<String> headers, List<List<String>> rows, boolean includeMacro) {
