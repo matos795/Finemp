@@ -18,7 +18,11 @@ final class ConnectorManagerProfileEditor {
         }
         try {
             var values = new Properties();
-            try (var reader = Files.newBufferedReader(configPath, StandardCharsets.UTF_8)) {
+            String raw = Files.readString(configPath, StandardCharsets.UTF_8);
+            if (!raw.isEmpty() && raw.charAt(0) == '\uFEFF') {
+                raw = raw.substring(1);
+            }
+            try (var reader = new java.io.StringReader(raw)) {
                 values.load(reader);
             }
 
@@ -34,6 +38,9 @@ final class ConnectorManagerProfileEditor {
             var profileNames = parseProfiles(values.getProperty("profiles"));
             if (profileNames.containsKey(profile)) {
                 throw new IllegalArgumentException("Generated profile name already exists.");
+            }
+            if (profileNames.size() >= 8) {
+                throw new IllegalArgumentException("Connector profile limit reached.");
             }
 
             String templatePrefix = "profile." + template + ".";
