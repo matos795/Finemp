@@ -551,6 +551,42 @@ class ConnectorManagerServiceTest {
     }
 
     @Test
+    void addProfileWarnsWhenAutomaticRollbackCannotBeConfirmed() throws Exception {
+        installedRuntime();
+        var templateSource = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        writeInstalledProfile(templateSource);
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Ready\nLastTaskResult : 0\n",
+                ""));
+        var profileInstaller = new FakeProfileInstaller();
+        profileInstaller.result = new ConnectorManagerProcessInvoker.Result(4, "", "");
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                profileInstaller);
+
+        var result = service.addProfile(new ConnectorManagerAddProfileRequest(
+                java.util.UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                templateSource,
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message())
+                .contains("restauração automática não pôde ser confirmada")
+                .contains("Não sincronize");
+    }
+
+    @Test
     void addProfileFailureReturnsSanitizedRollbackMessage() throws Exception {
         installedRuntime();
         var templateSource = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
