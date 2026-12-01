@@ -359,16 +359,6 @@ function StatementsCompanyPage() {
 
                         <span className="sp" />
 
-                        {status === "PENDING" && Boolean(counts.PENDING) && (
-                            <button
-                                type="button"
-                                className="btn sec sm"
-                                disabled
-                                title="Conciliação em lote ainda não está disponível"
-                            >
-                                Aceitar todas as sugestões
-                            </button>
-                        )}
                     </div>
 
                     {periodError ? <div className="alert e">{periodError}</div> : null}
