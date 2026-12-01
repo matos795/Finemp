@@ -146,7 +146,10 @@ $updaterRequired = @(
     'Copy-Item -LiteralPath $newJar -Destination $currentJar -Force',
     'Copy-Item -LiteralPath $backup -Destination $currentJar -Force',
     'Start-ScheduledTask -TaskName $TaskName',
-    'SHA-256 do Connector JAR não confere'
+    'SHA-256 do Connector JAR não confere',
+    'Import-Clixml -LiteralPath $secretsPath',
+    'Set-ProcessSecret $name $secrets[$name]',
+    'Clear-ProcessSecrets $secretNames'
 )
 foreach ($needle in $updaterRequired) {
     if (-not $updater.Contains($needle)) {
