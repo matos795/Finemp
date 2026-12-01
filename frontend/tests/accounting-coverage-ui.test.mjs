@@ -130,6 +130,18 @@ test("movements open the entry composition with a real handler and reuse the mod
   assert.match(modal, /Escape/)
 })
 
+test("movement drilldown can start on the exact Balancete period without fabricating account state", () => {
+  const modal = read("features/accounting-area/components/movement-drilldown-modal.tsx")
+  assert.match(modal, /interface MovementDrilldownAccount/)
+  assert.match(modal, /accountId: string/)
+  assert.match(modal, /accountingSourceId: string/)
+  assert.match(modal, /initialPeriod\?: \{ startDate: string; endDate: string \}/)
+  assert.match(modal, /range === null \? initialStartDate/)
+  assert.match(modal, /range === null \? initialEndDate/)
+  assert.match(modal, /Período exato do Balancete/)
+  assert.doesNotMatch(modal, /type ImportedAccount/)
+})
+
 test("De-Para states the universe with the agreed wording and keeps a single classification flow", () => {
   const notice = read("features/accounting-area/components/chart-universe-notice.tsx")
   assert.match(notice, /O plano completo ainda não foi publicado\. Esta classificação considera somente contas observadas nos dados importados\./)
