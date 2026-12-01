@@ -1,5 +1,6 @@
 import {
     useCallback,
+    useEffect,
     useState,
 } from "react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -130,6 +131,15 @@ function FinancialEntriesCompanyPage() {
     }
 
     const entries = useFinancialEntries(companyId, filter, page)
+
+    // Depois de excluir (inclusive uma série inteira), a página atual pode
+    // deixar de existir: volta para a última página válida.
+    const totalPages = entries.data?.totalPages
+    useEffect(() => {
+        if (totalPages !== undefined && page > 0 && page >= totalPages) {
+            setPage(Math.max(totalPages - 1, 0))
+        }
+    }, [totalPages, page, setPage])
     const { bankAccounts, categories, resultCenters } = useFinancialEntryCatalogs(companyId)
 
     const changeFilter = useCallback(

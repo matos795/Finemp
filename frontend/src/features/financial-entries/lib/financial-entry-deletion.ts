@@ -13,8 +13,16 @@ export function canDeleteFinancialEntry(
     return hasPermission("FINANCIAL_ENTRY_MANAGE")
 }
 
+function brDate(iso: string) {
+    const [year, month, day] = iso.slice(0, 10).split("-")
+
+    return `${day}/${month}/${year}`
+}
+
 export function deletionConfirmation(
-    entry: Pick<FinancialEntry, "status" | "series"> & { values: Pick<FinancialEntry["values"], "description" | "direction"> },
+    entry: Pick<FinancialEntry, "status" | "series"> & {
+        values: Pick<FinancialEntry["values"], "description" | "direction" | "dueDate">
+    },
 ) {
     const parts = ["A exclusão não pode ser desfeita."]
 
@@ -28,7 +36,7 @@ export function deletionConfirmation(
 
     if (entry.series) {
         parts.push(
-            `É a parcela ${entry.series.number} de ${entry.series.quantity}: as parcelas seguintes desta série que ainda estão em aberto também serão excluídas. Parcelas já pagas são mantidas.`,
+            `É a parcela ${entry.series.number} de ${entry.series.quantity}. Também serão excluídas as parcelas desta série em aberto com vencimento atual posterior a ${brDate(entry.values.dueDate)}, qualquer que seja o número da parcela. Parcelas já pagas são mantidas.`,
         )
     }
 
