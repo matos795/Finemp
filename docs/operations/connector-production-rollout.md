@@ -252,6 +252,8 @@ O Manager não transporta token, JDBC URL, login ou senha nos argumentos da inst
 
 O wizard não oferece reinstalação destrutiva quando já existe runtime. Atualização de JAR/config/secrets continua seguindo a seção **Rotação de credencial ou atualização do JAR/configuração** abaixo.
 
+Se a primeira instalação for cancelada ou falhar antes de registrar/iniciar o Task Scheduler, o Manager mostra **Instalação incompleta**. Esse estado oferece o mesmo botão **Instalar runtime** para repetir o fluxo com segurança; um runtime concluído ou legado não é tratado como incompleto apenas por não possuir marcadores novos.
+
 ### Controle
 
 ```powershell
