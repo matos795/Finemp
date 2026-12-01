@@ -19,6 +19,9 @@ interface FinancialEntriesTableProps {
     canSettle: (entry: FinancialEntry) => boolean
     /** "Desfazer baixa" por linha (só título pago, decisão de UX). */
     canReverse: (entry: FinancialEntry) => boolean
+    /** Retenções podem ser consultadas com VIEW ou MANAGE. */
+    showWithholdings?: boolean
+    onWithholdings?: (entry: FinancialEntry) => void
     /** Id do lançamento cujo estorno está em andamento. */
     reversingId: string | null
     onEdit: (entry: FinancialEntry) => void
@@ -39,6 +42,8 @@ export function FinancialEntriesTable({
     canEdit,
     canSettle,
     canReverse,
+    showWithholdings = false,
+    onWithholdings,
     reversingId,
     onEdit,
     onSettle,
@@ -47,6 +52,8 @@ export function FinancialEntriesTable({
     deletingId = null,
     onDelete,
 }: FinancialEntriesTableProps) {
+    const showActions = canManage || showWithholdings
+
     return (
         <table>
             <thead>
@@ -57,7 +64,7 @@ export function FinancialEntriesTable({
                     <th>Conta</th>
                     <th className="n">Valor</th>
                     <th>Situação</th>
-                    {canManage ? <th>Ações</th> : null}
+                    {showActions ? <th>Ações</th> : null}
                 </tr>
             </thead>
 
@@ -134,9 +141,20 @@ export function FinancialEntriesTable({
                                 />
                             </td>
 
-                            {canManage ? (
+                            {showActions ? (
                                 <td style={{ whiteSpace: "nowrap" }}>
-                                    {canSettle(entry) ? (
+                                    {showWithholdings && onWithholdings ? (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="btn sec sm"
+                                                onClick={() => onWithholdings(entry)}
+                                            >
+                                                Retenções
+                                            </button>{" "}
+                                        </>
+                                    ) : null}
+                                    {canManage && canSettle(entry) ? (
                                         <>
                                             <button
                                                 type="button"
@@ -147,7 +165,7 @@ export function FinancialEntriesTable({
                                             </button>{" "}
                                         </>
                                     ) : null}
-                                    {canReverse(entry) ? (
+                                    {canManage && canReverse(entry) ? (
                                         <>
                                             <button
                                                 type="button"
@@ -160,7 +178,7 @@ export function FinancialEntriesTable({
                                             </button>{" "}
                                         </>
                                     ) : null}
-                                    {canEdit ? (
+                                    {canManage && canEdit ? (
                                         <button
                                             type="button"
                                             className="btn sec sm"
@@ -169,7 +187,7 @@ export function FinancialEntriesTable({
                                             Editar
                                         </button>
                                     ) : null}
-                                    {onDelete && canDelete(entry) ? (
+                                    {canManage && onDelete && canDelete(entry) ? (
                                         <>
                                             {" "}
                                             <button
@@ -195,7 +213,7 @@ export function FinancialEntriesTable({
                     <td colSpan={4}>Totais do filtro</td>
                     <td
                         className="n"
-                        colSpan={canManage ? 3 : 2}
+                        colSpan={showActions ? 3 : 2}
                         style={{ textAlign: "left" }}
                         title={PENDING_TITLE}
                     >
