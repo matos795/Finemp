@@ -405,6 +405,7 @@ export function FinancialEntryWithholdingsModal({
                                 <input
                                     id="withholdingTaxCode"
                                     maxLength={40}
+                                    disabled={save.isPending}
                                     value={form.taxCode}
                                     onChange={(event) => setForm((current) => ({ ...current, taxCode: event.target.value }))}
                                 />
@@ -414,6 +415,7 @@ export function FinancialEntryWithholdingsModal({
                                 <label htmlFor="withholdingTreatmentEdit">Tratamento</label>
                                 <select
                                     id="withholdingTreatmentEdit"
+                                    disabled={save.isPending}
                                     value={form.treatment}
                                     onChange={(event) =>
                                         setForm((current) => ({
@@ -432,6 +434,7 @@ export function FinancialEntryWithholdingsModal({
                                     id="withholdingAmount"
                                     inputMode="decimal"
                                     placeholder="0,00"
+                                    disabled={save.isPending}
                                     value={form.amount}
                                     onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))}
                                 />
@@ -442,6 +445,7 @@ export function FinancialEntryWithholdingsModal({
                                 <input
                                     id="withholdingDocument"
                                     maxLength={255}
+                                    disabled={save.isPending}
                                     value={form.documentReference}
                                     onChange={(event) =>
                                         setForm((current) => ({ ...current, documentReference: event.target.value }))
