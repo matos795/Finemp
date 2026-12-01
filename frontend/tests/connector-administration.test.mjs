@@ -389,3 +389,15 @@ test("connector onboarding exposes the selected source id for Manager setup", ()
     /navigator\.clipboard\.writeText\(selectedSource\.(?:externalReference|cnpj)/,
   )
 })
+
+
+test("connector onboarding filters out file-import sources", () => {
+  const section = readFileSync(
+    new URL("../src/features/platform-admin/components/connector-administration-section.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(section, /source\.type === "QUESTOR"/)
+  assert.match(section, /setSources\(questorSources\)/)
+  assert.doesNotMatch(section, /setSources\(sourcePage\.items\)/)
+})
