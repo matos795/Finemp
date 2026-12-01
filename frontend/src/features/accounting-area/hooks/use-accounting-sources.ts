@@ -41,6 +41,7 @@ export function useAccountingSources(companyId: string | null, permissions: read
 
     return {
         options,
+        items: sources.data ?? [],
         loading: companyId !== null && canReadSources && sources.isLoading,
     }
 }
