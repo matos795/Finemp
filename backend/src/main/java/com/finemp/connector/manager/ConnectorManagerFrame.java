@@ -5,6 +5,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -21,18 +22,19 @@ final class ConnectorManagerFrame extends JFrame {
     private final JLabel message = new JLabel(" ");
     private final JButton refresh = new JButton("Atualizar status");
     private final JButton validate = new JButton("Validar configuração");
+    private final JButton install = new JButton("Instalar runtime");
     private final JButton start = new JButton("Iniciar");
     private final JButton stop = new JButton("Parar");
     private final JButton restart = new JButton("Reiniciar");
     private ConnectorManagerStatus lastStatus;
-    private boolean lifecycleInFlight;
+    private boolean operationInFlight;
 
     ConnectorManagerFrame(ConnectorManagerService service) {
         super("FINEMP Connector Manager");
         this.service = service;
 
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
-        setSize(620, 330);
+        setSize(680, 360);
         setLocationByPlatform(true);
         setLayout(new BorderLayout(12, 12));
 
@@ -59,6 +61,7 @@ final class ConnectorManagerFrame extends JFrame {
 
         refresh.addActionListener(event -> refreshStatus());
         validate.addActionListener(event -> validateConfiguration());
+        install.addActionListener(event -> chooseAndInstall());
         start.addActionListener(event -> runLifecycle(ConnectorManagerLifecycleAction.START));
         stop.addActionListener(event -> {
             if (confirmLifecycle("Parar o FINEMP Connector?")) {
@@ -70,7 +73,7 @@ final class ConnectorManagerFrame extends JFrame {
                 runLifecycle(ConnectorManagerLifecycleAction.RESTART);
             }
         });
-        add(new ConnectorManagerFooter(refresh, validate, start, stop, restart, message), BorderLayout.SOUTH);
+        add(new ConnectorManagerFooter(refresh, validate, install, start, stop, restart, message), BorderLayout.SOUTH);
 
         applyControlAvailability();
         refreshStatus();
@@ -112,11 +115,11 @@ final class ConnectorManagerFrame extends JFrame {
     }
 
     private void runLifecycle(ConnectorManagerLifecycleAction action) {
-        if (lifecycleInFlight) {
+        if (operationInFlight) {
             return;
         }
 
-        lifecycleInFlight = true;
+        operationInFlight = true;
         busy(true, switch (action) {
             case START -> "Iniciando o Connector…";
             case STOP -> "Parando o Connector…";
@@ -140,7 +143,94 @@ final class ConnectorManagerFrame extends JFrame {
                     stateValue.setText("Indisponível");
                     message.setText("Não foi possível alterar o estado do Connector.");
                 } finally {
-                    lifecycleInFlight = false;
+                    operationInFlight = false;
+                    busy(false, null);
+                }
+            }
+        }.execute();
+    }
+
+    private void chooseAndInstall() {
+        if (operationInFlight || lastStatus == null
+                || lastStatus.state() != ConnectorManagerStatus.State.NOT_INSTALLED) {
+            return;
+        }
+
+        var java = chooseFile(
+                "Selecione o Java 21 (java.exe)",
+                java.nio.file.Path.of(
+                        System.getProperty("java.home"),
+                        "bin",
+                        System.getProperty("os.name", "").toLowerCase().contains("windows")
+                                ? "java.exe"
+                                : "java"));
+        if (java == null) return;
+
+        var connectorJar = chooseFile(
+                "Selecione o Connector JAR",
+                service.distributionRoot().resolve("finemp-api-0.0.1-SNAPSHOT-connector.jar"));
+        if (connectorJar == null) return;
+
+        var config = chooseFile(
+                "Selecione o connector.properties",
+                service.distributionRoot().resolve("connector.properties"));
+        if (config == null) return;
+
+        if (JOptionPane.showConfirmDialog(
+                this,
+                "O Windows solicitará permissão de administrador e a senha da conta operacional. "
+                        + "Nenhuma senha será enviada ao FINEMP Connector Manager. Continuar?",
+                "Instalar FINEMP Connector",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        installRuntime(new ConnectorManagerInstallRequest(java, connectorJar, config));
+    }
+
+    private java.nio.file.Path chooseFile(String title, java.nio.file.Path suggested) {
+        var chooser = new JFileChooser();
+        chooser.setDialogTitle(title);
+        chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+        if (suggested != null) {
+            var file = suggested.toFile();
+            chooser.setSelectedFile(file);
+            var parent = file.getParentFile();
+            if (parent != null && parent.isDirectory()) {
+                chooser.setCurrentDirectory(parent);
+            }
+        }
+        return chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION
+                ? chooser.getSelectedFile().toPath()
+                : null;
+    }
+
+    private void installRuntime(ConnectorManagerInstallRequest request) {
+        if (operationInFlight) {
+            return;
+        }
+        operationInFlight = true;
+        busy(true, "Validando e preparando a instalação…");
+
+        new SwingWorker<ConnectorManagerInstallResult, Void>() {
+            @Override
+            protected ConnectorManagerInstallResult doInBackground() {
+                return service.installRuntime(request);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    var result = get();
+                    if (result.status() != null) {
+                        applyStatus(result.status());
+                    }
+                    message.setText(result.message());
+                } catch (Exception unavailable) {
+                    message.setText("Não foi possível concluir a instalação do Connector.");
+                } finally {
+                    operationInFlight = false;
                     busy(false, null);
                 }
             }
@@ -194,6 +284,8 @@ final class ConnectorManagerFrame extends JFrame {
 
     private void applyControlAvailability() {
         var controls = ConnectorManagerControlAvailability.forStatus(lastStatus);
+        install.setVisible(controls.installVisible());
+        install.setEnabled(controls.installEnabled());
         start.setVisible(controls.controlsVisible());
         stop.setVisible(controls.controlsVisible());
         restart.setVisible(controls.controlsVisible());
@@ -206,6 +298,7 @@ final class ConnectorManagerFrame extends JFrame {
         refresh.setEnabled(!busy);
         validate.setEnabled(!busy);
         if (busy) {
+            install.setEnabled(false);
             start.setEnabled(false);
             stop.setEnabled(false);
             restart.setEnabled(false);
