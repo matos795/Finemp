@@ -11,6 +11,8 @@ import com.finemp.accounting.canonical.v2.CanonicalAccountMonthlyDebitCreditTota
 import com.finemp.accounting.canonical.v2.CanonicalAccountingAccount;
 import com.finemp.accounting.canonical.v2.CanonicalEntrySourceMetadata;
 import com.finemp.accounting.canonical.v2.CanonicalOriginCatalogEntry;
+import com.finemp.accounting.canonical.v2.CanonicalTrialBalanceRow;
+import com.finemp.accounting.canonical.v2.CanonicalTrialBalanceSnapshot;
 import com.finemp.accounting.canonical.v2.SourceAccountCodes;
 import com.finemp.accounting.source.AccountingSource;
 import com.finemp.accounting.source.AccountingSourceRepository;
@@ -42,6 +44,8 @@ class CanonicalV2DatasetStoreIntegrationTest {
     @Autowired private AccountingDailyDebitCreditTotalsRepository dailyTotals;
     @Autowired private AccountingMonthlyDebitCreditTotalsRepository monthlyTotals;
     @Autowired private AccountingOriginCatalogEntryRepository originCatalog;
+    @Autowired private AccountingTrialBalanceSnapshotRepository trialBalanceSnapshots;
+    @Autowired private AccountingTrialBalanceRowRepository trialBalanceRows;
     @Autowired private AccountingAccountRepository accounts;
     @Autowired private AccountingSourceRepository sources;
     @Autowired private CompanyRepository companies;
@@ -169,6 +173,53 @@ class CanonicalV2DatasetStoreIntegrationTest {
         assertThatThrownBy(() -> store.persistOriginCatalogEntry(
                 fixture.source().getId(),
                 new CanonicalOriginCatalogEntry("ORIG", "Changed")))
+                .isInstanceOf(CanonicalPersistenceConflictException.class);
+    }
+
+    @Test
+    void shouldPersistTrialBalanceReplayIdempotentlyAndRejectDivergence() {
+        var fixture = fixture("TB");
+        var start = LocalDate.of(2026, 5, 1);
+        var end = LocalDate.of(2026, 5, 31);
+        var snapshot = new CanonicalTrialBalanceSnapshot(
+                start,
+                end,
+                java.util.List.of(new CanonicalTrialBalanceRow(
+                        "100",
+                        new BigDecimal("-20.0000"),
+                        new BigDecimal("5.1000"),
+                        new BigDecimal("2.0000"),
+                        new BigDecimal("-3.1000"),
+                        new BigDecimal("-23.1000"))));
+
+        store.persistTrialBalance(fixture.source().getId(), snapshot);
+        entityManager.flush();
+        entityManager.clear();
+        store.persistTrialBalance(fixture.source().getId(), snapshot);
+
+        assertThat(trialBalanceSnapshots.count()).isEqualTo(1);
+        assertThat(trialBalanceRows.count()).isEqualTo(1);
+        var storedSnapshot = trialBalanceSnapshots
+                .findByAccountingSourceIdAndPeriodStartAndPeriodEnd(
+                        fixture.source().getId(), start, end)
+                .orElseThrow();
+        var stored = trialBalanceRows.findAllBySnapshotIdOrderBySourceAccountIdAsc(storedSnapshot.getId()).getFirst();
+        assertThat(stored.getOpeningBalance()).isEqualByComparingTo("-20.0000");
+        assertThat(stored.getDebitTotal()).isEqualByComparingTo("5.1000");
+        assertThat(stored.getClosingBalance()).isEqualByComparingTo("-23.1000");
+
+        var divergent = new CanonicalTrialBalanceSnapshot(
+                start,
+                end,
+                java.util.List.of(new CanonicalTrialBalanceRow(
+                        "100",
+                        new BigDecimal("-20.0000"),
+                        new BigDecimal("9.9999"),
+                        new BigDecimal("2.0000"),
+                        new BigDecimal("-7.9999"),
+                        new BigDecimal("-27.9999"))));
+
+        assertThatThrownBy(() -> store.persistTrialBalance(fixture.source().getId(), divergent))
                 .isInstanceOf(CanonicalPersistenceConflictException.class);
     }
 
