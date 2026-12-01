@@ -137,7 +137,12 @@ if ($profileSecretStager -match '(?i)param\([^)]*(token|password|credential)[^)]
 }
 
 $profileAdderRequired = @(
-    '--validate $candidate',
+    'System.Diagnostics.ProcessStartInfo',
+    '$validationProbe.FileName = $java',
+    '--validate "',
+    'RedirectStandardOutput = $true',
+    'RedirectStandardError = $true',
+    '$validationProcess.ExitCode',
     'Import-Clixml -LiteralPath $secretsPath',
     'Import-Clixml -LiteralPath $stagedSecret',
     'Copy-Item -LiteralPath $config -Destination $configBackup -Force',
@@ -157,6 +162,9 @@ foreach ($needle in $profileAdderRequired) {
 }
 if ($profileAdder -match '(?i)FINEMP_CONNECTOR_[A-Z0-9_]+\s*=|password\s*=') {
     throw "Profile add script must not embed or transport connector secrets."
+}
+if ($profileAdder -match '&\s*\$java\s+-jar') {
+    throw "Profile add validation must use ProcessStartInfo instead of direct native invocation."
 }
 if ($profileAdder -match '(?i)param\([^)]*(token|password|credential)[^)]*\)') {
     throw "Profile add script must receive only paths and non-secret runtime metadata."
