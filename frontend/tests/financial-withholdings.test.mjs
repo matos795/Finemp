@@ -64,3 +64,8 @@ test("retention editor cannot switch drafts while a save is pending", () => {
   assert.match(modal, /if \(save\.isPending\) return/)
   assert.match(modal, /disabled=\{save\.isPending \|\| remove\.isPending\}/)
 })
+
+
+test("retention form fields freeze while the submitted save is pending", () => {
+  assert.ok((modal.match(/disabled=\{save\.isPending\}/g) ?? []).length >= 6)
+})
