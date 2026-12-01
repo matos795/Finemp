@@ -15,4 +15,11 @@ record ConnectorManagerAddProfileRequest(
             throw new IllegalArgumentException("Invalid Connector credential.");
         }
     }
+
+    @Override
+    public String toString() {
+        return "ConnectorManagerAddProfileRequest[sourceId=" + sourceId
+                + ", templateSourceId=" + templateSourceId
+                + ", connectorCredential=redacted]";
+    }
 }
