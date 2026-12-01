@@ -218,6 +218,11 @@ try {
 }
 
 Start-ScheduledTask -TaskName $TaskName
+
+$installationMarkerPath = Join-Path $RuntimeRoot "connector-windows-installation.complete"
+Write-Utf8NoBom $installationMarkerPath "version=1"
+Protect-FileForCurrentAccount $installationMarkerPath $currentIdentity
+
 Write-Host "FINEMP Connector instalado para inicialização automática."
 Write-Host "Conta operacional: $currentIdentity"
 Write-Host "Controle: $controlPath -Action Status"
