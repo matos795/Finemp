@@ -84,3 +84,15 @@ test("the Plano de Contas link uses the source of the rows on screen, not the ne
   assert.match(chart, /ledgerLink\(item\.accountId, data\.accountingSourceId\)/)
   assert.doesNotMatch(chart, /ledgerLink\(item\.accountId, sourceId\)/)
 })
+
+test("a failed source discovery never drops the ledger filter nor shows company-wide movements", () => {
+  const screen = read("features/accounting-area/pages/movements-screen.tsx")
+  const hook = read("features/accounting-area/hooks/use-accounting-sources.ts")
+  assert.match(hook, /loaded: sources\.isSuccess/)
+  // Só limpa a URL quando a descoberta de fontes deu certo e confirmou a ausência.
+  assert.match(screen, /if \(!sources\.loaded \|\| sourceKnown/)
+  // Com filtro na URL e fontes não confirmadas, a consulta não roda sem a conta.
+  assert.match(screen, /const ledgerPending = ledger\.accountId !== null && !sourceKnown/)
+  assert.match(screen, /!ledgerPending/)
+  assert.match(screen, /sources\.retry\(\)/)
+})
