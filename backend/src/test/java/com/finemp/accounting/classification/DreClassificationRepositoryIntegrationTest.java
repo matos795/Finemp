@@ -59,6 +59,29 @@ class DreClassificationRepositoryIntegrationTest {
     }
 
     @Test
+    void shouldInsertGlobalClassificationIdempotentlyOnConflict() {
+        int inserted = repository.insertIfAbsent(
+                java.util.UUID.randomUUID(),
+                "RESULTADO",
+                "RECEITAS",
+                "SERVICOS");
+        int replay = repository.insertIfAbsent(
+                java.util.UUID.randomUUID(),
+                "RESULTADO",
+                "RECEITAS",
+                "SERVICOS");
+
+        assertThat(inserted).isEqualTo(1);
+        assertThat(replay).isZero();
+        assertThat(repository
+                .findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
+                        "RESULTADO",
+                        "RECEITAS",
+                        "SERVICOS"))
+                .isPresent();
+    }
+
+    @Test
     void shouldPreserveSpecialClassificationMarkers() {
 
         DreClassification classification = repository.save(

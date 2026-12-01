@@ -5,7 +5,9 @@ import {
 } from "@tanstack/react-query"
 import {
     createFinancialEntry,
+    createMonthlyFinancialEntrySeries,
     updateFinancialEntry,
+    type FinancialEntrySeriesReceipt,
 } from "../api/financial-entries-api"
 import {
     nextCommandAttempt,
@@ -13,6 +15,7 @@ import {
 } from "../lib/command-key"
 import type {
     FinancialEntry,
+    FinancialEntryCommandReceipt,
     FinancialEntryCommandValues,
 } from "../types/financial-entry.types"
 
@@ -20,6 +23,8 @@ export interface SaveFinancialEntryInput {
     values: FinancialEntryCommandValues
     /** Lançamento lido, na edição; ausente na criação. */
     original?: FinancialEntry
+    /** Só na criação: repetir todo mês por N meses (série mensal, #607). */
+    repeatMonths?: number
 }
 
 /**
@@ -35,18 +40,27 @@ export function useSaveFinancialEntry(
     const lastAttempt = useRef<CommandAttempt | null>(null)
 
     return useMutation({
-        mutationFn: ({ values, original }: SaveFinancialEntryInput) => {
+        mutationFn: ({
+            values,
+            original,
+            repeatMonths,
+        }: SaveFinancialEntryInput): Promise<FinancialEntryCommandReceipt | FinancialEntrySeriesReceipt> => {
             const body = JSON.stringify({
                 entryId: original?.id ?? null,
                 expectedVersion: original?.version ?? null,
+                repeatMonths: original ? null : repeatMonths ?? null,
                 values,
             })
 
             const attempt = nextCommandAttempt(lastAttempt.current, body)
             lastAttempt.current = attempt
 
-            return original
-                ? updateFinancialEntry(companyId!, original.id, values, original.version, attempt.key)
+            if (original) {
+                return updateFinancialEntry(companyId!, original.id, values, original.version, attempt.key)
+            }
+
+            return repeatMonths
+                ? createMonthlyFinancialEntrySeries(companyId!, repeatMonths, values, attempt.key)
                 : createFinancialEntry(companyId!, values, attempt.key)
         },
         onSuccess: () => {

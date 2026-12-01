@@ -95,6 +95,11 @@ public class SecurityConfiguration {
                                                 .access(permissionAuthorizationManagerFactory.forPermission(
                                                                 CompanyPermission.ACCOUNT_CLASSIFICATION_MANAGE))
 
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/companies/{companyId}/accounting-classification-import/**")
+                                                .access(permissionAuthorizationManagerFactory.forFreshPermission(
+                                                                CompanyPermission.ACCOUNT_CLASSIFICATION_MANAGE))
+
                                                 .requestMatchers(HttpMethod.GET,
                                                                 "/api/companies/{companyId}/accounting-movements",
                                                                 "/api/companies/{companyId}/accounting-movements/search")

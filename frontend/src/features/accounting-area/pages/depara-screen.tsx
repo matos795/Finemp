@@ -14,6 +14,7 @@ import { useNavigate } from "react-router"
 import { InfoButton } from "../components/accounting-info"
 import { ChartUniverseNotice } from "../components/chart-universe-notice"
 import { MovementDrilldownModal } from "../components/movement-drilldown-modal"
+import { ClassificationImportModal } from "../components/classification-import-modal"
 import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { useAccountingSources } from "../hooks/use-accounting-sources"
 import { useChartMembership } from "../hooks/use-chart-membership"
@@ -161,6 +162,7 @@ export function DeparaScreen() {
     const [query, setQuery] = useState("")
     const [editing, setEditing] = useState<string | null>(null)
     const [drilldown, setDrilldown] = useState<ImportedAccount | null>(null)
+    const [classificationImportOpen, setClassificationImportOpen] = useState(false)
     const search = useDebounced(query, 300)
     const companyId = company?.companyId ?? null
     const permissions = companyGrant?.permissions ?? []
@@ -172,6 +174,9 @@ export function DeparaScreen() {
     const sources = useAccountingSources(companyId, permissions)
     const chartScreen = findAccountingScreenById("plano")
     const sourceIds = useMemo(() => sources.options.map((option) => option.id), [sources.options])
+    const classificationImportSources = sources.options.filter((option) =>
+        sources.items.some((source) => source.id === option.id && source.type === "QUESTOR"),
+    )
     const membership = useChartMembership(companyId, sourceIds, canRead)
 
     const accounts = useInfiniteQuery({
@@ -383,6 +388,15 @@ export function DeparaScreen() {
                         </div>
                     </div>
                     <div className="rr">
+                        {canClassify ? (
+                            <button
+                                type="button"
+                                className="btn primary"
+                                onClick={() => setClassificationImportOpen(true)}
+                            >
+                                Importar classificação
+                            </button>
+                        ) : null}
                         <input
                             className="search"
                             id="dpBusca"
@@ -405,6 +419,29 @@ export function DeparaScreen() {
             </div>
 
             <SoonPanel title="Regras de-para ativas" />
+
+            {classificationImportOpen && company && (
+                <ClassificationImportModal
+                    companyId={company.companyId}
+                    sources={classificationImportSources}
+                    onClose={() => setClassificationImportOpen(false)}
+                    onImported={(receipt) => {
+                        setClassificationImportOpen(false)
+                        toast(
+                            `Importação concluída: ${receipt.classifiedCount} classificada(s) e ${receipt.reclassifiedCount} reclassificada(s).`,
+                            "ok",
+                        )
+                        for (const kind of ["accounts", "dre"]) {
+                            void queryClient.invalidateQueries({
+                                queryKey: accountingQueryKey(userId, kind, companyId),
+                            })
+                        }
+                        void queryClient.invalidateQueries({
+                            queryKey: accountingQueryKey(userId, "dre-catalog"),
+                        })
+                    }}
+                />
+            )}
 
             {drilldown && company && (
                 <MovementDrilldownModal

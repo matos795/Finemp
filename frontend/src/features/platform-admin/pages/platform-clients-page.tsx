@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ApiError } from "../../../lib/api/api-client"
+import { CompanyAccessPanel } from "../components/company-access-panel"
 import {
     listAccountingFirms,
     listClients,
@@ -20,6 +21,8 @@ export function PlatformClientsPage() {
         useState("")
     const [selectedClientId, setSelectedClientId] =
         useState("")
+    // Empresa com a lista de acessos aberta (#605).
+    const [openAccess, setOpenAccess] = useState("")
 
     const firmsQuery = useQuery({
         queryKey: ["platform-accounting-firms"] as const,
@@ -78,10 +81,12 @@ export function PlatformClientsPage() {
             <section className="mbox">
                 <h1>Clientes FINEMP</h1>
                 <p className="help">
-                    Visão administrativa somente de consulta.
-                    Criação de escritório, cliente, Company e
-                    concessão de acesso continuam no Onboarding
-                    SaaS.
+                    Estrutura de escritórios, clientes e empresas
+                    somente de consulta: criação de escritório,
+                    cliente, Company e concessão de acesso continuam
+                    no Onboarding SaaS. Em cada empresa,
+                    &quot;Acessos&quot; mostra quem pode ver os dados
+                    dela e permite revogar.
                 </p>
 
                 {error && (
@@ -187,6 +192,26 @@ export function PlatformClientsPage() {
                                 <small>
                                     ID interno: {company.id}
                                 </small>
+                                <div style={{ marginTop: 6 }}>
+                                    <button
+                                        type="button"
+                                        className="btn sec sm"
+                                        aria-expanded={openAccess === company.id}
+                                        onClick={() =>
+                                            setOpenAccess(openAccess === company.id ? "" : company.id)
+                                        }
+                                    >
+                                        {openAccess === company.id ? "Ocultar acessos" : "Acessos"}
+                                    </button>
+                                </div>
+                                {openAccess === company.id ? (
+                                    <CompanyAccessPanel
+                                        firmId={firmId}
+                                        clientId={clientId}
+                                        companyId={company.id}
+                                        companyName={company.legalName}
+                                    />
+                                ) : null}
                             </div>
                         ),
                     )}
