@@ -66,6 +66,32 @@ class ConnectorManagerProfileInstallerTest {
     }
 
     @Test
+    void unconfirmedRollbackKeepsDedicatedSanitizedExitCode() throws Exception {
+        var stager = new FakeStager(directory);
+        var elevated = new CapturingInvoker();
+        elevated.result = new ConnectorManagerProcessInvoker.Result(
+                4,
+                "private stdout",
+                "token=private");
+        var installer = ConnectorManagerProfileInstaller.system(
+                directory.resolve("powershell.exe"),
+                directory.resolve("connector-windows-add-profile.ps1"),
+                directory.resolve("runtime"),
+                stager,
+                elevated);
+
+        var result = installer.install(new ConnectorManagerProfileEditor.ProfileChange(
+                "version=1\nprofiles=one,two\n",
+                "FINEMP_CONNECTOR_PROFILE_2222222222222222_TOKEN",
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+
+        assertThat(result.exitCode()).isEqualTo(4);
+        assertThat(result.stdout()).isEmpty();
+        assertThat(result.stderr()).isEmpty();
+        assertThat(result.toString()).doesNotContain("private", "token=");
+    }
+
+    @Test
     void elevatedFailureIsCollapsedToASanitizedResult() throws Exception {
         var stager = new FakeStager(directory);
         var elevated = new CapturingInvoker();
