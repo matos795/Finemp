@@ -439,6 +439,7 @@ public final class FirebirdQuestorCanonicalV2Reader implements CanonicalAccounti
                             AmountSignPolicy.NON_NEGATIVE_WITH_SIDE,
                             true),
                     chart,
+                    null,
                     entries,
                     dailyTotals,
                     monthlyTotals,
