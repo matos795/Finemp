@@ -100,7 +100,7 @@ final class ConnectorManagerService {
                     "O runtime já está instalado. Use os controles de ciclo de vida.",
                     null);
         }
-        if (!distributionFilesPresent()) {
+        if (!distributionFilesPresent(distributionRoot)) {
             return new ConnectorManagerInstallResult(
                     false,
                     "Distribuição incompleta do FINEMP Connector Manager.",
@@ -262,8 +262,11 @@ final class ConnectorManagerService {
         }
     }
 
-    private boolean distributionFilesPresent() {
-        Path windows = distributionRoot.resolve("windows");
+    static boolean distributionFilesPresent(Path root) {
+        if (root == null) {
+            return false;
+        }
+        Path windows = root.toAbsolutePath().normalize().resolve("windows");
         return Files.isRegularFile(windows.resolve(INSTALLER))
                 && Files.isRegularFile(windows.resolve(RUNNER))
                 && Files.isRegularFile(windows.resolve(CONTROL));
