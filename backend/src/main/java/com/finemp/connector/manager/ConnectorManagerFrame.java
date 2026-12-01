@@ -30,6 +30,7 @@ final class ConnectorManagerFrame extends JFrame {
     private final JButton start = new JButton("Iniciar");
     private final JButton stop = new JButton("Parar");
     private final JButton restart = new JButton("Reiniciar");
+    private final JButton addCompany = new JButton("Adicionar empresa");
     private final JButton sourcesDetails = new JButton("Ver fontes");
     private ConnectorManagerStatus lastStatus;
     private ConnectorManagerConfiguredSources lastSources = ConnectorManagerConfiguredSources.unavailable();
@@ -63,12 +64,15 @@ final class ConnectorManagerFrame extends JFrame {
         status.add(row("Última execução", lastRunValue));
         status.add(row("Último resultado", lastResultValue));
         var sourcesRow = row("Fontes configuradas", sourcesValue);
+        addCompany.setEnabled(false);
         sourcesDetails.setEnabled(false);
+        sourcesRow.add(addCompany);
         sourcesRow.add(sourcesDetails);
         status.add(sourcesRow);
         status.add(row("Diretório", new JLabel(service.runtimeRoot().toString())));
         add(status, BorderLayout.CENTER);
 
+        addCompany.addActionListener(event -> showAddCompanyDialog());
         sourcesDetails.addActionListener(event -> showConfiguredSources());
         refresh.addActionListener(event -> refreshStatus());
         validate.addActionListener(event -> validateConfiguration());
@@ -286,6 +290,24 @@ final class ConnectorManagerFrame extends JFrame {
         }.execute();
     }
 
+    private void showAddCompanyDialog() {
+        if (!lastSources.available() || lastSources.sources().isEmpty()) {
+            message.setText("Configure a primeira fonte durante a instalação antes de adicionar outra empresa.");
+            return;
+        }
+        if (lastSources.sources().size() >= 8) {
+            message.setText("Este Connector já atingiu o limite de 8 fontes configuradas.");
+            return;
+        }
+
+        new ConnectorManagerAddCompanyDialog(
+                this,
+                service,
+                lastSources.sources(),
+                this::refreshStatus)
+                .setVisible(true);
+    }
+
     private void showConfiguredSources() {
         if (!lastSources.available() || lastSources.sources().isEmpty()) {
             return;
@@ -317,13 +339,23 @@ final class ConnectorManagerFrame extends JFrame {
         lastSources = sources == null ? ConnectorManagerConfiguredSources.unavailable() : sources;
         if (!lastSources.available()) {
             sourcesValue.setText("Indisponível");
+            addCompany.setEnabled(false);
+            addCompany.setToolTipText("A configuração local precisa estar disponível.");
             sourcesDetails.setEnabled(false);
             return;
         }
 
         int count = lastSources.sources().size();
-        sourcesValue.setText(count == 1 ? "1 fonte" : count + " fontes");
+        sourcesValue.setText(count >= 8
+                ? count + " fontes (limite)"
+                : count == 1 ? "1 fonte" : count + " fontes");
         sourcesDetails.setEnabled(count > 0 && !lifecycleInFlight);
+        addCompany.setEnabled(count > 0 && count < 8 && !lifecycleInFlight);
+        addCompany.setToolTipText(count >= 8
+                ? "Limite de 8 fontes configuradas atingido."
+                : count == 0
+                        ? "Configure a primeira fonte durante a instalação."
+                        : "Adicionar outra empresa reutilizando uma conexão local existente.");
     }
 
     private void applyStatus(ConnectorManagerStatus status) {
@@ -360,6 +392,11 @@ final class ConnectorManagerFrame extends JFrame {
         refresh.setEnabled(!busy);
         validate.setEnabled(!busy);
         sourcesDetails.setEnabled(!busy && lastSources.available() && !lastSources.sources().isEmpty());
+        addCompany.setEnabled(
+                !busy
+                        && lastSources.available()
+                        && !lastSources.sources().isEmpty()
+                        && lastSources.sources().size() < 8);
         var controls = ConnectorManagerControlAvailability.forStatus(lastStatus);
         install.setEnabled(!busy && controls.installEnabled());
         update.setEnabled(!busy && controls.updateEnabled());
