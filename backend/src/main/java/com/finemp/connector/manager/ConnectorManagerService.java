@@ -16,9 +16,10 @@ final class ConnectorManagerService {
     private final String powershellExecutable;
     private final ConnectorManagerProcessInvoker invoker;
     private final ConnectorManagerInstaller installer;
+    private final ConnectorManagerUpdater updater;
 
     ConnectorManagerService(Path runtimeRoot, String powershellExecutable, ConnectorManagerProcessInvoker invoker) {
-        this(runtimeRoot, powershellExecutable, invoker, ConnectorManagerInstaller.unavailable());
+        this(runtimeRoot, powershellExecutable, invoker, ConnectorManagerInstaller.unavailable(), ConnectorManagerUpdater.unavailable());
     }
 
     ConnectorManagerService(
@@ -26,17 +27,28 @@ final class ConnectorManagerService {
             String powershellExecutable,
             ConnectorManagerProcessInvoker invoker,
             ConnectorManagerInstaller installer) {
+        this(runtimeRoot, powershellExecutable, invoker, installer, ConnectorManagerUpdater.unavailable());
+    }
+
+    ConnectorManagerService(
+            Path runtimeRoot,
+            String powershellExecutable,
+            ConnectorManagerProcessInvoker invoker,
+            ConnectorManagerInstaller installer,
+            ConnectorManagerUpdater updater) {
         if (runtimeRoot == null
                 || powershellExecutable == null
                 || powershellExecutable.isBlank()
                 || invoker == null
-                || installer == null) {
+                || installer == null
+                || updater == null) {
             throw new IllegalArgumentException("Invalid Connector Manager local configuration.");
         }
         this.runtimeRoot = runtimeRoot.toAbsolutePath().normalize();
         this.powershellExecutable = powershellExecutable;
         this.invoker = invoker;
         this.installer = installer;
+        this.updater = updater;
     }
 
     static ConnectorManagerService system(Path runtimeRoot, Path powershellExecutable, Path distributionRoot) {
@@ -58,6 +70,13 @@ final class ConnectorManagerService {
                                 .resolve("windows")
                                 .resolve("connector-manager-stage-secrets.ps1"),
                         invoker,
+                        ConnectorManagerProcessInvoker.installationSystem()),
+                ConnectorManagerUpdater.system(
+                        normalizedPowershell,
+                        distributionRoot.toAbsolutePath().normalize()
+                                .resolve("windows")
+                                .resolve("connector-windows-update.ps1"),
+                        runtimeRoot,
                         ConnectorManagerProcessInvoker.installationSystem()));
     }
 
@@ -203,6 +222,61 @@ final class ConnectorManagerService {
         return new ConnectorManagerInstallResult(
                 true,
                 "Runtime instalado e em execução.",
+                observedStatus);
+    }
+
+    ConnectorManagerUpdateResult updateRuntime(ConnectorManagerUpdateRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Update request is required.");
+        }
+
+        var existingStatus = status();
+        if (existingStatus.state() == ConnectorManagerStatus.State.NOT_INSTALLED
+                || existingStatus.state() == ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE) {
+            return new ConnectorManagerUpdateResult(
+                    false,
+                    "O runtime precisa estar instalado antes de ser atualizado.",
+                    existingStatus);
+        }
+
+        if (existingStatus.state() == ConnectorManagerStatus.State.STATUS_UNAVAILABLE
+                || existingStatus.state() == ConnectorManagerStatus.State.UNKNOWN) {
+            return new ConnectorManagerUpdateResult(
+                    false,
+                    "Não foi possível confirmar o estado do runtime. Abra o Manager como administrador e tente novamente.",
+                    existingStatus);
+        }
+
+        if (!Files.isRegularFile(request.connectorJarPath())) {
+            return new ConnectorManagerUpdateResult(
+                    false,
+                    "Selecione um Connector JAR local válido.",
+                    existingStatus);
+        }
+
+        var update = updater.update(request);
+        var observedStatus = status();
+
+        if (update.exitCode() != 0) {
+            return new ConnectorManagerUpdateResult(
+                    false,
+                    "A atualização não foi concluída. O runtime anterior foi preservado ou restaurado.",
+                    observedStatus);
+        }
+
+        if (existingStatus.state() == ConnectorManagerStatus.State.RUNNING
+                && observedStatus.state() != ConnectorManagerStatus.State.RUNNING) {
+            return new ConnectorManagerUpdateResult(
+                    false,
+                    "O JAR foi atualizado, mas o runtime não voltou a executar. Consulte o status local.",
+                    observedStatus);
+        }
+
+        return new ConnectorManagerUpdateResult(
+                true,
+                existingStatus.state() == ConnectorManagerStatus.State.RUNNING
+                        ? "Runtime atualizado e em execução."
+                        : "Runtime atualizado. O estado parado foi preservado.",
                 observedStatus);
     }
 
