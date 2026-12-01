@@ -163,7 +163,7 @@ test("trial balance opens the account movements in the exact published snapshot 
   const screen = read("features/accounting-area/pages/trial-balance-screen.tsx")
 
   assert.match(screen, /MovementDrilldownModal/)
-  assert.match(screen, />Movimentos</)
+  assert.match(screen, />\s*Movimentos\s*</)
   assert.match(screen, /initialPeriod=\{drilldown\.period\}/)
   assert.match(screen, /startDate: period\.startDate/)
   assert.match(screen, /endDate: period\.endDate/)
