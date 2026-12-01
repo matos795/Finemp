@@ -238,6 +238,8 @@ O `ExecutionPolicy Bypass` é aplicado somente ao processo do task para que ambi
 
 Quando o runtime ainda não está instalado, o `finemp-api-0.0.1-SNAPSHOT-connector-manager.jar` oferece **Instalar runtime**.
 
+Antes de abrir o Manager para a primeira instalação, carregue os `FINEMP_CONNECTOR_*` somente na sessão PowerShell da conta operacional e inicie o Manager **a partir dessa mesma sessão**, para que o processo Java herde esse ambiente. O M3 não cria editor de secrets nem persiste valores por conta própria.
+
 O Manager é somente a camada de preparação/UX:
 
 1. o operador seleciona o Java 21, o Connector JAR e o `connector.properties`;
