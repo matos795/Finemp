@@ -84,3 +84,36 @@ export function updateResultCenter(
         },
     )
 }
+
+/** `DELETE …/result-centers/{id}?version=` (#609): DELETED, ou DEACTIVATED se já tiver lançamentos. */
+export function deleteResultCenter(companyId: string, center: Pick<ResultCenter, "id" | "version">) {
+    const params = new URLSearchParams({ version: String(center.version) })
+
+    return apiRequest<{ id: string; action: "DELETED" | "DEACTIVATED" }>(
+        `/api/companies/${companyId}/result-centers/${encodeURIComponent(center.id)}?${params}`,
+        { method: "DELETE" },
+    )
+}
+
+/** `POST …/result-centers/suggested-plan` (#609): só com a estrutura vazia (409 PLAN_NOT_EMPTY). */
+export function createSuggestedResultCenterPlan(companyId: string) {
+    return apiRequest<ResultCenter[]>(`/api/companies/${companyId}/result-centers/suggested-plan`, { method: "POST" })
+}
+
+export interface ResultCenterSettingsState {
+    companyId: string
+    requireResultCenter: boolean
+    version: number | null
+}
+
+export function getResultCenterSettingsState(companyId: string) {
+    return apiRequest<ResultCenterSettingsState>(`/api/companies/${companyId}/result-centers/settings`)
+}
+
+/** `PUT …/result-centers/settings` (#609): exige centro nos lançamentos; versão otimista. */
+export function updateResultCenterSettings(companyId: string, requireResultCenter: boolean, expectedVersion: number | null) {
+    return apiRequest<ResultCenterSettingsState>(`/api/companies/${companyId}/result-centers/settings`, {
+        method: "PUT",
+        body: JSON.stringify({ requireResultCenter, expectedVersion }),
+    })
+}

@@ -1,9 +1,12 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query"
+import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
+import { Pager } from "../../../components/finemp/pager"
 import { ApiError } from "../../../lib/api/api-client"
+import { useCompanyPage } from "../../../lib/api/use-company-page"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import {
     closeFinancialPeriod,
@@ -12,6 +15,16 @@ import {
     listFinancialPeriods,
     reopenFinancialPeriod,
 } from "../api/financial-period-api"
+import {
+    PERIOD_STATUS_FILTERS,
+    emptyPeriodFilters,
+    periodActionLabel,
+    periodFilterError,
+    periodFiltersActive,
+    periodsEmptyMessage,
+    type PeriodFilters,
+    type PeriodStatusFilter,
+} from "../lib/period-filters"
 
 const PAGE_SIZE = 20
 
@@ -37,7 +50,6 @@ function FinancialPeriodsForCompany({
     canReopen: boolean
 }) {
     const queryClient = useQueryClient()
-    const [page, setPage] = useState(0)
     const [period, setPeriod] = useState("")
     const [selectedPeriod, setSelectedPeriod] =
         useState("")
@@ -47,11 +59,25 @@ function FinancialPeriodsForCompany({
     const [mutationError, setMutationError] =
         useState("")
     const [message, setMessage] = useState("")
+    const [filters, setFilters] =
+        useState<PeriodFilters>(emptyPeriodFilters)
+    const [confirmingClose, setConfirmingClose] =
+        useState(false)
+    // Filtro novo começa da página 1 (useCompanyPage zera ao mudar a chave).
+    const [page, setPage] = useCompanyPage(
+        companyId,
+        `${filters.from}|${filters.to}|${filters.status}`,
+    )
+    const filterError = periodFilterError(filters)
+    const filtered = periodFiltersActive(filters)
 
     const periodsQuery = useQuery({
         queryKey: [
             "financial-periods",
             companyId,
+            filters.from,
+            filters.to,
+            filters.status,
             page,
         ] as const,
         queryFn: () =>
@@ -59,11 +85,27 @@ function FinancialPeriodsForCompany({
                 companyId,
                 page,
                 PAGE_SIZE,
+                filters,
             ),
+        enabled: !filterError,
         retry: false,
     })
 
-    const result = periodsQuery.data
+    function changeFilters(next: Partial<PeriodFilters>) {
+        setFilters((current) => ({ ...current, ...next }))
+        setSelectedPeriod("")
+        setReason("")
+    }
+
+    const result = filterError ? undefined : periodsQuery.data
+
+    // Depois de reabrir/fechar com filtro de situação, a página atual pode deixar de existir.
+    const totalPages = result?.totalPages
+    useEffect(() => {
+        if (totalPages !== undefined && page > 0 && page >= totalPages) {
+            setPage(Math.max(totalPages - 1, 0))
+        }
+    }, [totalPages, page, setPage])
     const selected =
         result?.items.find(
             (item) => item.period === selectedPeriod,
@@ -235,7 +277,7 @@ function FinancialPeriodsForCompany({
                         className="btn"
                         type="button"
                         disabled={busy || !period}
-                        onClick={() => void close()}
+                        onClick={() => setConfirmingClose(true)}
                     >
                         Fechar período
                     </button>
@@ -245,17 +287,70 @@ function FinancialPeriodsForCompany({
             <section className="mbox">
                 <h2>Períodos registrados</h2>
 
-                {periodsQuery.isLoading && (
+                <div className="filters">
+                    <div className="f">
+                        <label htmlFor="period-filter-from">De</label>
+                        <input
+                            id="period-filter-from"
+                            type="month"
+                            value={filters.from}
+                            onChange={(event) =>
+                                changeFilters({ from: event.target.value })
+                            }
+                        />
+                    </div>
+                    <div className="f">
+                        <label htmlFor="period-filter-to">Até</label>
+                        <input
+                            id="period-filter-to"
+                            type="month"
+                            value={filters.to}
+                            onChange={(event) =>
+                                changeFilters({ to: event.target.value })
+                            }
+                        />
+                    </div>
+                    <div className="f">
+                        <label htmlFor="period-filter-status">Situação</label>
+                        <select
+                            id="period-filter-status"
+                            value={filters.status}
+                            onChange={(event) =>
+                                changeFilters({
+                                    status: event.target.value as PeriodStatusFilter,
+                                })
+                            }
+                        >
+                            {PERIOD_STATUS_FILTERS.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                    {option.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    {filtered && (
+                        <button
+                            className="btn sec sm"
+                            type="button"
+                            onClick={() => changeFilters(emptyPeriodFilters)}
+                        >
+                            Limpar filtros
+                        </button>
+                    )}
+                </div>
+
+                {filterError && (
+                    <div className="alert e">{filterError}</div>
+                )}
+
+                {!filterError && periodsQuery.isLoading && (
                     <p>Carregando...</p>
                 )}
 
                 {!periodsQuery.isLoading &&
                     result?.items.length === 0 && (
                         <p className="help">
-                            Nenhum fechamento foi registrado.
-                            Um período aberto só passa a ter
-                            estado persistido quando participa de
-                            um comando formal.
+                            {periodsEmptyMessage(filtered)}
                         </p>
                     )}
 
@@ -294,54 +389,16 @@ function FinancialPeriodsForCompany({
                     ))}
                 </div>
 
-                {result && result.totalPages > 1 && (
-                    <div
-                        style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            marginTop: 12,
-                        }}
-                    >
-                        <button
-                            className="btn sec"
-                            type="button"
-                            disabled={
-                                busy || result.page === 0
-                            }
-                            onClick={() => {
-                                setSelectedPeriod("")
-                                setPage((current) =>
-                                    Math.max(0, current - 1),
-                                )
-                            }}
-                        >
-                            Anterior
-                        </button>
-
-                        <small>
-                            Página {result.page + 1} de{" "}
-                            {result.totalPages}
-                        </small>
-
-                        <button
-                            className="btn sec"
-                            type="button"
-                            disabled={
-                                busy ||
-                                result.page + 1 >=
-                                    result.totalPages
-                            }
-                            onClick={() => {
-                                setSelectedPeriod("")
-                                setPage((current) =>
-                                    current + 1,
-                                )
-                            }}
-                        >
-                            Próxima
-                        </button>
-                    </div>
-                )}
+                <Pager
+                    page={page}
+                    totalPages={result?.totalPages ?? 0}
+                    disabled={busy}
+                    onChange={(next) => {
+                        setSelectedPeriod("")
+                        setReason("")
+                        setPage(next)
+                    }}
+                />
             </section>
 
             {selected && (
@@ -410,7 +467,7 @@ function FinancialPeriodsForCompany({
                                         key={event.id}
                                     >
                                         <strong>
-                                            {event.action}
+                                            {periodActionLabel(event.action)}
                                         </strong>
                                         <div>
                                             {new Date(
@@ -435,6 +492,21 @@ function FinancialPeriodsForCompany({
                         </p>
                     )}
                 </section>
+            )}
+
+            {confirmingClose && (
+                <ConfirmDialog
+                    title={`Fechar a competência ${period}?`}
+                    message="Com o período fechado, lançamentos, transferências e conciliações dessa competência ficam bloqueados até uma reabertura formal, com motivo."
+                    confirmLabel="Fechar período"
+                    busy={mutationBusy}
+                    onConfirm={() =>
+                        void close().finally(() =>
+                            setConfirmingClose(false),
+                        )
+                    }
+                    onCancel={() => setConfirmingClose(false)}
+                />
             )}
         </div>
     )
