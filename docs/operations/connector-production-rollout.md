@@ -50,6 +50,7 @@ Após merge verde na `main`:
 O pacote contém:
 
 - `finemp-api-0.0.1-SNAPSHOT-connector.jar`;
+- `finemp-api-0.0.1-SNAPSHOT-connector-manager.jar`;
 - `finemp-api-0.0.1-SNAPSHOT-connector.jar.sha256`;
 - `connector.properties.example`;
 - documentação operacional;
@@ -232,6 +233,29 @@ O task referencia somente as cópias protegidas em `ProgramData`; depois de uma 
 A senha solicitada é a senha da conta Windows atual para o Task Scheduler armazenar a credencial de logon; ela não é escrita em arquivo nem passada para o Java.
 
 O `ExecutionPolicy Bypass` é aplicado somente ao processo do task para que ambientes com política persistente `Restricted` não impeçam o bootstrap após reboot. Isso não altera `LocalMachine`, `CurrentUser` ou a política corporativa persistente.
+
+### Instalação assistida pelo Connector Manager (M3)
+
+Quando o runtime ainda não está instalado, o `finemp-api-0.0.1-SNAPSHOT-connector-manager.jar` oferece **Instalar runtime**.
+
+O Manager é somente a camada de preparação/UX:
+
+1. o operador seleciona o Java 21, o Connector JAR e o `connector.properties`;
+2. o Manager valida localmente que os arquivos existem;
+3. executa `java -version` e bloqueia qualquer Java diferente de 21;
+4. executa o Connector com `--validate` antes da elevação;
+5. após confirmação explícita, inicia um PowerShell separado com UAC;
+6. o processo elevado chama **somente** `windows/connector-windows-install.ps1` da mesma distribuição oficial;
+7. a senha da conta Windows continua sendo coletada pelo próprio PowerShell via `Read-Host -AsSecureString`;
+8. ao terminar, o Manager relê o status real do runtime.
+
+O Manager **não** recebe nem transporta senha Windows, token, senha Firebird ou JDBC em argumentos. Os valores `FINEMP_CONNECTOR_*` continuam no ambiente do processo da conta operacional e são selados pelo instalador/DPAPI.
+
+O fluxo assistido não reimplementa Task Scheduler, ACL, DPAPI, cópia de runtime ou política de restart em Java. Se os scripts oficiais `install/run/control` não estiverem juntos em `windows/`, a instalação é recusada antes de executar o binário selecionado.
+
+Quando um runtime já está instalado, o Manager não oferece reinstalação automática/destrutiva. Atualização de JAR/configuração/segredos continua usando o procedimento explícito de rotação abaixo.
+
+A instalação manual por PowerShell documentada acima permanece suportada e é a referência para diagnóstico/rollback.
 
 ### Controle
 
