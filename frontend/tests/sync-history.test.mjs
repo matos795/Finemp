@@ -32,6 +32,7 @@ function read(path) {
 function capture(body = { items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }) {
   const calls = []
   globalThis.fetch = async (path, init) => {
+    if (path === "/api/auth/csrf") return Response.json({ headerName: "X-CSRF-TOKEN", token: "t" })
     calls.push({ path, method: init?.method ?? "GET" })
     return init?.method === "DELETE" ? new Response(null, { status: 204 }) : Response.json(body)
   }
