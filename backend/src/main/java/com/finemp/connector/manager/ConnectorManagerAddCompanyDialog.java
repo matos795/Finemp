@@ -110,6 +110,12 @@ final class ConnectorManagerAddCompanyDialog extends JDialog {
         setLocationRelativeTo(owner);
     }
 
+    @Override
+    public void dispose() {
+        credential.setText("");
+        super.dispose();
+    }
+
     private static void addLabelAndField(
             JPanel panel,
             GridBagConstraints constraints,
