@@ -10,6 +10,7 @@ record ConnectorManagerStatus(
 
     enum State {
         NOT_INSTALLED,
+        INSTALLATION_INCOMPLETE,
         RUNNING,
         STOPPED,
         FAILED,
