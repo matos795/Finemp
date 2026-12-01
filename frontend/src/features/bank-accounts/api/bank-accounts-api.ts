@@ -6,6 +6,7 @@ import type {
     BankAccountPage,
     BankAccountWrite,
 } from "../types/bank-account.types"
+import { bankAccountListParams, type BankAccountFilter } from "../lib/bank-account-filter"
 
 /**
  * `GET /api/companies/{companyId}/bank-accounts` (listFinancialBankAccounts).
@@ -14,11 +15,9 @@ import type {
 export async function listBankAccounts(
     companyId: string,
     pagination: PageRequest,
+    filter?: BankAccountFilter,
 ): Promise<BankAccountPage> {
-    const params = new URLSearchParams({
-        page: String(pagination.page),
-        size: String(pagination.size),
-    })
+    const params = bankAccountListParams(pagination, filter)
 
     return apiRequest<BankAccountPage>(
         `${bankAccountsPath(companyId)}?${params}`,

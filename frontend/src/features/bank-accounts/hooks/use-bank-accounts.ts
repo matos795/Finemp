@@ -1,35 +1,41 @@
 import { useQuery } from "@tanstack/react-query"
 import type { PageRequest } from "../../../lib/api/pagination.types"
 import { listBankAccounts } from "../api/bank-accounts-api"
+import { defaultBankAccountFilter, type BankAccountFilter } from "../lib/bank-account-filter"
 
 const MAX_PAGE_SIZE = 100
 
 export function bankAccountsQueryKey(
     companyId: string | undefined,
     pagination: PageRequest,
+    filter: BankAccountFilter = defaultBankAccountFilter,
 ) {
     return [
         "companies",
         companyId,
         "bank-accounts",
         pagination,
+        filter,
     ] as const
 }
 
 export function useBankAccounts(
     companyId: string | undefined,
     pagination: PageRequest,
+    filter: BankAccountFilter = defaultBankAccountFilter,
 ) {
     return useQuery({
         queryKey: bankAccountsQueryKey(
             companyId,
             pagination,
+            filter,
         ),
 
         queryFn: () =>
             listBankAccounts(
                 companyId!,
                 pagination,
+                filter,
             ),
 
         enabled: Boolean(companyId),
