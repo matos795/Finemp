@@ -16,6 +16,7 @@ import {
   getDebitCreditTotals,
   getOriginCatalog,
   getReadableAccountingSources,
+  getTrialBalance,
   searchMovements,
 } from "../src/features/accounting-area/api/accounting-data-api.ts"
 import { formatExactDecimal } from "../src/features/accounting-area/lib/exact-decimal.ts"
@@ -37,6 +38,7 @@ const NEW_SCREENS = [
   "features/accounting-area/pages/chart-screen.tsx",
   "features/accounting-area/pages/movements-screen.tsx",
   "features/accounting-area/pages/debit-credit-totals-screen.tsx",
+  "features/accounting-area/pages/trial-balance-screen.tsx",
   "features/accounting-area/components/coverage-status.tsx",
 ]
 
@@ -184,6 +186,28 @@ test("totals API sends granularity, period and optional filters exactly", async 
   assert.equal(url.searchParams.get("page"), "1")
 })
 
+test("trial balance API sends one exact period and never asks the frontend to derive a balance", async () => {
+  const calls = []
+  globalThis.fetch = async (path) => {
+    calls.push(path)
+    return Response.json({ availability: "NOT_PUBLISHED", items: [], page: 0, size: 100, totalItems: 0, totalPages: 0 })
+  }
+
+  await getTrialBalance("c1", {
+    accountingSourceId: "s1",
+    startDate: "2026-05-01",
+    endDate: "2026-05-31",
+    page: 0,
+    size: 100,
+  })
+
+  const url = new URL(calls[0], "http://x")
+  assert.equal(url.pathname, "/api/companies/c1/accounting-trial-balance")
+  assert.equal(url.searchParams.get("accountingSourceId"), "s1")
+  assert.equal(url.searchParams.get("startDate"), "2026-05-01")
+  assert.equal(url.searchParams.get("endDate"), "2026-05-31")
+})
+
 test("v2 read APIs hit the official endpoints with the source id", async () => {
   const calls = []
   globalThis.fetch = async (path) => {
@@ -230,7 +254,7 @@ test("permissions decide which v2 entries are offered", () => {
   assert.deepEqual(accountingV2Access(["DRE_VIEW"]), { chart: false, ledger: false, coverage: false })
 
   // As telas novas conferem a permissão antes de consultar e mostram o estado "sem acesso".
-  for (const path of NEW_SCREENS.slice(0, 3)) {
+  for (const path of NEW_SCREENS.slice(0, 4)) {
     const source = read(path)
     assert.match(source, /accountingV2Access\(/, path)
     assert.match(source, /Sem acesso/, path)
@@ -256,6 +280,7 @@ test("new screens are reachable inside Contabilidade without knowing old routes"
   const chart = findAccountingScreenById("plano")
   const movements = findAccountingScreenById("ctbmov")
   const totals = findAccountingScreenById("ctbtot")
+  const trialBalance = findAccountingScreenById("ctbbal")
 
   assert.equal(chart.label, "Plano de Contas")
   assert.equal(chart.path, "/contabilidade/central-de-fechamento/qualidade/plano-de-contas")
@@ -263,8 +288,10 @@ test("new screens are reachable inside Contabilidade without knowing old routes"
   assert.equal(movements.path, "/contabilidade/central-de-fechamento/base-contabil/movimentos")
   assert.equal(totals.label, "Totais de Débito e Crédito")
   assert.equal(totals.path, "/contabilidade/central-de-fechamento/base-contabil/totais-debito-credito")
+  assert.equal(trialBalance.label, "Balancete")
+  assert.equal(trialBalance.path, "/contabilidade/central-de-fechamento/base-contabil/balancete")
 
-  for (const screen of [chart, movements, totals]) {
+  for (const screen of [chart, movements, totals, trialBalance]) {
     assert.equal(screen.prototype, false, screen.id)
     assert.equal(screen.status, "available", screen.id)
   }
@@ -273,7 +300,8 @@ test("new screens are reachable inside Contabilidade without knowing old routes"
   assert.match(layout, /"plano"/)
   assert.match(layout, /"ctbmov"/)
   assert.match(layout, /"ctbtot"/)
-  assert.equal(accountingScreens.filter((screen) => !screen.prototype).length, 4)
+  assert.match(layout, /"ctbbal"/)
+  assert.equal(accountingScreens.filter((screen) => !screen.prototype).length, 5)
 })
 
 test("legacy routes stay published", () => {

@@ -14,6 +14,7 @@ import { DeparaScreen } from "../pages/depara-screen"
 import { DiagScreen } from "../pages/diag-screen"
 import { FileImportScreen } from "../pages/file-import-screen"
 import { MovementsScreen } from "../pages/movements-screen"
+import { TrialBalanceScreen } from "../pages/trial-balance-screen"
 import { AccountingToasts } from "./accounting-toasts"
 import { AccountingInfoProvider } from "./accounting-info"
 import { AccountingContextModal } from "./accounting-context-modal"
@@ -191,6 +192,14 @@ export function AccountingAreaLayout() {
                                         />
                                     ) : current.screen.id === "ctbtot" ? (
                                         <DebitCreditTotalsScreen
+                                            key={company?.companyId ?? "none"}
+                                            screen={current.screen}
+                                            competence={effectiveCompetence}
+                                            baseText={baseText}
+                                            onCompetenceChange={setCompetence}
+                                        />
+                                    ) : current.screen.id === "ctbbal" ? (
+                                        <TrialBalanceScreen
                                             key={company?.companyId ?? "none"}
                                             screen={current.screen}
                                             competence={effectiveCompetence}
