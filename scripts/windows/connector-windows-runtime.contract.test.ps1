@@ -5,6 +5,7 @@ $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $paths = @(
     "scripts/windows/connector-windows-install.ps1",
     "scripts/windows/connector-manager-stage-secrets.ps1",
+    "scripts/windows/connector-manager-stage-profile-secret.ps1",
     "scripts/windows/connector-windows-run.ps1",
     "scripts/windows/connector-windows-control.ps1",
     "scripts/windows/connector-windows-update.ps1"
@@ -22,6 +23,7 @@ foreach ($relative in $paths) {
 
 $installer = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-install.ps1") -Raw
 $managerSecretStager = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-manager-stage-secrets.ps1") -Raw
+$profileSecretStager = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-manager-stage-profile-secret.ps1") -Raw
 $runner = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-run.ps1") -Raw
 $control = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-control.ps1") -Raw
 $updater = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-update.ps1") -Raw
@@ -111,6 +113,25 @@ foreach ($needle in $managerStagerRequired) {
 }
 if ($managerSecretStager -match '(?i)Write-Host.*\$value|Write-Output.*\$value') {
     throw "Manager secret staging must not print secret values."
+}
+
+$profileSecretStagerRequired = @(
+    'GetEnvironmentVariable($SecretName, "Process")',
+    'ConvertTo-SecureString $value -AsPlainText -Force',
+    'Export-Clixml -LiteralPath $target -Force',
+    'WindowsIdentity]::GetCurrent()',
+    '*S-1-5-32-544:(F)'
+)
+foreach ($needle in $profileSecretStagerRequired) {
+    if (-not $profileSecretStager.Contains($needle)) {
+        throw "Profile secret staging contract missing: $needle"
+    }
+}
+if ($profileSecretStager -match '(?i)Write-Host.*\$value|Write-Output.*\$value') {
+    throw "Profile secret staging must not print secret values."
+}
+if ($profileSecretStager -match '(?i)param\([^)]*(token|password|credential)[^)]*\)') {
+    throw "Profile secret staging must not receive the secret as a command-line parameter."
 }
 
 $runnerRequired = @(
