@@ -94,7 +94,7 @@ if (Test-Path -LiteralPath $shaFile -PathType Leaf) {
     }
 }
 
-$javaProbe = (& $java -version 2>&1 | Out-String)
+$javaProbe = (cmd /c "`"$java`" -version 2>&1" | Out-String)
 if ($LASTEXITCODE -ne 0 -or $javaProbe -notmatch 'version "21(?:\.|")') {
     throw "O runtime instalado não aponta para Java 21."
 }
