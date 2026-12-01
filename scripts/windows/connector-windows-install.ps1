@@ -8,6 +8,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$ConfigPath,
 
+    [string]$SealedSecretsPath,
+
     [string]$TaskName = "FINEMP Connector",
 
     [string]$RuntimeRoot = "$env:ProgramData\FINEMP\Connector"
@@ -107,18 +109,32 @@ if ($secretNames.Count -eq 0) {
 }
 
 $sealedSecrets = @{}
-$missing = @()
-foreach ($name in $secretNames) {
-    $value = [Environment]::GetEnvironmentVariable($name, "Process")
-    if ([string]::IsNullOrEmpty($value)) {
-        $missing += $name
-        continue
-    }
-    $sealedSecrets[$name] = ConvertTo-SecureString $value -AsPlainText -Force
-}
+if (-not [string]::IsNullOrWhiteSpace($SealedSecretsPath)) {
+    $stagedSecretsPath = Resolve-FullPath $SealedSecretsPath
+    $stagedSecrets = Import-Clixml -LiteralPath $stagedSecretsPath
 
-if ($missing.Count -gt 0) {
-    throw ("Variáveis locais ausentes: " + ($missing -join ", ") + ". Carregue-as nesta sessão sem exibir os valores e execute novamente.")
+    foreach ($name in $secretNames) {
+        if ($null -eq $stagedSecrets -or
+            -not $stagedSecrets.ContainsKey($name) -or
+            $stagedSecrets[$name] -isnot [System.Security.SecureString]) {
+            throw "O pacote temporário de secrets não corresponde à configuração selecionada."
+        }
+        $sealedSecrets[$name] = $stagedSecrets[$name]
+    }
+} else {
+    $missing = @()
+    foreach ($name in $secretNames) {
+        $value = [Environment]::GetEnvironmentVariable($name, "Process")
+        if ([string]::IsNullOrEmpty($value)) {
+            $missing += $name
+            continue
+        }
+        $sealedSecrets[$name] = ConvertTo-SecureString $value -AsPlainText -Force
+    }
+
+    if ($missing.Count -gt 0) {
+        throw ("Variáveis locais ausentes: " + ($missing -join ", ") + ". Carregue-as nesta sessão sem exibir os valores e execute novamente.")
+    }
 }
 
 $validation = (& $java -jar $jar --validate $config 2>&1 | Out-String)
