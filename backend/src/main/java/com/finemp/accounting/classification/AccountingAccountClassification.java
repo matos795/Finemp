@@ -39,6 +39,10 @@ public class AccountingAccountClassification {
     @JoinColumn(name = "dre_classification_id")
     private DreClassification classification;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
     protected AccountingAccountClassification() {
     }
 
@@ -86,6 +90,10 @@ public class AccountingAccountClassification {
 
     public DreClassification getClassification() {
         return classification;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     public void reclassify(DreClassification classification) {
