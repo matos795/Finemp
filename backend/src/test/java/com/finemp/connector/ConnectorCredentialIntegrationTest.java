@@ -139,6 +139,26 @@ class ConnectorCredentialIntegrationTest {
         assertThatThrownBy(() -> service.issue(actor.getId(), firmId, new CreateConnectorCredentialRequest(otherSource.getId(), "Synthetic")))
                 .isInstanceOf(SaasResourceNotFoundException.class);
     }
+    @Test void shouldRejectFileImportBeforePersistingCredentialOrChangingRoute() {
+        var company = companies.findById(companyId).orElseThrow();
+        var fileSource = sources.saveAndFlush(new AccountingSource(company, AccountingSourceType.FILE_IMPORT, null, true));
+
+        assertThatThrownBy(() -> service.issue(
+                actor.getId(),
+                firmId,
+                new CreateConnectorCredentialRequest(fileSource.getId(), "Synthetic File Import")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Questor");
+
+        assertThat(credentials.existsByAccountingSourceIdAndRevokedAtIsNull(fileSource.getId())).isFalse();
+        assertThat(fileSource.getConnectionMode()).isEqualTo(AccountingConnectionMode.UPLOAD);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM connector_credential_events WHERE credential_id IN "
+                        + "(SELECT id FROM connector_credentials WHERE accounting_source_id = ?)",
+                Long.class,
+                fileSource.getId())).isZero();
+    }
+
     @Test void shouldRefuseRouteChangesWhileAnActiveRunExists() {
         runs.saveAndFlush(new SyncRun(sources.getReferenceById(sourceId), actor.getId(), UUID.randomUUID(), SyncRunMode.INITIAL,
                 LocalDate.of(2026,7,1), LocalDate.of(2026,7,31), Instant.now()));
