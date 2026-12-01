@@ -10,7 +10,11 @@ param(
 
     [string]$TaskName = "FINEMP Connector",
 
-    [string]$RuntimeRoot = "$env:ProgramData\FINEMP\Connector"
+    [string]$RuntimeRoot = "$env:ProgramData\FINEMP\Connector",
+
+    [switch]$Elevate,
+
+    [string]$SealedSecretsPath
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,6 +65,27 @@ function Protect-DirectoryForCurrentAccount([string]$Path, [string]$Identity) {
     }
 }
 
+function Set-ProcessSecret([string]$Name, [Security.SecureString]$Secret) {
+    $bstr = [IntPtr]::Zero
+    try {
+        $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Secret)
+        $value = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+        [Environment]::SetEnvironmentVariable($Name, $value, "Process")
+        $value = $null
+    } finally {
+        if ($bstr -ne [IntPtr]::Zero) {
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        }
+    }
+}
+
+function Quote-ProcessArgument([string]$Value) {
+    if ($Value.Contains('"')) {
+        throw "Caminho ou parâmetro local inválido para elevação."
+    }
+    return '"' + $Value + '"'
+}
+
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw "A instalação automática do FINEMP Connector exige Windows."
 }
@@ -107,23 +132,61 @@ if ($secretNames.Count -eq 0) {
 }
 
 $sealedSecrets = @{}
-$missing = @()
-foreach ($name in $secretNames) {
-    $value = [Environment]::GetEnvironmentVariable($name, "Process")
-    if ([string]::IsNullOrEmpty($value)) {
-        $missing += $name
-        continue
+if (-not [string]::IsNullOrWhiteSpace($SealedSecretsPath)) {
+    $sealedInput = Resolve-FullPath $SealedSecretsPath
+    $importedSecrets = Import-Clixml -LiteralPath $sealedInput
+    foreach ($name in $secretNames) {
+        if (-not $importedSecrets.ContainsKey($name)) {
+            throw "Pacote temporário de secrets incompleto."
+        }
+        $sealedSecrets[$name] = $importedSecrets[$name]
+        Set-ProcessSecret $name $sealedSecrets[$name]
     }
-    $sealedSecrets[$name] = ConvertTo-SecureString $value -AsPlainText -Force
-}
+} else {
+    $missing = @()
+    foreach ($name in $secretNames) {
+        $value = [Environment]::GetEnvironmentVariable($name, "Process")
+        if ([string]::IsNullOrEmpty($value)) {
+            $missing += $name
+            continue
+        }
+        $sealedSecrets[$name] = ConvertTo-SecureString $value -AsPlainText -Force
+        $value = $null
+    }
 
-if ($missing.Count -gt 0) {
-    throw ("Variáveis locais ausentes: " + ($missing -join ", ") + ". Carregue-as nesta sessão sem exibir os valores e execute novamente.")
+    if ($missing.Count -gt 0) {
+        throw ("Variáveis locais ausentes: " + ($missing -join ", ") + ". Carregue-as nesta sessão sem exibir os valores e execute novamente.")
+    }
 }
 
 $validation = (& $java -jar $jar --validate $config 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) {
     throw "O Connector recusou a configuração local. Corrija o --validate antes de instalar o runtime automático."
+}
+
+if ($Elevate -and [string]::IsNullOrWhiteSpace($SealedSecretsPath)) {
+    $temporarySecrets = Join-Path ([System.IO.Path]::GetTempPath()) ("finemp-connector-install-" + [Guid]::NewGuid().ToString("N") + ".clixml")
+    try {
+        $sealedSecrets | Export-Clixml -LiteralPath $temporarySecrets -Force
+        Protect-FileForCurrentAccount $temporarySecrets $currentIdentity
+
+        $elevatedPowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+        $arguments = @(
+            "-NoProfile",
+            "-ExecutionPolicy", "Bypass",
+            "-File", (Quote-ProcessArgument $MyInvocation.MyCommand.Path),
+            "-JavaExePath", (Quote-ProcessArgument $java),
+            "-ConnectorJarPath", (Quote-ProcessArgument $jar),
+            "-ConfigPath", (Quote-ProcessArgument $config),
+            "-TaskName", (Quote-ProcessArgument $TaskName),
+            "-RuntimeRoot", (Quote-ProcessArgument $RuntimeRoot),
+            "-SealedSecretsPath", (Quote-ProcessArgument $temporarySecrets)
+        )
+        $elevated = Start-Process -FilePath $elevatedPowerShell -ArgumentList $arguments -Verb RunAs -Wait -PassThru
+        exit $elevated.ExitCode
+    } finally {
+        Remove-Item -LiteralPath $temporarySecrets -Force -ErrorAction SilentlyContinue
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $RuntimeRoot | Out-Null
