@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { Modal } from "../../../components/finemp/modal"
 import { Pager } from "../../../components/finemp/pager"
 import { QueryError } from "../../../components/finemp/query-error"
@@ -10,10 +11,13 @@ import { useCompanyAccess } from "../../companies/company-access-context"
 import {
     changeSalesActivityCompletion,
     createSalesActivity,
+    deleteSalesActivity,
     listOpportunities,
     listSalesActivities,
     listSalesPartnerOptions,
+    updateSalesActivity,
 } from "../api/sales-api"
+import { activityFormFrom, salesActivityErrorMessage } from "../lib/sales-activity-form"
 import type {
     OpportunitySummary,
     SalesActivity,
@@ -50,7 +54,9 @@ function CompanyActivities() {
     const [search, setSearch] = useState("")
     const [filterSearch, setFilterSearch] = useState("")
     const [completed, setCompleted] = useState<"" | "true" | "false">("false")
-    const [dialogOpen, setDialogOpen] = useState(false)
+    // Diálogo de criar (null) ou editar (o follow-up lido), e confirmação de exclusão.
+    const [dialog, setDialog] = useState<{ activity: SalesActivity | null } | null>(null)
+    const [deleting, setDeleting] = useState<SalesActivity | null>(null)
     const [page, setPage] = useCompanyPage(
         companyId,
         JSON.stringify({ filterSearch, completed }),
@@ -88,6 +94,16 @@ function CompanyActivities() {
                 queryKey: ["sales-activities", companyId],
             })
             toast("Follow-up atualizado.")
+        },
+    })
+
+    const remove = useMutation({
+        mutationFn: (activity: SalesActivity) => deleteSalesActivity(companyId!, activity),
+        onSuccess: () => toast("Follow-up excluído."),
+        onError: (error) => toast(salesActivityErrorMessage(error, "delete"), true),
+        onSettled: async () => {
+            setDeleting(null)
+            await queryClient.invalidateQueries({ queryKey: ["sales-activities", companyId] })
         },
     })
 
@@ -130,7 +146,7 @@ function CompanyActivities() {
                         <button
                             type="button"
                             className="btn"
-                            onClick={() => setDialogOpen(true)}
+                            onClick={() => setDialog({ activity: null })}
                         >
                             + Follow-up
                         </button>
@@ -198,6 +214,21 @@ function CompanyActivities() {
                                                     }
                                                 >
                                                     {activity.completedAt ? "Reabrir" : "Concluir"}
+                                                </button>{" "}
+                                                <button
+                                                    type="button"
+                                                    className="btn sec sm"
+                                                    onClick={() => setDialog({ activity })}
+                                                >
+                                                    Editar
+                                                </button>{" "}
+                                                <button
+                                                    type="button"
+                                                    className="btn sec sm"
+                                                    disabled={remove.isPending}
+                                                    onClick={() => setDeleting(activity)}
+                                                >
+                                                    Excluir
                                                 </button>
                                             </td>
                                         ) : null}
@@ -228,17 +259,30 @@ function CompanyActivities() {
                 </div>
             ) : null}
 
-            {dialogOpen && companyId ? (
+            {dialog && companyId ? (
                 <ActivityDialog
+                    key={dialog.activity ? `edit-${dialog.activity.id}-${dialog.activity.version}` : "new"}
                     companyId={companyId}
-                    onClose={() => setDialogOpen(false)}
+                    activity={dialog.activity}
+                    onClose={() => setDialog(null)}
                     onSaved={async () => {
                         await queryClient.invalidateQueries({
                             queryKey: ["sales-activities", companyId],
                         })
-                        toast("Follow-up criado.")
-                        setDialogOpen(false)
+                        toast(dialog.activity ? "Follow-up atualizado." : "Follow-up criado.")
+                        setDialog(null)
                     }}
+                />
+            ) : null}
+
+            {deleting && companyId ? (
+                <ConfirmDialog
+                    title={`Excluir o follow-up "${deleting.subject}"?`}
+                    message="A exclusão não pode ser desfeita."
+                    confirmLabel="Excluir"
+                    busy={remove.isPending}
+                    onConfirm={() => remove.mutate(deleting)}
+                    onCancel={() => setDeleting(null)}
                 />
             ) : null}
         </>
@@ -247,23 +291,26 @@ function CompanyActivities() {
 
 function ActivityDialog({
     companyId,
+    activity,
     onClose,
     onSaved,
 }: {
     companyId: string
+    activity: SalesActivity | null
     onClose: () => void
     onSaved: () => Promise<void>
 }) {
-    const [subject, setSubject] = useState("")
-    const [responsible, setResponsible] = useState("")
-    const [dueOn, setDueOn] = useState("")
-    const [notes, setNotes] = useState("")
+    const initial = activityFormFrom(activity)
+    const [subject, setSubject] = useState(initial.subject)
+    const [responsible, setResponsible] = useState(initial.responsible)
+    const [dueOn, setDueOn] = useState(initial.dueOn)
+    const [notes, setNotes] = useState(initial.notes)
     const [partnerSearch, setPartnerSearch] = useState("")
-    const [businessPartnerId, setBusinessPartnerId] = useState("")
-    const [selectedPartner, setSelectedPartner] = useState<SalesPartnerOption | null>(null)
-    const [opportunityId, setOpportunityId] = useState("")
+    const [businessPartnerId, setBusinessPartnerId] = useState(initial.partner?.id ?? "")
+    const [selectedPartner, setSelectedPartner] = useState<SalesPartnerOption | null>(initial.partner)
+    const [opportunityId, setOpportunityId] = useState(initial.opportunity?.id ?? "")
     const [selectedOpportunity, setSelectedOpportunity] =
-        useState<OpportunitySummary | null>(null)
+        useState<Pick<OpportunitySummary, "id" | "title"> | null>(initial.opportunity)
     const [opportunitySearch, setOpportunitySearch] = useState("")
     const [opportunityPage, setOpportunityPage] = useState(0)
     const [error, setError] = useState("")
@@ -302,20 +349,14 @@ function ActivityDialog({
                 dueOn,
                 notes: notes.trim() || null,
             }
-            return createSalesActivity(companyId, values)
+            return activity ? updateSalesActivity(companyId, activity, values) : createSalesActivity(companyId, values)
         },
         onSuccess: () => onSaved(),
         onError: (caught) => {
-            const status =
-                typeof caught === "object" && caught !== null && "status" in caught
-                    ? Number((caught as { status: unknown }).status)
-                    : null
             if (caught instanceof Error && caught.message === "VALIDATION") {
                 setError("Informe assunto, responsável e prazo.")
-            } else if (status === 403) {
-                setError("Seu acesso não permite alterar o CRM.")
             } else {
-                setError("Não foi possível criar o follow-up.")
+                setError(salesActivityErrorMessage(caught, activity ? "update" : "create"))
             }
         },
     })
@@ -331,7 +372,7 @@ function ActivityDialog({
 
     return (
         <Modal onClose={save.isPending ? undefined : onClose} labelledBy="activityDialogTitle">
-                <h2 id="activityDialogTitle">Novo follow-up</h2>
+                <h2 id="activityDialogTitle">{activity ? "Editar follow-up" : "Novo follow-up"}</h2>
 
                 <div className="fg">
                     <div className="fl full">

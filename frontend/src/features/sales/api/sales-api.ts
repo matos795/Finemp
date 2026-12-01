@@ -141,6 +141,31 @@ export function createSalesActivity(
     })
 }
 
+/** `PUT …/sales-activities/{id}` (#593): substitui os valores com a versão lida (409 se mudou). */
+export function updateSalesActivity(
+    companyId: string,
+    activity: Pick<SalesActivity, "id" | "version">,
+    values: SalesActivityValues,
+): Promise<SalesActivity> {
+    return apiRequest(`${companyPath(companyId)}/sales-activities/${encodeURIComponent(activity.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ ...values, expectedVersion: activity.version }),
+    })
+}
+
+/** `DELETE …/sales-activities/{id}?expectedVersion=` (#593): 204; versão só na query. */
+export function deleteSalesActivity(
+    companyId: string,
+    activity: Pick<SalesActivity, "id" | "version">,
+): Promise<void> {
+    const query = new URLSearchParams({ expectedVersion: String(activity.version) })
+
+    return apiRequest(
+        `${companyPath(companyId)}/sales-activities/${encodeURIComponent(activity.id)}?${query}`,
+        { method: "DELETE" },
+    )
+}
+
 export function changeSalesActivityCompletion(
     companyId: string,
     activity: SalesActivity,
