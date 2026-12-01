@@ -30,6 +30,10 @@ export type StatementItemPage = PageResponse<StatementItem>
 
 export interface StatementItemFilters {
     status?: StatementItemStatus
+    /** Data inicial ISO (inclusiva); vazio = sem limite. */
+    from?: string
+    /** Data final ISO (inclusiva); vazio = sem limite. */
+    to?: string
 }
 
 export type StatementFileFormat = "OFX" | "CSV"

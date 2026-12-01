@@ -28,6 +28,12 @@ import {
 } from "../hooks/use-statement-items"
 import { StatementItemsTable } from "../components/statement-items-table"
 import { StatementCreateEntryDialog } from "../components/statement-create-entry-dialog"
+import {
+    emptyStatementPeriod,
+    statementEmptyMessage,
+    statementPeriodError,
+    type StatementPeriod,
+} from "../lib/statement-period"
 import type {
     CsvSeparator,
     StatementItem,
@@ -173,14 +179,19 @@ function StatementsCompanyPage() {
     const [status, setStatus] =
         useState<StatementItemStatus | undefined>("PENDING")
 
+    // Período (#603): from/to já aceitos pelo backend; vale para a lista e as contagens.
+    const [periodInput, setPeriodInput] = useState<StatementPeriod>(emptyStatementPeriod)
+    const periodError = statementPeriodError(periodInput.from, periodInput.to)
+    const period = periodError ? emptyStatementPeriod : periodInput
+
     const [page, setPage] =
-        useCompanyPage(companyId, `${bankId}:${status ?? ""}`)
+        useCompanyPage(companyId, `${bankId}:${status ?? ""}:${period.from}:${period.to}`)
 
     const items =
-        useStatementItems(companyId, bankId, { status }, { page, size: PAGE_SIZE })
+        useStatementItems(companyId, bankId, { status, ...period }, { page, size: PAGE_SIZE })
 
     const counts =
-        useStatementItemCounts(companyId, bankId)
+        useStatementItemCounts(companyId, bankId, period)
 
     function handleStatementResolved() {
         if (
@@ -324,6 +335,28 @@ function StatementsCompanyPage() {
                             })}
                         </div>
 
+                        <label className="mut">
+                            De{" "}
+                            <input
+                                type="date"
+                                value={periodInput.from}
+                                onChange={(event) => setPeriodInput((current) => ({ ...current, from: event.target.value }))}
+                            />
+                        </label>
+                        <label className="mut">
+                            Até{" "}
+                            <input
+                                type="date"
+                                value={periodInput.to}
+                                onChange={(event) => setPeriodInput((current) => ({ ...current, to: event.target.value }))}
+                            />
+                        </label>
+                        {periodInput.from || periodInput.to ? (
+                            <button type="button" className="btn sec sm" onClick={() => setPeriodInput(emptyStatementPeriod)}>
+                                Limpar período
+                            </button>
+                        ) : null}
+
                         <span className="sp" />
 
                         {status === "PENDING" && Boolean(counts.PENDING) && (
@@ -337,6 +370,8 @@ function StatementsCompanyPage() {
                             </button>
                         )}
                     </div>
+
+                    {periodError ? <div className="alert e">{periodError}</div> : null}
 
                     <div
                         className="panel"
@@ -365,9 +400,7 @@ function StatementsCompanyPage() {
 
                                 {items.data && items.data.items.length === 0 && (
                                     <div className="empty">
-                                        {counts.ALL === 0
-                                            ? "Nenhum extrato importado para esta conta."
-                                            : "Nada nesta situação."}
+                                        {statementEmptyMessage(counts.ALL, Boolean(period.from || period.to))}
                                     </div>
                                 )}
 

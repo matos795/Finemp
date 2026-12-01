@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query"
 import type { PageRequest } from "../../../lib/api/pagination.types"
 import { listStatementItems } from "../api/statements-api"
+import type { StatementPeriod } from "../lib/statement-period"
 import type {
     StatementItemFilters,
     StatementItemStatus,
@@ -61,16 +62,17 @@ const COUNTED_STATUSES: (StatementItemStatus | undefined)[] = [
 export function useStatementItemCounts(
     companyId: string | undefined,
     bankId: string | undefined,
+    period: StatementPeriod = { from: "", to: "" },
 ) {
     return useQueries({
         queries: COUNTED_STATUSES.map((status) => ({
             queryKey: [
                 ...statementItemsQueryKey(companyId, bankId),
-                { status },
+                { status, ...period },
                 { page: 0, size: 1 },
             ],
             queryFn: () =>
-                listStatementItems(companyId!, bankId!, { status }, { page: 0, size: 1 }),
+                listStatementItems(companyId!, bankId!, { status, ...period }, { page: 0, size: 1 }),
             enabled: Boolean(companyId && bankId),
         })),
         combine: (results) => ({
