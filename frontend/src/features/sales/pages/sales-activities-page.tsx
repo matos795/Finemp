@@ -107,6 +107,14 @@ function CompanyActivities() {
         },
     })
 
+    // Depois de excluir, a página atual pode deixar de existir: volta para a última válida.
+    const totalPages = activities.data?.totalPages
+    useEffect(() => {
+        if (totalPages !== undefined && page > 0 && page >= totalPages) {
+            setPage(Math.max(totalPages - 1, 0))
+        }
+    }, [totalPages, page, setPage])
+
     const data = activities.isError ? undefined : activities.data
     const items = data?.items ?? []
 
