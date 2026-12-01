@@ -18,3 +18,10 @@ export function accountingSourceConnectionLabel(
         UPLOAD: "Envio de arquivo",
     }[mode] ?? mode
 }
+
+
+export function questorAccountingSources(
+    sources: AccountingSource[],
+): AccountingSource[] {
+    return sources.filter((source) => source.type === "QUESTOR")
+}
