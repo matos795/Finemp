@@ -6,6 +6,7 @@ import { buildCsv, decimalTextToCsv } from "../../../lib/export/csv.ts"
 import { formatIsoDate } from "../../../lib/formatters/decimal.ts"
 import { listOpenTitlePartnerTotals, listOpenTitles } from "../api/reports-api.ts"
 import { agingBands } from "./aging-bands.ts"
+import { openTitleCenterLabel } from "./open-title-labels.ts"
 import type { AgingBandCode, AgingDirection, OpenTitle, OpenTitlesFilter } from "../types/aging.types.ts"
 
 /** Maior página aceita pela API de títulos. */
@@ -62,10 +63,12 @@ export function openTitlesCsv(
             "Vencimento",
             "Dias de atraso",
             "Faixa",
+            "Centro de resultado",
             "Valor",
         ],
         titles.map((title) => [
-            title.partnerId ? partnerNames.get(title.partnerId) ?? "" : "",
+            // O nome vem com o título (#619); o subtotal por parceiro cobre API anterior.
+            title.partnerName || (title.partnerId ? partnerNames.get(title.partnerId) ?? "" : ""),
             title.description,
             title.documentNumber,
             formatIsoDate(title.documentDate),
@@ -74,6 +77,7 @@ export function openTitlesCsv(
             // Título a vencer vem com dias negativos; na tela aparece "–", aqui 0 dias de atraso.
             { number: String(title.daysLate > 0 ? title.daysLate : 0) },
             bandLabel(title.band),
+            openTitleCenterLabel(title) ?? "",
             { number: decimalTextToCsv(title.nominalAmount) },
         ]),
     )
