@@ -207,6 +207,41 @@ class ConnectorManagerServiceTest {
     }
 
     @Test
+    void partialRuntimeWithoutCompletedTaskIsRetryable() throws Exception {
+        partialRuntime();
+        var request = installationFiles();
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(1, "", "task missing"));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "", "openjdk version \"21.0.13\""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "valid", ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        var installer = new FakeInstaller();
+        installer.onInstall = this::installedRuntime;
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker, installer);
+
+        assertThat(service.status().state()).isEqualTo(ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE);
+
+        var result = service.installRuntime(request);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
+        assertThat(installer.requests).containsExactly(request);
+    }
+
+    @Test
+    void completedRuntimeWithUnavailableStatusIsNotMistakenForIncompleteInstall() throws Exception {
+        installedRuntime();
+        var invoker = new FakeInvoker();
+        invoker.next = new ConnectorManagerProcessInvoker.Result(1, "", "Access is denied");
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker);
+
+        assertThat(service.status().state()).isEqualTo(ConnectorManagerStatus.State.STATUS_UNAVAILABLE);
+    }
+
+    @Test
     void validationDelegatesToInstalledRunnerWithoutSecretValuesInArguments() throws Exception {
         installedRuntime();
         var invoker = new FakeInvoker();
@@ -330,10 +365,15 @@ class ConnectorManagerServiceTest {
         return new ConnectorManagerInstallRequest(java, jar, config);
     }
 
-    private void installedRuntime() throws Exception {
+    private void partialRuntime() throws Exception {
         Files.writeString(directory.resolve("connector-windows-control.ps1"), "# synthetic");
         Files.writeString(directory.resolve("connector-windows-run.ps1"), "# synthetic");
         Files.writeString(directory.resolve("connector-windows-runtime.json"), "{}");
+    }
+
+    private void installedRuntime() throws Exception {
+        partialRuntime();
+        Files.writeString(directory.resolve("connector-windows-installation.complete"), "version=1");
     }
 
     private final class FakeInstaller implements ConnectorManagerInstaller {
