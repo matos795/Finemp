@@ -48,3 +48,10 @@ test("Clientes FINEMP shows who can access each company and lets an admin revoke
     }
   }
 })
+
+test("the revocation confirmation states that only the explicit grant is removed", () => {
+  const panel = readFileSync(new URL("../src/features/platform-admin/components/company-access-panel.tsx", import.meta.url), "utf8")
+  assert.match(panel, /acesso explícito/)
+  assert.match(panel, /administrador do sistema/)
+  assert.doesNotMatch(panel, /deixa de ver os dados desta empresa na próxima requisição/)
+})
