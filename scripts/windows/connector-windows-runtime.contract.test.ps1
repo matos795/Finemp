@@ -36,6 +36,9 @@ $installerRequired = @(
     'Start-Process -FilePath $elevatedPowerShell',
     '-Verb RunAs',
     'Remove-Item -LiteralPath $temporarySecrets -Force -ErrorAction SilentlyContinue',
+    'connector-windows-install.state',
+    'Write-Utf8NoBom $installStatePath "pending"',
+    'Write-Utf8NoBom $installStatePath "installed"',
     'WindowsIdentity]::GetCurrent()',
     'System.Diagnostics.ProcessStartInfo',
     'Formato não suportado no connector.properties. Use somente chave=valor nesta distribuição Windows.',
@@ -97,6 +100,14 @@ if (-not $argumentBlock.Contains('"-SealedSecretsPath", (Quote-ProcessArgument $
 }
 if ($argumentBlock.Contains('"-Elevate"')) {
     throw "Elevated continuation must not recurse into another UAC launch."
+}
+
+$pendingState = $installer.IndexOf('Write-Utf8NoBom $installStatePath "pending"', [System.StringComparison]::Ordinal)
+$registerTask = $installer.IndexOf('Register-ScheduledTask -TaskName $TaskName', [System.StringComparison]::Ordinal)
+$installedState = $installer.IndexOf('Write-Utf8NoBom $installStatePath "installed"', [System.StringComparison]::Ordinal)
+if ($pendingState -lt 0 -or $registerTask -lt 0 -or $installedState -lt 0 -or
+    $pendingState -gt $registerTask -or $installedState -lt $registerTask) {
+    throw "Fresh installation must remain recoverable until Scheduled Task registration succeeds."
 }
 
 if ($installer -match '(?i)sc\.exe') {
