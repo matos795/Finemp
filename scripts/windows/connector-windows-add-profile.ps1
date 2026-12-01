@@ -171,8 +171,12 @@ try {
     Write-Host "Nova fonte adicionada ao FINEMP Connector."
 } catch {
     if ($taskStopped) {
-        Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-        Wait-TaskNotRunning $TaskName
+        try {
+            Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+            Wait-TaskNotRunning $TaskName
+        } catch {
+            # A restauração dos arquivos é prioritária mesmo se a tarefa não responder.
+        }
     }
 
     if (Test-Path -LiteralPath $configBackup -PathType Leaf) {
