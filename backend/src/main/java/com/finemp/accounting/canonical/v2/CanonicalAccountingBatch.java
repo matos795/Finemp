@@ -14,7 +14,8 @@ public record CanonicalAccountingBatch(
         List<CanonicalAccountMonthlyDebitCreditTotals> monthlyTotals,
         List<CanonicalOriginCatalogEntry> originCatalog,
         List<CanonicalEntryParticipants> participants,
-        List<CanonicalEntryCostAllocation> costAllocations) {
+        List<CanonicalEntryCostAllocation> costAllocations,
+        CanonicalTrialBalanceSnapshot trialBalance) {
 
     public static final int VERSION = 2;
 
@@ -40,7 +41,35 @@ public record CanonicalAccountingBatch(
                 monthlyTotals,
                 originCatalog,
                 participants,
-                costAllocations);
+                costAllocations,
+                null);
+    }
+
+    public CanonicalAccountingBatch(
+            int contractVersion,
+            ExternalCompanyIdentity observedIdentity,
+            SourceCapabilities capabilities,
+            CanonicalChartSnapshot chart,
+            List<CanonicalObservedAccountDescriptor> observedAccountDescriptors,
+            CanonicalEntriesDataset entries,
+            List<CanonicalAccountDailyDebitCreditTotals> dailyTotals,
+            List<CanonicalAccountMonthlyDebitCreditTotals> monthlyTotals,
+            List<CanonicalOriginCatalogEntry> originCatalog,
+            List<CanonicalEntryParticipants> participants,
+            List<CanonicalEntryCostAllocation> costAllocations) {
+        this(
+                contractVersion,
+                observedIdentity,
+                capabilities,
+                chart,
+                observedAccountDescriptors,
+                entries,
+                dailyTotals,
+                monthlyTotals,
+                originCatalog,
+                participants,
+                costAllocations,
+                null);
     }
 
     public CanonicalAccountingBatch {

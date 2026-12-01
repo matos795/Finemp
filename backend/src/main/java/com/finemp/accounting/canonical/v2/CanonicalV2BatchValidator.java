@@ -33,11 +33,16 @@ public final class CanonicalV2BatchValidator {
         }
 
         var capabilities = batch.capabilities();
+        if (capabilities.datasets().contains(AccountingDataset.TRIAL_BALANCE)
+                && !capabilities.datasets().contains(AccountingDataset.CHART)) {
+            throw invalid();
+        }
         requireDatasetPresence(capabilities, AccountingDataset.CHART, batch.chart());
         requireDatasetPresence(capabilities, AccountingDataset.MOVEMENTS, batch.entries());
         requireDatasetPresence(capabilities, AccountingDataset.DAILY_TOTALS, batch.dailyTotals());
         requireDatasetPresence(capabilities, AccountingDataset.MONTHLY_TOTALS, batch.monthlyTotals());
         requireDatasetPresence(capabilities, AccountingDataset.ORIGIN_CATALOG, batch.originCatalog());
+        requireDatasetPresence(capabilities, AccountingDataset.TRIAL_BALANCE, batch.trialBalance());
         requireDatasetPresence(capabilities, AccountingDataset.PARTICIPANTS, batch.participants());
         requireDatasetPresence(capabilities, AccountingDataset.COST_ALLOCATIONS, batch.costAllocations());
 
@@ -69,6 +74,12 @@ public final class CanonicalV2BatchValidator {
                 expectedEndDate,
                 maxRecordsPerDataset);
         validateOriginCatalog(batch.originCatalog(), maxRecordsPerDataset);
+        validateTrialBalance(
+                batch.trialBalance(),
+                accountAuthority,
+                expectedStartDate,
+                expectedEndDate,
+                maxRecordsPerDataset);
         validateParticipants(batch.participants(), entries, maxRecordsPerDataset);
         validateCostAllocations(batch.costAllocations(), entries, accountAuthority, maxRecordsPerDataset);
 
@@ -303,6 +314,43 @@ public final class CanonicalV2BatchValidator {
             var previous = unique.putIfAbsent(key, total);
             if (previous != null && !sameMonthlyTotals(previous, total)) {
                 throw conflict();
+            }
+        }
+    }
+
+    private static void validateTrialBalance(
+            CanonicalTrialBalanceSnapshot snapshot,
+            Map<String, ? extends CanonicalAccountDescriptor> accounts,
+            LocalDate expectedStartDate,
+            LocalDate expectedEndDate,
+            int maxRecords) {
+        if (snapshot == null) {
+            return;
+        }
+        if (snapshot.startDate() == null
+                || snapshot.endDate() == null
+                || !snapshot.startDate().equals(expectedStartDate)
+                || !snapshot.endDate().equals(expectedEndDate)
+                || snapshot.rows() == null
+                || snapshot.rows().size() > maxRecords) {
+            throw invalid();
+        }
+
+        Map<String, CanonicalTrialBalanceRow> unique = new LinkedHashMap<>();
+        for (var row : snapshot.rows()) {
+            if (row == null || !identity(row.sourceAccountId())) {
+                throw invalid();
+            }
+            requireAccount(accounts, row.sourceAccountId());
+            validateAmount(row.openingBalance());
+            validateNonNegativeTotal(row.debitTotal());
+            validateNonNegativeTotal(row.creditTotal());
+            validateAmount(row.movement());
+            validateAmount(row.closingBalance());
+
+            var previous = unique.putIfAbsent(row.sourceAccountId(), row);
+            if (previous != null) {
+                throw invalid();
             }
         }
     }

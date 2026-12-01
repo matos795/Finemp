@@ -3731,6 +3731,39 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/companies/{companyId}/accounting-trial-balance:
+    get:
+      tags: [Accounting movements]
+      operationId: getAccountingTrialBalance
+      summary: Consulta o Balancete operacional publicado pela origem para um período exato.
+      description: |
+        Requer ACCOUNTING_MOVEMENT_VIEW. A resposta nunca recalcula saldos no servidor de leitura:
+        devolve somente o snapshot TRIAL_BALANCE persistido para a mesma fonte, startDate e endDate.
+        Quando o período exato ainda não foi publicado, availability = NOT_PUBLISHED e items é vazio.
+        Valores monetários são strings decimais exatas com quatro casas. Saldo anterior, movimento
+        e saldo atual podem ser negativos; débito e crédito são não negativos.
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+        - name: accountingSourceId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/StartDate'
+        - $ref: '#/components/parameters/EndDate'
+        - $ref: '#/components/parameters/Page'
+        - name: size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+      responses:
+        '200':
+          description: Snapshot exato publicado ou indicação explícita de ausência.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountingTrialBalancePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
   /api/companies/{companyId}/accounting-movements/search:
     get:
       tags: [Accounting movements]
@@ -4164,6 +4197,46 @@ components:
     NotFound:
       description: Recurso não encontrado dentro do escopo autorizado.
   schemas:
+    AccountingTrialBalancePage:
+      type: object
+      required: [accountingSourceId, startDate, endDate, availability, items, page, size, totalItems, totalPages]
+      properties:
+        accountingSourceId: {type: string, format: uuid}
+        startDate: {type: string, format: date}
+        endDate: {type: string, format: date}
+        availability: {type: string, enum: [AVAILABLE, NOT_PUBLISHED]}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/AccountingTrialBalanceRow'}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1, maximum: 200}
+        totalItems: {type: integer, format: int64, minimum: 0}
+        totalPages: {type: integer, minimum: 0}
+    AccountingTrialBalanceRow:
+      type: object
+      required:
+        [sourceAccountId, accountId, classificationCode, description, accountType,
+         openingBalance, debitTotal, creditTotal, movement, closingBalance]
+      properties:
+        sourceAccountId: {type: string}
+        accountId: {type: string, format: uuid}
+        classificationCode: {type: string}
+        description: {type: string}
+        accountType: {type: string}
+        openingBalance: {$ref: '#/components/schemas/AccountingExactAmount'}
+        debitTotal: {$ref: '#/components/schemas/AccountingNonNegativeExactAmount'}
+        creditTotal: {$ref: '#/components/schemas/AccountingNonNegativeExactAmount'}
+        movement: {$ref: '#/components/schemas/AccountingExactAmount'}
+        closingBalance: {$ref: '#/components/schemas/AccountingExactAmount'}
+    AccountingExactAmount:
+      type: string
+      pattern: '^-?[0-9]+\.[0-9]{4}$'
+      description: Decimal contábil exato com quatro casas, preservado como string.
+    AccountingNonNegativeExactAmount:
+      type: string
+      pattern: '^[0-9]+\.[0-9]{4}$'
+      description: Total contábil não negativo exato com quatro casas, preservado como string.
+
     AccountingMovementSearch:
       type: object
       required: [items, page, size, totalItems, totalPages, totals, notSynchronized]

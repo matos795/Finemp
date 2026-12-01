@@ -48,6 +48,17 @@ public class AccountingV2ReadController {
                 establishmentCode, sourceAccountId, page, size);
     }
 
+    @GetMapping("/accounting-trial-balance")
+    public AccountingTrialBalancePageResponse trialBalance(
+            @PathVariable UUID companyId,
+            @RequestParam UUID accountingSourceId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "100") @Min(1) @Max(AccountingV2ReadService.MAX_TRIAL_BALANCE_PAGE_SIZE) int size) {
+        return service.trialBalance(companyId, accountingSourceId, startDate, endDate, page, size);
+    }
+
     @GetMapping("/accounting-dataset-coverage")
     public AccountingDatasetCoverageResponse datasetCoverage(
             @PathVariable UUID companyId,

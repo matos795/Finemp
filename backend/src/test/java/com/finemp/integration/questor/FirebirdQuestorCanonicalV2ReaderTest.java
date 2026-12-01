@@ -48,6 +48,14 @@ class FirebirdQuestorCanonicalV2ReaderTest {
                             100,200,7,'Synthetic history',12.3400,
                             'origin-1','tx-1','1',NULL)
                         """);
+                sql.executeUpdate("""
+                        INSERT INTO SALDOCTBMENSAL VALUES
+                        (57,1,100,DATE '2026-06-01','LN',10.0000,2.0000)
+                        """);
+                sql.executeUpdate("""
+                        INSERT INTO SALDOCTB VALUES
+                        (57,1,100,DATE '2026-07-05','LN',5.0000,1.0000)
+                        """);
             }
 
             var provider = mock(QuestorConnectionProvider.class);
@@ -86,10 +94,26 @@ class FirebirdQuestorCanonicalV2ReaderTest {
                             AccountingDataset.CHART,
                             AccountingDataset.MOVEMENTS,
                             AccountingDataset.DAILY_TOTALS,
-                            AccountingDataset.MONTHLY_TOTALS));
-            assertThat(batch.dailyTotals()).isEmpty();
+                            AccountingDataset.MONTHLY_TOTALS,
+                            AccountingDataset.TRIAL_BALANCE));
+            assertThat(batch.dailyTotals()).singleElement().satisfies(total -> {
+                assertThat(total.sourceAccountId()).isEqualTo("100");
+                assertThat(total.day()).isEqualTo(LocalDate.of(2026, 7, 5));
+                assertThat(total.debitTotal()).isEqualByComparingTo("5.0000");
+                assertThat(total.creditTotal()).isEqualByComparingTo("1.0000");
+            });
             assertThat(batch.monthlyTotals()).isEmpty();
             assertThat(batch.originCatalog()).isNull();
+            assertThat(batch.trialBalance().startDate()).isEqualTo(LocalDate.of(2026, 7, 1));
+            assertThat(batch.trialBalance().endDate()).isEqualTo(LocalDate.of(2026, 7, 31));
+            assertThat(batch.trialBalance().rows()).singleElement().satisfies(row -> {
+                assertThat(row.sourceAccountId()).isEqualTo("100");
+                assertThat(row.openingBalance()).isEqualByComparingTo("8.00");
+                assertThat(row.debitTotal()).isEqualByComparingTo("5.00");
+                assertThat(row.creditTotal()).isEqualByComparingTo("1.00");
+                assertThat(row.movement()).isEqualByComparingTo("4.00");
+                assertThat(row.closingBalance()).isEqualByComparingTo("12.00");
+            });
             assertThat(batch.capabilities().amountSignPolicy())
                     .isEqualTo(AmountSignPolicy.NON_NEGATIVE_WITH_SIDE);
             assertThat(batch.capabilities().entryKeyScopedBySource()).isTrue();
@@ -128,7 +152,7 @@ class FirebirdQuestorCanonicalV2ReaderTest {
                 assertThat(metadata.originEstablishmentCode()).isNull();
             });
 
-            assertThat(checked).hasValue(3);
+            assertThat(checked).hasValue(4);
             verify(provider).openConnection();
             verify(connection).rollback();
             verify(connection).close();
@@ -235,6 +259,46 @@ class FirebirdQuestorCanonicalV2ReaderTest {
     }
 
     @Test
+    void shouldOmitTrialBalanceForMidMonthStartInsteadOfPublishingAWrongOpeningBalance() throws Exception {
+        try (var postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:17"))) {
+            postgres.start();
+            try (var connection = connect(postgres); var sql = connection.createStatement()) {
+                schema(sql);
+                sql.executeUpdate("""
+                        INSERT INTO PLANOESPEC VALUES
+                        (57,100,'1.1','Debit account','2','1','1','1','2',1,NULL)
+                        """);
+                sql.executeUpdate("""
+                        INSERT INTO SALDOCTBMENSAL VALUES
+                        (57,1,100,DATE '2026-07-01','LN',100.0000,0.0000)
+                        """);
+                sql.executeUpdate("""
+                        INSERT INTO SALDOCTB VALUES
+                        (57,1,100,DATE '2026-07-20','LN',5.0000,0.0000)
+                        """);
+            }
+
+            var request = new AccountingReadRequest(
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    AccountingSourceType.QUESTOR,
+                    "57",
+                    "49494949000149",
+                    LocalDate.of(2026, 7, 15),
+                    LocalDate.of(2026, 7, 31));
+
+            var batch = reader(provider(postgres), 10, 10).read(request);
+
+            assertThat(batch.capabilities().datasets()).doesNotContain(AccountingDataset.TRIAL_BALANCE);
+            assertThat(batch.trialBalance()).isNull();
+            assertThat(batch.capabilities().datasets()).contains(
+                    AccountingDataset.CHART,
+                    AccountingDataset.MOVEMENTS,
+                    AccountingDataset.DAILY_TOTALS);
+        }
+    }
+
+    @Test
     void shouldEnforceIndependentChartAndEntryBudgets() throws Exception {
         try (var postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:17"))) {
             postgres.start();
@@ -306,6 +370,9 @@ class FirebirdQuestorCanonicalV2ReaderTest {
     }
 
     private void schema(Statement sql) throws SQLException {
+        sql.execute("CREATE TABLE RDB$DATABASE(ID INTEGER)");
+        sql.executeUpdate("INSERT INTO RDB$DATABASE VALUES (1)");
+
         sql.execute("""
                 CREATE TABLE "SYN_COMPANIES"(
                     "COMPANY_CODE" INTEGER,

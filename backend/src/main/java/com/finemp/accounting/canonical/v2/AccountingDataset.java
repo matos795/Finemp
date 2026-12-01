@@ -6,6 +6,7 @@ public enum AccountingDataset {
     DAILY_TOTALS,
     MONTHLY_TOTALS,
     ORIGIN_CATALOG,
+    TRIAL_BALANCE,
     PARTICIPANTS,
     COST_ALLOCATIONS
 }

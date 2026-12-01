@@ -59,7 +59,8 @@ class FirebirdQuestorCanonicalV2TotalsAndCatalogTest {
                     AccountingDataset.CHART,
                     AccountingDataset.MOVEMENTS,
                     AccountingDataset.DAILY_TOTALS,
-                    AccountingDataset.MONTHLY_TOTALS));
+                    AccountingDataset.MONTHLY_TOTALS,
+                    AccountingDataset.TRIAL_BALANCE));
             assertThat(batch.dailyTotals()).containsExactly(
                     daily("1", "100", "2026-07-05", "12.3400", "0.0000"),
                     daily("1", "200", "2026-07-05", "0.0000", "12.3400"),
@@ -155,7 +156,7 @@ class FirebirdQuestorCanonicalV2TotalsAndCatalogTest {
                         SYN_CATALOG_TEXT VARCHAR(40) NOT NULL);
                     INSERT INTO ORIGEMLCTOCTB VALUES ('FI','Origem sintética A');
                     CREATE ROLE synthetic_reader LOGIN PASSWORD 'synthetic-reader';
-                    GRANT SELECT ON "SYN_COMPANIES", PLANOESPEC, LCTOCTB, SALDOCTB, SALDOCTBMENSAL TO synthetic_reader;
+                    GRANT SELECT ON "SYN_COMPANIES", PLANOESPEC, LCTOCTB, SALDOCTB, SALDOCTBMENSAL, RDB$DATABASE TO synthetic_reader;
                     """);
             var provider = mock(QuestorConnectionProvider.class);
             when(provider.openConnection()).thenAnswer(call ->
@@ -167,7 +168,8 @@ class FirebirdQuestorCanonicalV2TotalsAndCatalogTest {
                     AccountingDataset.CHART,
                     AccountingDataset.MOVEMENTS,
                     AccountingDataset.DAILY_TOTALS,
-                    AccountingDataset.MONTHLY_TOTALS));
+                    AccountingDataset.MONTHLY_TOTALS,
+                    AccountingDataset.TRIAL_BALANCE));
             assertThat(batch.originCatalog()).isNull();
             assertThat(batch.chart().accounts()).hasSize(2);
             assertThat(batch.entries().entries()).hasSize(1);
@@ -293,8 +295,20 @@ class FirebirdQuestorCanonicalV2TotalsAndCatalogTest {
 
             assertThat(statements).anyMatch(sql -> sql.contains("FROM SALDOCTB"))
                     .anyMatch(sql -> sql.contains("ORIGEMLCTOCTB"));
-            assertThat(statements).allSatisfy(sql ->
-                    assertThat(sql.stripLeading().toUpperCase()).startsWith("SELECT"));
+            assertThat(statements).allSatisfy(sql -> {
+                var normalized = sql.stripLeading().toUpperCase();
+                assertThat(normalized.startsWith("SELECT") || normalized.startsWith("WITH")).isTrue();
+                assertThat(normalized)
+                        .doesNotContain("INSERT ")
+                        .doesNotContain("UPDATE ")
+                        .doesNotContain("DELETE ")
+                        .doesNotContain("MERGE ")
+                        .doesNotContain("EXECUTE ")
+                        .doesNotContain("CREATE ")
+                        .doesNotContain("ALTER ")
+                        .doesNotContain("DROP ")
+                        .doesNotContain("COMMIT");
+            });
             verify(connection, never()).commit();
             verify(connection, never()).createStatement();
             verify(connection).rollback();
@@ -404,6 +418,8 @@ class FirebirdQuestorCanonicalV2TotalsAndCatalogTest {
 
     private static void schema(Statement sql) throws SQLException {
         sql.execute("""
+                CREATE TABLE RDB$DATABASE(ID INTEGER);
+                INSERT INTO RDB$DATABASE VALUES (1);
                 CREATE TABLE "SYN_COMPANIES"("COMPANY_CODE" INTEGER, "TAX_ID" VARCHAR(18));
                 INSERT INTO "SYN_COMPANIES" VALUES (57, '49.494.949/0001-49');
                 CREATE TABLE PLANOESPEC(

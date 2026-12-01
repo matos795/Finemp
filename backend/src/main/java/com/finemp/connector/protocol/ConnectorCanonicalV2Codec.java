@@ -87,6 +87,8 @@ public final class ConnectorCanonicalV2Codec {
         records = add(records, batch.dailyTotals() == null ? 0 : batch.dailyTotals().size());
         records = add(records, batch.monthlyTotals() == null ? 0 : batch.monthlyTotals().size());
         records = add(records, batch.originCatalog() == null ? 0 : batch.originCatalog().size());
+        records = add(records, batch.trialBalance() == null || batch.trialBalance().rows() == null
+                ? 0 : batch.trialBalance().rows().size());
         records = add(records, batch.participants() == null ? 0 : batch.participants().size());
         records = add(records, batch.costAllocations() == null ? 0 : batch.costAllocations().size());
         if (records > maxRecords) {
