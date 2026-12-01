@@ -142,5 +142,10 @@ final class ConnectorManagerProfileEditor {
                 throw new IllegalArgumentException("Secret must never be written to connector.properties.");
             }
         }
+
+        @Override
+        public String toString() {
+            return "ProfileChange[tokenReference=" + tokenReference + ", connectorCredential=redacted]";
+        }
     }
 }
