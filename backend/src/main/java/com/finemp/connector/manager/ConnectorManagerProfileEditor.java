@@ -84,7 +84,8 @@ final class ConnectorManagerProfileEditor {
 
     private String findProfileBySource(Properties values, UUID sourceId) {
         for (String profile : parseProfiles(values.getProperty("profiles")).keySet()) {
-            if (sourceId.toString().equals(values.getProperty("profile." + profile + ".source-id"))) {
+            String configuredSourceId = values.getProperty("profile." + profile + ".source-id");
+            if (configuredSourceId != null && sourceId.toString().equals(configuredSourceId.trim())) {
                 return profile;
             }
         }
