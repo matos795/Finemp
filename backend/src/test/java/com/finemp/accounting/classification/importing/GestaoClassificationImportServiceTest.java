@@ -31,10 +31,12 @@ class GestaoClassificationImportServiceTest {
     private final AccountingAccountClassificationRepository classifications =
             mock(AccountingAccountClassificationRepository.class);
     private final DreClassificationRepository catalog = mock(DreClassificationRepository.class);
+    private final AccountingClassificationImportHistoryService history =
+            mock(AccountingClassificationImportHistoryService.class);
 
     private final GestaoClassificationImportService service =
             new GestaoClassificationImportService(
-                    reader, sources, permissions, accounts, classifications, catalog);
+                    reader, sources, permissions, accounts, classifications, catalog, history);
 
     private final UUID actorId = UUID.randomUUID();
     private final UUID companyId = UUID.randomUUID();
@@ -45,6 +47,9 @@ class GestaoClassificationImportServiceTest {
     private final AccountingAccount account = mock(AccountingAccount.class);
     private final UUID accountId = UUID.randomUUID();
     private final String accountKey = "1.1.01.001.001.10";
+    private final UUID batchId = UUID.randomUUID();
+    private final UUID targetId = UUID.randomUUID();
+    private final DreClassification target = mock(DreClassification.class);
 
     @BeforeEach
     void prepare() {
@@ -63,6 +68,10 @@ class GestaoClassificationImportServiceTest {
 
         when(reader.read(file)).thenReturn(new GestaoPlanoQWorkbook(List.of(
                 new GestaoPlanoQRow(2, accountKey, "RESULTADO", "RECEITAS", "SERVICOS"))));
+        when(target.getId()).thenReturn(targetId);
+        when(target.getDreClassification()).thenReturn("RESULTADO");
+        when(target.getDreOpenClassification()).thenReturn("RECEITAS");
+        when(target.getEbitdaClassification()).thenReturn("SERVICOS");
         when(accounts.findAllByAccountingSourceIdAndAccountKeyIn(eq(sourceId), anyCollection()))
                 .thenReturn(List.of(account));
         when(classifications.findAllByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
@@ -103,10 +112,22 @@ class GestaoClassificationImportServiceTest {
                 false,
                 file);
 
+        assertThat(receipt.batchId()).isEqualTo(batchId);
         assertThat(receipt.classifiedCount()).isEqualTo(1);
         assertThat(receipt.reclassifiedCount()).isZero();
         verify(classifications).saveAllAndFlush(argThat(items ->
                 items instanceof java.util.Collection<?> collection && collection.size() == 1));
+        verify(history).recordApplied(
+                eq(actorId),
+                eq(companyId),
+                eq(sourceId),
+                eq(preview.fileSha256()),
+                eq(1),
+                eq(0),
+                argThat(items -> items.size() == 1
+                        && items.iterator().next().action() == AccountingClassificationImportAction.CLASSIFIED
+                        && items.iterator().next().previousDreClassificationId() == null
+                        && targetId.equals(items.iterator().next().appliedDreClassificationId())));
     }
 
     @Test
@@ -165,10 +186,14 @@ class GestaoClassificationImportServiceTest {
         when(catalog.insertIfAbsent(any(), anyString(), anyString(), anyString())).thenReturn(1);
         when(catalog.findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
                 anyString(), anyString(), anyString()))
-                .thenAnswer(invocation -> Optional.of(new DreClassification(
-                        invocation.getArgument(0),
-                        invocation.getArgument(1),
-                        invocation.getArgument(2))));
+                .thenAnswer(invocation -> {
+                    var created = mock(DreClassification.class);
+                    when(created.getId()).thenReturn(UUID.randomUUID());
+                    when(created.getDreClassification()).thenReturn(invocation.getArgument(0));
+                    when(created.getDreOpenClassification()).thenReturn(invocation.getArgument(1));
+                    when(created.getEbitdaClassification()).thenReturn(invocation.getArgument(2));
+                    return Optional.of(created);
+                });
 
         var preview = service.preview(actorId, companyId, sourceId, file);
         service.confirm(
