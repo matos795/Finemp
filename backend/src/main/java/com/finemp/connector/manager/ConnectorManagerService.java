@@ -272,6 +272,15 @@ final class ConnectorManagerService {
                     observedStatus);
         }
 
+        if (existingStatus.state() != ConnectorManagerStatus.State.RUNNING
+                && observedStatus.state() != ConnectorManagerStatus.State.STOPPED
+                && observedStatus.state() != ConnectorManagerStatus.State.FAILED) {
+            return new ConnectorManagerUpdateResult(
+                    false,
+                    "O JAR foi atualizado, mas não foi possível confirmar o estado parado do runtime.",
+                    observedStatus);
+        }
+
         return new ConnectorManagerUpdateResult(
                 true,
                 existingStatus.state() == ConnectorManagerStatus.State.RUNNING
