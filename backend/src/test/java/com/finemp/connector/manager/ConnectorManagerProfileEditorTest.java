@@ -107,18 +107,20 @@ class ConnectorManagerProfileEditorTest {
     @Test
     void shouldRejectSourceAlreadyConfiguredWithWhitespace() throws Exception {
         var source = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var template = UUID.fromString("22222222-2222-2222-2222-222222222222");
         var config = directory.resolve("connector.properties");
-        Files.writeString(config, """
-                version=1
-                profiles=finemp
-                profile.finemp.source-id=11111111-1111-1111-1111-111111111111   
-                """);
+        Files.writeString(
+                config,
+                "version=1\n"
+                        + "profiles=existing,template\n"
+                        + "profile.existing.source-id=" + source + "   \n"
+                        + "profile.template.source-id=" + template + "\n");
 
         assertThatThrownBy(() -> new ConnectorManagerProfileEditor().prepare(
                 config,
                 new ConnectorManagerAddProfileRequest(
                         source,
-                        UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                        template,
                         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("already configured");
@@ -129,19 +131,19 @@ class ConnectorManagerProfileEditorTest {
         var templateSource = UUID.fromString("11111111-1111-1111-1111-111111111111");
         var newSource = UUID.fromString("22222222-2222-2222-2222-222222222222");
         var config = directory.resolve("connector.properties");
-        Files.writeString(config, """
-                version=1
-                profiles=finemp
-                profile.finemp.source-id=11111111-1111-1111-1111-111111111111   
-                profile.finemp.origin=https://app.finemp.com.br
-                profile.finemp.credential-env=FINEMP_CONNECTOR_TOKEN
-                profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL
-                profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
-                profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
-                profile.finemp.identity-table=ESTAB
-                profile.finemp.identity-code-column=CODIGOEMPRESA
-                profile.finemp.identity-cnpj-column=CNPJ
-                """);
+        Files.writeString(
+                config,
+                "version=1\n"
+                        + "profiles=finemp\n"
+                        + "profile.finemp.source-id=" + templateSource + "   \n"
+                        + "profile.finemp.origin=https://app.finemp.com.br\n"
+                        + "profile.finemp.credential-env=FINEMP_CONNECTOR_TOKEN\n"
+                        + "profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL\n"
+                        + "profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER\n"
+                        + "profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD\n"
+                        + "profile.finemp.identity-table=ESTAB\n"
+                        + "profile.finemp.identity-code-column=CODIGOEMPRESA\n"
+                        + "profile.finemp.identity-cnpj-column=CNPJ\n");
 
         var change = new ConnectorManagerProfileEditor().prepare(
                 config,
@@ -158,20 +160,81 @@ class ConnectorManagerProfileEditorTest {
     @Test
     void shouldRejectSourceAlreadyConfigured() throws Exception {
         var source = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var template = UUID.fromString("22222222-2222-2222-2222-222222222222");
         var config = directory.resolve("connector.properties");
         Files.writeString(config, """
                 version=1
-                profiles=finemp
-                profile.finemp.source-id=11111111-1111-1111-1111-111111111111
+                profiles=existing,template
+                profile.existing.source-id=11111111-1111-1111-1111-111111111111
+                profile.template.source-id=22222222-2222-2222-2222-222222222222
                 """);
 
         assertThatThrownBy(() -> new ConnectorManagerProfileEditor().prepare(
                 config,
                 new ConnectorManagerAddProfileRequest(
                         source,
-                        UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                        template,
                         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("already configured");
+    }
+
+    @Test
+    void shouldRejectGeneratedTokenReferenceAlreadyUsedByAnotherCredential() throws Exception {
+        var templateSource = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var newSource = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        var config = directory.resolve("connector.properties");
+        Files.writeString(config, """
+                version=1
+                profiles=finemp
+                profile.finemp.source-id=11111111-1111-1111-1111-111111111111
+                profile.finemp.origin=https://app.finemp.com.br
+                profile.finemp.credential-env=FINEMP_CONNECTOR_PROFILE_2222222222222222_TOKEN
+                profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL
+                profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
+                profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
+                profile.finemp.identity-table=ESTAB
+                profile.finemp.identity-code-column=CODIGOEMPRESA
+                profile.finemp.identity-cnpj-column=CNPJ
+                """);
+
+        assertThatThrownBy(() -> new ConnectorManagerProfileEditor().prepare(
+                config,
+                new ConnectorManagerAddProfileRequest(
+                        newSource,
+                        templateSource,
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("secret reference");
+    }
+
+    @Test
+    void shouldRejectGeneratedTokenReferenceAlreadyUsedByJdbc() throws Exception {
+        var templateSource = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var newSource = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        var config = directory.resolve("connector.properties");
+        Files.writeString(config, """
+                version=1
+                profiles=finemp
+                profile.finemp.source-id=11111111-1111-1111-1111-111111111111
+                profile.finemp.origin=https://app.finemp.com.br
+                profile.finemp.credential-env=FINEMP_CONNECTOR_TOKEN
+                profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_PROFILE_2222222222222222_TOKEN
+                profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
+                profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
+                profile.finemp.identity-table=ESTAB
+                profile.finemp.identity-code-column=CODIGOEMPRESA
+                profile.finemp.identity-cnpj-column=CNPJ
+                """);
+
+        assertThatThrownBy(() -> new ConnectorManagerProfileEditor().prepare(
+                config,
+                new ConnectorManagerAddProfileRequest(
+                        newSource,
+                        templateSource,
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("secret reference");
     }
 
     @Test
