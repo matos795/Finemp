@@ -27,6 +27,8 @@ import com.finemp.accounting.canonical.v2.CanonicalAccountMonthlyDebitCreditTota
 import com.finemp.accounting.canonical.v2.CanonicalAccountingAccount;
 import com.finemp.accounting.canonical.v2.CanonicalEntrySourceMetadata;
 import com.finemp.accounting.canonical.v2.CanonicalOriginCatalogEntry;
+import com.finemp.accounting.canonical.v2.CanonicalTrialBalanceRow;
+import com.finemp.accounting.canonical.v2.CanonicalTrialBalanceSnapshot;
 import com.finemp.accounting.canonical.v2.SourceAccountCodes;
 import com.finemp.accounting.coverage.AccountingDatasetCoverageService;
 import com.finemp.accounting.movement.AccountingMovement;
@@ -68,6 +70,7 @@ class AccountingV2ReadApiHttpIntegrationTest {
 
     private static final String CHART = "/api/companies/{companyId}/accounting-chart";
     private static final String TOTALS = "/api/companies/{companyId}/accounting-debit-credit-totals";
+    private static final String TRIAL_BALANCE = "/api/companies/{companyId}/accounting-trial-balance";
     private static final String COVERAGE = "/api/companies/{companyId}/accounting-dataset-coverage";
     private static final String CATALOG = "/api/companies/{companyId}/accounting-origin-catalog";
     private static final String MOVEMENTS = "/api/companies/{companyId}/accounting-movements/search";
@@ -351,6 +354,56 @@ class AccountingV2ReadApiHttpIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // ------------------------------------------------------- trial balance
+
+    @Test
+    void trialBalanceReturnsOnlyTheExactPublishedPeriodWithoutRecomputing() throws Exception {
+        store.persistTrialBalance(source.getId(), new CanonicalTrialBalanceSnapshot(
+                LocalDate.parse("2026-03-01"),
+                LocalDate.parse("2026-03-31"),
+                java.util.List.of(
+                        new CanonicalTrialBalanceRow(
+                                "30",
+                                new BigDecimal("-100.0000"),
+                                new BigDecimal("0.0000"),
+                                new BigDecimal("25.5000"),
+                                new BigDecimal("25.5000"),
+                                new BigDecimal("-74.5000")),
+                        new CanonicalTrialBalanceRow(
+                                "10",
+                                new BigDecimal("10.0000"),
+                                new BigDecimal("7.2500"),
+                                new BigDecimal("2.0000"),
+                                new BigDecimal("5.2500"),
+                                new BigDecimal("15.2500")))));
+
+        mvc.perform(trialBalance(source, "2026-03-01", "2026-03-31").with(as(ledgerReader)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availability").value("AVAILABLE"))
+                .andExpect(jsonPath("$.startDate").value("2026-03-01"))
+                .andExpect(jsonPath("$.endDate").value("2026-03-31"))
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andExpect(jsonPath("$.items[*].sourceAccountId", contains("10", "30")))
+                .andExpect(jsonPath("$.items[0].accountId").value(cash.getId().toString()))
+                .andExpect(jsonPath("$.items[0].classificationCode").value("1.1.01.001"))
+                .andExpect(jsonPath("$.items[0].description").value("Caixa sintético"))
+                .andExpect(jsonPath("$.items[0].openingBalance").value("10.0000"))
+                .andExpect(jsonPath("$.items[0].debitTotal").value("7.2500"))
+                .andExpect(jsonPath("$.items[0].creditTotal").value("2.0000"))
+                .andExpect(jsonPath("$.items[0].movement").value("5.2500"))
+                .andExpect(jsonPath("$.items[0].closingBalance").value("15.2500"))
+                .andExpect(jsonPath("$.items[1].openingBalance").value("-100.0000"));
+
+        // Um recorte sobreposto não pode ser inventado a partir do snapshot existente.
+        mvc.perform(trialBalance(source, "2026-03-01", "2026-03-30").with(as(ledgerReader)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availability").value("NOT_PUBLISHED"))
+                .andExpect(jsonPath("$.items", empty()));
+
+        mvc.perform(trialBalance(source, "2026-03-01", "2026-03-31").with(as(chartReader)))
+                .andExpect(status().isForbidden());
+    }
+
     // ------------------------------------------------------------- coverage
 
     @Test
@@ -572,6 +625,16 @@ class AccountingV2ReadApiHttpIntegrationTest {
     private MockHttpServletRequestBuilder totals(AccountingSource target, String granularity, String start, String end) {
         return get(TOTALS, company.getId()).param("accountingSourceId", target.getId().toString())
                 .param("granularity", granularity).param("startDate", start).param("endDate", end);
+    }
+
+    private MockHttpServletRequestBuilder trialBalance(
+            AccountingSource target,
+            String start,
+            String end) {
+        return get(TRIAL_BALANCE, company.getId())
+                .param("accountingSourceId", target.getId().toString())
+                .param("startDate", start)
+                .param("endDate", end);
     }
 
     private MockHttpServletRequestBuilder coverage(AccountingSource target, String dataset) {
