@@ -1,4 +1,5 @@
 import { apiRequest } from "../../../lib/api/api-client.ts"
+import { emptyPeriodFilters, type PeriodFilters } from "../lib/period-filters.ts"
 
 export interface FinancialPeriodState {
     id: string | null
@@ -43,9 +44,15 @@ export function listFinancialPeriods(
     companyId: string,
     page = 0,
     size = 20,
+    filters: PeriodFilters = emptyPeriodFilters,
 ) {
+    const params = new URLSearchParams({ page: String(page), size: String(size) })
+    if (filters.from) params.set("from", filters.from)
+    if (filters.to) params.set("to", filters.to)
+    if (filters.status !== "all") params.set("closed", String(filters.status === "closed"))
+
     return apiRequest<PagedResponse<FinancialPeriodState>>(
-        `/api/companies/${companyId}/financial-periods?page=${page}&size=${size}`,
+        `/api/companies/${companyId}/financial-periods?${params}`,
     )
 }
 
