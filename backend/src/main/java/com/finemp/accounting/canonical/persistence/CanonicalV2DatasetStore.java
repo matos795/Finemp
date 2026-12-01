@@ -3,7 +3,11 @@ package com.finemp.accounting.canonical.persistence;
 import com.finemp.accounting.canonical.v2.*;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -99,6 +103,11 @@ public class CanonicalV2DatasetStore {
                 metadata.originEstablishmentCode()));
     }
 
+    /**
+     * Legacy single-row helper kept for focused persistence fixtures.
+     * Production SyncRun publication uses replaceDailyTotalsScope so removals are
+     * represented and previous source revisions remain auditable.
+     */
     public AccountingDailyDebitCreditTotals persistDailyTotals(
             UUID accountingSourceId,
             CanonicalAccountDailyDebitCreditTotals total) {
@@ -106,7 +115,7 @@ public class CanonicalV2DatasetStore {
         Objects.requireNonNull(total, "total");
 
         var existing = dailyTotals
-                .findByAccountingSourceIdAndEstablishmentCodeAndSourceAccountIdAndDayAndEntryTypeCode(
+                .findByAccountingSourceIdAndEstablishmentCodeAndSourceAccountIdAndDayAndEntryTypeCodeAndSupersededAtIsNull(
                         accountingSourceId,
                         total.establishmentCode(),
                         total.sourceAccountId(),
@@ -129,6 +138,71 @@ public class CanonicalV2DatasetStore {
                 total.creditTotal()));
     }
 
+    /**
+     * Replaces the entire current daily aggregate scope for one SyncRun.
+     * Identical content is an idempotent replay and creates no new revision.
+     */
+    public void replaceDailyTotalsScope(
+            UUID accountingSourceId,
+            LocalDate startDate,
+            LocalDate endDate,
+            UUID syncRunId,
+            Instant publishedAt,
+            List<CanonicalAccountDailyDebitCreditTotals> incoming) {
+        requireRevisionContext(accountingSourceId, startDate, endDate, syncRunId, publishedAt, incoming);
+
+        var incomingByKey = new LinkedHashMap<DailyKey, CanonicalAccountDailyDebitCreditTotals>();
+        for (var total : incoming) {
+            Objects.requireNonNull(total, "daily total");
+            if (total.day().isBefore(startDate) || total.day().isAfter(endDate)) {
+                throw new CanonicalPersistenceConflictException();
+            }
+            var key = new DailyKey(
+                    total.establishmentCode(),
+                    total.sourceAccountId(),
+                    total.day(),
+                    total.entryTypeCode());
+            if (incomingByKey.putIfAbsent(key, total) != null) {
+                throw new CanonicalPersistenceConflictException();
+            }
+        }
+
+        var current = dailyTotals.findAllByAccountingSourceIdAndDayBetweenAndSupersededAtIsNull(
+                accountingSourceId,
+                startDate,
+                endDate);
+        if (sameDailyScope(current, incomingByKey)) {
+            return;
+        }
+
+        for (var stored : current) {
+            stored.supersede(syncRunId, publishedAt);
+        }
+        if (!current.isEmpty()) {
+            dailyTotals.saveAllAndFlush(current);
+        }
+
+        var revisions = incomingByKey.values().stream()
+                .map(total -> new AccountingDailyDebitCreditTotals(
+                        accountingSourceId,
+                        total.establishmentCode(),
+                        total.sourceAccountId(),
+                        total.day(),
+                        total.entryTypeCode(),
+                        total.debitTotal(),
+                        total.creditTotal(),
+                        syncRunId,
+                        publishedAt))
+                .toList();
+        if (!revisions.isEmpty()) {
+            dailyTotals.saveAllAndFlush(revisions);
+        }
+    }
+
+    /**
+     * Legacy single-row helper kept for focused persistence fixtures.
+     * Production SyncRun publication uses replaceMonthlyTotalsScope.
+     */
     public AccountingMonthlyDebitCreditTotals persistMonthlyTotals(
             UUID accountingSourceId,
             CanonicalAccountMonthlyDebitCreditTotals total) {
@@ -137,7 +211,7 @@ public class CanonicalV2DatasetStore {
         var month = total.month().atDay(1);
 
         var existing = monthlyTotals
-                .findByAccountingSourceIdAndEstablishmentCodeAndSourceAccountIdAndMonthAndEntryTypeCode(
+                .findByAccountingSourceIdAndEstablishmentCodeAndSourceAccountIdAndMonthAndEntryTypeCodeAndSupersededAtIsNull(
                         accountingSourceId,
                         total.establishmentCode(),
                         total.sourceAccountId(),
@@ -158,6 +232,68 @@ public class CanonicalV2DatasetStore {
                 total.entryTypeCode(),
                 total.debitTotal(),
                 total.creditTotal()));
+    }
+
+    /**
+     * Replaces all current monthly aggregates whose month_start is in the given
+     * complete-month scope.
+     */
+    public void replaceMonthlyTotalsScope(
+            UUID accountingSourceId,
+            LocalDate startDate,
+            LocalDate endDate,
+            UUID syncRunId,
+            Instant publishedAt,
+            List<CanonicalAccountMonthlyDebitCreditTotals> incoming) {
+        requireRevisionContext(accountingSourceId, startDate, endDate, syncRunId, publishedAt, incoming);
+
+        var incomingByKey = new LinkedHashMap<MonthlyKey, CanonicalAccountMonthlyDebitCreditTotals>();
+        for (var total : incoming) {
+            Objects.requireNonNull(total, "monthly total");
+            var month = total.month().atDay(1);
+            if (month.isBefore(startDate) || month.isAfter(endDate)) {
+                throw new CanonicalPersistenceConflictException();
+            }
+            var key = new MonthlyKey(
+                    total.establishmentCode(),
+                    total.sourceAccountId(),
+                    month,
+                    total.entryTypeCode());
+            if (incomingByKey.putIfAbsent(key, total) != null) {
+                throw new CanonicalPersistenceConflictException();
+            }
+        }
+
+        var current = monthlyTotals.findAllByAccountingSourceIdAndMonthBetweenAndSupersededAtIsNull(
+                accountingSourceId,
+                startDate,
+                endDate);
+        if (sameMonthlyScope(current, incomingByKey)) {
+            return;
+        }
+
+        for (var stored : current) {
+            stored.supersede(syncRunId, publishedAt);
+        }
+        if (!current.isEmpty()) {
+            monthlyTotals.saveAllAndFlush(current);
+        }
+
+        var revisions = incomingByKey.values().stream()
+                .map(total -> new AccountingMonthlyDebitCreditTotals(
+                        accountingSourceId,
+                        total.establishmentCode(),
+                        total.sourceAccountId(),
+                        total.month().atDay(1),
+                        total.entryTypeCode(),
+                        total.debitTotal(),
+                        total.creditTotal(),
+                        syncRunId,
+                        publishedAt))
+                .toList();
+        if (!revisions.isEmpty()) {
+            monthlyTotals.saveAllAndFlush(revisions);
+        }
     }
 
     public AccountingOriginCatalogEntry persistOriginCatalogEntry(
@@ -182,16 +318,21 @@ public class CanonicalV2DatasetStore {
                 entry.description()));
     }
 
+    /**
+     * Legacy exact-snapshot helper retained for test/setup callers.
+     * Production SyncRun publication uses replaceTrialBalanceSnapshot.
+     */
     public AccountingTrialBalanceSnapshot persistTrialBalance(
             UUID accountingSourceId,
             CanonicalTrialBalanceSnapshot snapshot) {
         Objects.requireNonNull(accountingSourceId, "accountingSourceId");
         Objects.requireNonNull(snapshot, "snapshot");
 
-        var existing = trialBalanceSnapshots.findByAccountingSourceIdAndPeriodStartAndPeriodEnd(
-                accountingSourceId,
-                snapshot.startDate(),
-                snapshot.endDate());
+        var existing = trialBalanceSnapshots
+                .findByAccountingSourceIdAndPeriodStartAndPeriodEndAndSupersededAtIsNull(
+                        accountingSourceId,
+                        snapshot.startDate(),
+                        snapshot.endDate());
 
         if (existing.isPresent()) {
             var storedRows = trialBalanceRows.findAllBySnapshotIdOrderBySourceAccountIdAsc(existing.get().getId());
@@ -201,12 +342,57 @@ public class CanonicalV2DatasetStore {
             return existing.get();
         }
 
+        return insertTrialBalance(accountingSourceId, null, null, snapshot);
+    }
+
+    /**
+     * Publishes a new current revision only when the exact-period source snapshot
+     * changes. The superseded snapshot and its rows remain immutable.
+     */
+    public AccountingTrialBalanceSnapshot replaceTrialBalanceSnapshot(
+            UUID accountingSourceId,
+            UUID syncRunId,
+            Instant publishedAt,
+            CanonicalTrialBalanceSnapshot snapshot) {
+        Objects.requireNonNull(accountingSourceId, "accountingSourceId");
+        Objects.requireNonNull(syncRunId, "syncRunId");
+        Objects.requireNonNull(publishedAt, "publishedAt");
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(snapshot.startDate(), "snapshot.startDate");
+        Objects.requireNonNull(snapshot.endDate(), "snapshot.endDate");
+        Objects.requireNonNull(snapshot.rows(), "snapshot.rows");
+
+        var existing = trialBalanceSnapshots
+                .findByAccountingSourceIdAndPeriodStartAndPeriodEndAndSupersededAtIsNull(
+                        accountingSourceId,
+                        snapshot.startDate(),
+                        snapshot.endDate());
+
+        if (existing.isPresent()) {
+            var storedRows = trialBalanceRows.findAllBySnapshotIdOrderBySourceAccountIdAsc(existing.get().getId());
+            if (sameTrialBalance(storedRows, snapshot.rows())) {
+                return existing.get();
+            }
+            existing.get().supersede(syncRunId, publishedAt);
+            trialBalanceSnapshots.saveAndFlush(existing.get());
+        }
+
+        return insertTrialBalance(accountingSourceId, syncRunId, publishedAt, snapshot);
+    }
+
+    private AccountingTrialBalanceSnapshot insertTrialBalance(
+            UUID accountingSourceId,
+            UUID syncRunId,
+            Instant publishedAt,
+            CanonicalTrialBalanceSnapshot snapshot) {
         var persisted = trialBalanceSnapshots.saveAndFlush(new AccountingTrialBalanceSnapshot(
                 accountingSourceId,
                 snapshot.startDate(),
-                snapshot.endDate()));
+                snapshot.endDate(),
+                syncRunId,
+                publishedAt));
 
-        trialBalanceRows.saveAllAndFlush(snapshot.rows().stream()
+        var rows = snapshot.rows().stream()
                 .map(row -> new AccountingTrialBalanceRow(
                         persisted,
                         accountingSourceId,
@@ -216,17 +402,58 @@ public class CanonicalV2DatasetStore {
                         row.creditTotal(),
                         row.movement(),
                         row.closingBalance()))
-                .toList());
+                .toList();
+        if (!rows.isEmpty()) {
+            trialBalanceRows.saveAllAndFlush(rows);
+        }
         return persisted;
     }
 
-    private boolean sameTrialBalance(
-            java.util.List<AccountingTrialBalanceRow> stored,
-            java.util.List<CanonicalTrialBalanceRow> incoming) {
+    private boolean sameDailyScope(
+            List<AccountingDailyDebitCreditTotals> stored,
+            Map<DailyKey, CanonicalAccountDailyDebitCreditTotals> incoming) {
         if (stored.size() != incoming.size()) {
             return false;
         }
-        var incomingByAccount = new java.util.HashMap<String, CanonicalTrialBalanceRow>();
+        for (var row : stored) {
+            var candidate = incoming.get(new DailyKey(
+                    row.getEstablishmentCode(),
+                    row.getSourceAccountId(),
+                    row.getDay(),
+                    row.getEntryTypeCode()));
+            if (candidate == null || !sameDailyTotal(row, candidate)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean sameMonthlyScope(
+            List<AccountingMonthlyDebitCreditTotals> stored,
+            Map<MonthlyKey, CanonicalAccountMonthlyDebitCreditTotals> incoming) {
+        if (stored.size() != incoming.size()) {
+            return false;
+        }
+        for (var row : stored) {
+            var candidate = incoming.get(new MonthlyKey(
+                    row.getEstablishmentCode(),
+                    row.getSourceAccountId(),
+                    row.getMonth(),
+                    row.getEntryTypeCode()));
+            if (candidate == null || !sameMonthlyTotal(row, candidate)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean sameTrialBalance(
+            List<AccountingTrialBalanceRow> stored,
+            List<CanonicalTrialBalanceRow> incoming) {
+        if (stored.size() != incoming.size()) {
+            return false;
+        }
+        var incomingByAccount = new LinkedHashMap<String, CanonicalTrialBalanceRow>();
         for (var row : incoming) {
             if (incomingByAccount.putIfAbsent(row.sourceAccountId(), row) != null) {
                 return false;
@@ -244,6 +471,24 @@ public class CanonicalV2DatasetStore {
             }
         }
         return true;
+    }
+
+    private void requireRevisionContext(
+            UUID accountingSourceId,
+            LocalDate startDate,
+            LocalDate endDate,
+            UUID syncRunId,
+            Instant publishedAt,
+            List<?> incoming) {
+        Objects.requireNonNull(accountingSourceId, "accountingSourceId");
+        Objects.requireNonNull(startDate, "startDate");
+        Objects.requireNonNull(endDate, "endDate");
+        Objects.requireNonNull(syncRunId, "syncRunId");
+        Objects.requireNonNull(publishedAt, "publishedAt");
+        Objects.requireNonNull(incoming, "incoming");
+        if (startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("Invalid aggregate revision scope.");
+        }
     }
 
     private boolean sameAccountAttributes(
@@ -297,5 +542,19 @@ public class CanonicalV2DatasetStore {
 
     private boolean sameMoney(BigDecimal first, BigDecimal second) {
         return first == null ? second == null : second != null && first.compareTo(second) == 0;
+    }
+
+    private record DailyKey(
+            String establishmentCode,
+            String sourceAccountId,
+            LocalDate day,
+            String entryTypeCode) {
+    }
+
+    private record MonthlyKey(
+            String establishmentCode,
+            String sourceAccountId,
+            LocalDate month,
+            String entryTypeCode) {
     }
 }
