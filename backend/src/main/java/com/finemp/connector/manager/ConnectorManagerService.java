@@ -423,6 +423,15 @@ final class ConnectorManagerService {
                     observedStatus);
         }
 
+        if (existingStatus.state() != ConnectorManagerStatus.State.RUNNING
+                && observedStatus.state() != ConnectorManagerStatus.State.STOPPED
+                && observedStatus.state() != ConnectorManagerStatus.State.FAILED) {
+            return new ConnectorManagerAddProfileResult(
+                    false,
+                    "A nova empresa foi aplicada, mas não foi possível confirmar o estado parado do Connector.",
+                    observedStatus);
+        }
+
         return new ConnectorManagerAddProfileResult(
                 true,
                 existingStatus.state() == ConnectorManagerStatus.State.RUNNING
