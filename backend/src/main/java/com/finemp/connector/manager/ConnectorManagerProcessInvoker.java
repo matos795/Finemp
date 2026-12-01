@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -14,6 +15,13 @@ interface ConnectorManagerProcessInvoker {
     record Result(int exitCode, String stdout, String stderr) {}
 
     Result invoke(List<String> command);
+
+    default Result invoke(List<String> command, Map<String, String> environmentOverrides) {
+        if (environmentOverrides == null || environmentOverrides.isEmpty()) {
+            return invoke(command);
+        }
+        return new Result(3, "", "");
+    }
 
     static ConnectorManagerProcessInvoker system() {
         return new SystemProcessInvoker(Duration.ofSeconds(60), 64 * 1024);
@@ -34,7 +42,18 @@ interface ConnectorManagerProcessInvoker {
 
         @Override
         public Result invoke(List<String> command) {
-            if (command == null || command.isEmpty()) {
+            return invoke(command, Map.of());
+        }
+
+        @Override
+        public Result invoke(List<String> command, Map<String, String> environmentOverrides) {
+            if (command == null || command.isEmpty()
+                    || environmentOverrides == null
+                    || environmentOverrides.entrySet().stream().anyMatch(entry ->
+                            entry.getKey() == null
+                                    || !entry.getKey().matches("FINEMP_CONNECTOR_[A-Z0-9_]{1,100}")
+                                    || entry.getValue() == null
+                                    || entry.getValue().isEmpty())) {
                 return new Result(3, "", "");
             }
 
@@ -43,7 +62,9 @@ interface ConnectorManagerProcessInvoker {
             Future<byte[]> stdoutFuture = null;
             Future<byte[]> stderrFuture = null;
             try {
-                process = new ProcessBuilder(command).start();
+                var builder = new ProcessBuilder(command);
+                environmentOverrides.forEach(builder.environment()::put);
+                process = builder.start();
                 Process started = process;
                 stdoutFuture = executor.submit(
                         () -> started.getInputStream().readNBytes(outputLimitBytes + 1));
