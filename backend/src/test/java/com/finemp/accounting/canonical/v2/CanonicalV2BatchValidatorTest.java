@@ -264,6 +264,105 @@ class CanonicalV2BatchValidatorTest {
         assertInvalid(batch);
     }
 
+    @Test
+    void shouldValidateTrialBalanceAsAnExactPeriodFinancialDataset() {
+        var chart = chart(account("100", "1.1", "Cash"));
+        var caps = capabilities(
+                Set.of(AccountingDataset.CHART, AccountingDataset.TRIAL_BALANCE),
+                AmountSignPolicy.NON_NEGATIVE_WITH_SIDE);
+        var snapshot = new CanonicalTrialBalanceSnapshot(
+                start,
+                end,
+                List.of(new CanonicalTrialBalanceRow(
+                        "100",
+                        new BigDecimal("-10.0000"),
+                        new BigDecimal("5.0000"),
+                        new BigDecimal("2.0000"),
+                        new BigDecimal("-3.0000"),
+                        new BigDecimal("-13.0000"))));
+        var batch = new CanonicalAccountingBatch(
+                CanonicalAccountingBatch.VERSION,
+                identity(),
+                caps,
+                chart,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                snapshot);
+
+        assertThatCode(() -> CanonicalV2BatchValidator.validate(batch, start, end, 100))
+                .doesNotThrowAnyException();
+
+        var wrongPeriod = new CanonicalAccountingBatch(
+                CanonicalAccountingBatch.VERSION,
+                identity(),
+                caps,
+                chart,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new CanonicalTrialBalanceSnapshot(start.minusDays(1), end, snapshot.rows()));
+        assertInvalid(wrongPeriod);
+
+        var negativeDebit = new CanonicalAccountingBatch(
+                CanonicalAccountingBatch.VERSION,
+                identity(),
+                caps,
+                chart,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new CanonicalTrialBalanceSnapshot(
+                        start,
+                        end,
+                        List.of(new CanonicalTrialBalanceRow(
+                                "100",
+                                BigDecimal.ZERO,
+                                new BigDecimal("-0.0001"),
+                                BigDecimal.ZERO,
+                                BigDecimal.ZERO,
+                                BigDecimal.ZERO))));
+        assertInvalid(negativeDebit);
+    }
+
+    @Test
+    void shouldRejectTrialBalanceAccountOutsideTheDeclaredChart() {
+        var batch = new CanonicalAccountingBatch(
+                CanonicalAccountingBatch.VERSION,
+                identity(),
+                capabilities(
+                        Set.of(AccountingDataset.CHART, AccountingDataset.TRIAL_BALANCE),
+                        AmountSignPolicy.NON_NEGATIVE_WITH_SIDE),
+                chart(account("100", "1.1", "Cash")),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new CanonicalTrialBalanceSnapshot(
+                        start,
+                        end,
+                        List.of(new CanonicalTrialBalanceRow(
+                                "999",
+                                BigDecimal.ZERO,
+                                BigDecimal.ZERO,
+                                BigDecimal.ZERO,
+                                BigDecimal.ZERO,
+                                BigDecimal.ZERO))));
+
+        assertInvalid(batch);
+    }
+
     private CanonicalAccountingBatch batch(
             SourceCapabilities capabilities,
             CanonicalChartSnapshot chart,
