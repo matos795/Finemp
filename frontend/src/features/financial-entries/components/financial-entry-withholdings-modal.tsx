@@ -163,9 +163,14 @@ export function FinancialEntryWithholdingsModal({
             setFormErrors({})
             setError("")
             setMessage("Retenção salva.")
-            await queryClient.invalidateQueries({
-                queryKey: ["financial-withholdings", companyId, entry.id],
-            })
+            await Promise.all([
+                queryClient.invalidateQueries({
+                    queryKey: ["financial-withholdings", companyId, entry.id],
+                }),
+                queryClient.invalidateQueries({
+                    queryKey: ["financial-withholding-history", companyId, entry.id],
+                }),
+            ])
         },
         onError: (caught) => {
             if (!(caught instanceof Error && caught.message === "FORM_INVALID")) {
@@ -199,6 +204,7 @@ export function FinancialEntryWithholdingsModal({
             deleteAttempt.current = null
             setDeleteTarget(null)
             setHistoryTarget(null)
+            setPage(0)
             setError("")
             setMessage("Retenção excluída.")
             await queryClient.invalidateQueries({
