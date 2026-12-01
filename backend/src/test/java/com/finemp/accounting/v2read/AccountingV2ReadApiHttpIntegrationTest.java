@@ -71,6 +71,7 @@ class AccountingV2ReadApiHttpIntegrationTest {
     private static final String CHART = "/api/companies/{companyId}/accounting-chart";
     private static final String TOTALS = "/api/companies/{companyId}/accounting-debit-credit-totals";
     private static final String TRIAL_BALANCE = "/api/companies/{companyId}/accounting-trial-balance";
+    private static final String TRIAL_BALANCE_PERIODS = "/api/companies/{companyId}/accounting-trial-balance-periods";
     private static final String COVERAGE = "/api/companies/{companyId}/accounting-dataset-coverage";
     private static final String CATALOG = "/api/companies/{companyId}/accounting-origin-catalog";
     private static final String MOVEMENTS = "/api/companies/{companyId}/accounting-movements/search";
@@ -404,6 +405,56 @@ class AccountingV2ReadApiHttpIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void trialBalancePeriodsListOnlyPublishedSnapshotsOfTheSourceWithoutAggregating() throws Exception {
+        java.util.List<CanonicalTrialBalanceRow> rows = java.util.List.of(new CanonicalTrialBalanceRow(
+                "10",
+                new BigDecimal("10.0000"),
+                new BigDecimal("1.0000"),
+                new BigDecimal("0.0000"),
+                new BigDecimal("1.0000"),
+                new BigDecimal("11.0000")));
+        store.persistTrialBalance(source.getId(), new CanonicalTrialBalanceSnapshot(
+                LocalDate.parse("2026-01-01"), LocalDate.parse("2026-03-31"), rows));
+        store.persistTrialBalance(source.getId(), new CanonicalTrialBalanceSnapshot(
+                LocalDate.parse("2026-03-01"), LocalDate.parse("2026-03-26"), rows));
+        store.persistTrialBalance(source.getId(), new CanonicalTrialBalanceSnapshot(
+                LocalDate.parse("2026-03-01"), LocalDate.parse("2026-03-31"), rows));
+        store.persistTrialBalance(source.getId(), new CanonicalTrialBalanceSnapshot(
+                LocalDate.parse("2026-02-01"), LocalDate.parse("2026-02-28"), rows));
+        AccountingAccount foreignCash = accounts.findAll().stream()
+                .filter(account -> account.getAccountingSource().getId().equals(foreignSource.getId()))
+                .findFirst().orElseThrow();
+        store.persistTrialBalance(foreignSource.getId(), new CanonicalTrialBalanceSnapshot(
+                LocalDate.parse("2026-04-01"), LocalDate.parse("2026-04-30"),
+                java.util.List.of(new CanonicalTrialBalanceRow(foreignCash.getExternalAccountId(),
+                        new BigDecimal("0.0000"), new BigDecimal("0.0000"), new BigDecimal("0.0000"),
+                        new BigDecimal("0.0000"), new BigDecimal("0.0000")))));
+
+        // Mais recente primeiro (fim, depois início): nada é somado nem recortado.
+        mvc.perform(trialBalancePeriods(source).with(as(ledgerReader)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountingSourceId").value(source.getId().toString()))
+                .andExpect(jsonPath("$.items", hasSize(4)))
+                .andExpect(jsonPath("$.items[*].startDate",
+                        contains("2026-03-01", "2026-01-01", "2026-03-01", "2026-02-01")))
+                .andExpect(jsonPath("$.items[*].endDate",
+                        contains("2026-03-31", "2026-03-31", "2026-03-26", "2026-02-28")));
+
+        mvc.perform(trialBalancePeriods(unpublishedSource).with(as(ledgerReader)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", empty()));
+
+        // Mesma permissão do Balancete; fonte sempre resolvida contra a Company da rota.
+        mvc.perform(trialBalancePeriods(source)).andExpect(status().isUnauthorized());
+        mvc.perform(trialBalancePeriods(source).with(as(chartReader))).andExpect(status().isForbidden());
+        mvc.perform(trialBalancePeriods(foreignSource).with(as(ledgerReader))).andExpect(status().isNotFound());
+        mvc.perform(get(TRIAL_BALANCE_PERIODS, otherCompany.getId())
+                        .param("accountingSourceId", foreignSource.getId().toString())
+                        .with(as(ledgerReader)))
+                .andExpect(status().isForbidden());
+    }
+
     // ------------------------------------------------------------- coverage
 
     @Test
@@ -635,6 +686,11 @@ class AccountingV2ReadApiHttpIntegrationTest {
                 .param("accountingSourceId", target.getId().toString())
                 .param("startDate", start)
                 .param("endDate", end);
+    }
+
+    private MockHttpServletRequestBuilder trialBalancePeriods(AccountingSource target) {
+        return get(TRIAL_BALANCE_PERIODS, company.getId())
+                .param("accountingSourceId", target.getId().toString());
     }
 
     private MockHttpServletRequestBuilder coverage(AccountingSource target, String dataset) {
