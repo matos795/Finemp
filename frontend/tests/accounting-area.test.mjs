@@ -328,6 +328,35 @@ test("trial balance is an available exact-snapshot screen and never computes bal
   assert.match(source, /NOT_PUBLISHED/)
 })
 
+test("trial balance keeps the viewed snapshot separate from the missing competence sync target", () => {
+  const source = readFileSync(
+    new URL("../src/features/accounting-area/pages/trial-balance-screen.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.match(source, /permissions\.includes\("QUESTOR_SYNC"\)/)
+  assert.match(source, /selectedSource\?\.active === true/)
+  assert.match(source, /selectedSource\.type === "QUESTOR"/)
+  assert.match(source, /selectedSource\.connectionMode === "CONNECTOR"/)
+  assert.match(source, /targetStartDate = \`\$\{props\.competence\}-01\`/)
+  assert.match(source, /targetEndDate = lastDayOf\(props\.competence\)/)
+  assert.match(source, /targetPeriod = pickTrialBalancePeriod\(published, props\.competence, null\)/)
+  assert.match(source, /period = pickTrialBalancePeriod\(published, props\.competence, chosenPeriod\)/)
+  assert.match(source, /targetMissing[\s\S]*?targetPeriod === null/)
+  assert.match(
+    source,
+    /requestSourceSync\([\s\S]*?submitted\.sourceId,[\s\S]*?submitted\.startDate,[\s\S]*?submitted\.endDate/,
+  )
+  assert.match(source, /syncFeedback\?\.selectionKey === targetSelectionKey/)
+  assert.match(source, /requestSync\.variables\?\.selectionKey === targetSelectionKey/)
+  assert.match(source, /isRunActive\(selectedSyncSource\?\.latestRun/)
+  assert.match(source, /Sincronizar competência/)
+  assert.match(source, /Atualizar períodos/)
+  assert.match(source, /getTrialBalancePeriods\(/)
+  assert.match(source, /monthLabel\(props\.competence\)/)
+  assert.doesNotMatch(source, /targetSelectionKeyRef/)
+  assert.doesNotMatch(source, /requestSync\.isSuccess/)
+})
+
 test("exact decimals are formatted in pt-BR without rounding", async () => {
   const { formatExactDecimal, isNegativeDecimal } = await import("../src/features/accounting-area/lib/exact-decimal.ts")
 

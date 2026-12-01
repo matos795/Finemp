@@ -1,17 +1,20 @@
 import { useState, type ReactNode } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Pager } from "../../../components/finemp/pager"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { useAccountingContext } from "../accounting-context"
 import { getTrialBalance, getTrialBalancePeriods } from "../api/accounting-data-api"
+import { requestSourceSync } from "../api/accounting-area-api"
 import { SourcePicker } from "../components/source-picker"
-import { useSessionUserId } from "../hooks/use-accounting-area-queries"
+import { useCompanySyncStatus, useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { effectiveSource, useAccountingSources } from "../hooks/use-accounting-sources"
 import type { AccountingScreen } from "../lib/accounting-screens"
+import { lastDayOf, monthLabel } from "../lib/accounting-period"
 import { accountingV2Access, formatDay } from "../lib/accounting-v2"
 import { formatExactDecimal, isNegativeDecimal } from "../lib/exact-decimal"
 import { accountingQueryKey } from "../lib/query-keys"
 import { pickTrialBalancePeriod, trialBalancePeriodKey, trialBalancePeriodLabel } from "../lib/trial-balance-periods"
+import { isRunActive } from "../lib/sync-labels"
 import { ScreenHeader } from "./accounting-screen-page"
 
 const PAGE_SIZE = 100
@@ -36,12 +39,19 @@ interface TrialBalanceScreenProps {
 export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
     const { company, companyGrant } = useAccountingContext()
     const userId = useSessionUserId()
+    const queryClient = useQueryClient()
     const companyId = company?.companyId ?? null
     const permissions = companyGrant?.permissions ?? []
     const access = accountingV2Access(permissions)
     const sources = useAccountingSources(companyId, permissions)
     const [chosenSource, setChosenSource] = useState<string | null>(null)
     const sourceId = effectiveSource(sources.options, chosenSource)
+    const selectedSource = sources.items.find((source) => source.id === sourceId) ?? null
+    const canSync = permissions.includes("QUESTOR_SYNC")
+    const targetStartDate = `${props.competence}-01`
+    const targetEndDate = lastDayOf(props.competence)
+    const targetSelectionKey = `${companyId ?? ""}|${sourceId ?? ""}|${targetStartDate}|${targetEndDate}`
+    const [syncFeedback, setSyncFeedback] = useState<{ selectionKey: string; text: string } | null>(null)
     const [page, setPage] = useState(0)
     const [chosenPeriod, setChosenPeriod] = useState<string | null>(null)
 
@@ -52,7 +62,11 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
         retry: false,
     })
     const published = periods.data?.items ?? []
+    const targetPeriod = pickTrialBalancePeriod(published, props.competence, null)
     const period = pickTrialBalancePeriod(published, props.competence, chosenPeriod)
+    const syncStatus = useCompanySyncStatus(canSync ? companyId : null)
+    const selectedSyncSource = syncStatus.data?.items.find((item) => item.accountingSourceId === sourceId)
+    const syncActive = isRunActive(selectedSyncSource?.latestRun ?? null)
 
     const trialBalance = useQuery({
         queryKey: accountingQueryKey(
@@ -75,6 +89,97 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
         enabled: companyId !== null && sourceId !== null && access.ledger && period !== null,
         retry: false,
     })
+
+    const requestSync = useMutation({
+        mutationFn: (submitted: {
+            sourceId: string
+            startDate: string
+            endDate: string
+            selectionKey: string
+        }) =>
+            requestSourceSync(
+                submitted.sourceId,
+                submitted.startDate,
+                submitted.endDate,
+                crypto.randomUUID(),
+            ),
+        onSuccess: async (_response, submitted) => {
+            setSyncFeedback({
+                selectionKey: submitted.selectionKey,
+                text: "Sincronização solicitada. O Connector poderá assumir a competência no próximo ciclo.",
+            })
+            await queryClient.invalidateQueries({
+                queryKey: accountingQueryKey(userId, "sync-status", companyId),
+            })
+        },
+        onError: (error, submitted) => {
+            const status = apiErrorStatus(error)
+            setSyncFeedback({
+                selectionKey: submitted.selectionKey,
+                text:
+                    status === 409
+                        ? "Já existe uma sincronização ativa para esta fonte."
+                        : status === 403
+                          ? "Seu acesso não permite solicitar a sincronização desta fonte."
+                          : "Não foi possível solicitar a sincronização.",
+            })
+        },
+    })
+
+    const syncable =
+        canSync &&
+        selectedSource?.active === true &&
+        selectedSource.type === "QUESTOR" &&
+        selectedSource.connectionMode === "CONNECTOR"
+
+    const currentRequestPending =
+        requestSync.isPending && requestSync.variables?.selectionKey === targetSelectionKey
+    const syncMessage =
+        syncFeedback?.selectionKey === targetSelectionKey ? syncFeedback.text : null
+    const targetMissing =
+        periods.data !== undefined &&
+        targetPeriod === null &&
+        selectedSource?.type === "QUESTOR"
+
+    const targetSyncPanel = targetMissing ? (
+        <div className="warnbar" role="status">
+            <div>
+                A competência <b>{formatDay(targetEndDate)}</b> ainda não possui Balancete oficial publicado.
+                {period ? " O período exibido abaixo é outro snapshot já publicado." : ""}
+            </div>
+            {syncable ? (
+                <div className="actions" style={{ marginTop: 8, gap: 8 }}>
+                    <button
+                        type="button"
+                        className="btn primary"
+                        disabled={currentRequestPending || syncActive}
+                        onClick={() => {
+                            setSyncFeedback(null)
+                            requestSync.mutate({
+                                sourceId: sourceId as string,
+                                startDate: targetStartDate,
+                                endDate: targetEndDate,
+                                selectionKey: targetSelectionKey,
+                            })
+                        }}
+                    >
+                        {currentRequestPending ? "Solicitando…" : syncActive ? "Sincronização em andamento" : "Sincronizar competência"}
+                    </button>
+                    <button
+                        type="button"
+                        className="btn sec"
+                        disabled={periods.isFetching}
+                        onClick={() => void periods.refetch()}
+                    >
+                        Atualizar períodos
+                    </button>
+                </div>
+            ) : (
+                <p className="muted">Solicite a sincronização dessa competência pela fonte contábil.</p>
+            )}
+            {syncMessage && <p className="muted">{syncMessage}</p>}
+        </div>
+    ) : null
 
     let body: ReactNode
 
@@ -117,8 +222,8 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                 </div>
             ) : (
                 <div className="empty">
-                    Nenhum Balancete publicado termina em {formatDay(props.competence)}. Escolha um dos
-                    períodos publicados ou sincronize esse mês a partir do dia 1º.
+                    Nenhum Balancete publicado termina em {monthLabel(props.competence)}. Escolha um dos
+                    períodos publicados ou sincronize essa competência a partir do dia 1º.
                 </div>
             )
     } else if (trialBalance.isLoading) {
@@ -261,6 +366,7 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                     .
                 </p>
 
+                {targetSyncPanel}
                 {body}
             </div>
         </section>
