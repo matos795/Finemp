@@ -1,10 +1,12 @@
 package com.finemp.accounting.classification.importing;
 
+import com.finemp.administration.PagedResponse;
 import com.finemp.security.UserAccountPrincipal;
 import java.io.IOException;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -15,9 +17,37 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 public final class GestaoClassificationImportController {
     private final GestaoClassificationImportService service;
+    private final AccountingClassificationImportHistoryService history;
 
-    public GestaoClassificationImportController(GestaoClassificationImportService service) {
+    public GestaoClassificationImportController(
+            GestaoClassificationImportService service,
+            AccountingClassificationImportHistoryService history) {
         this.service = service;
+        this.history = history;
+    }
+
+
+    @GetMapping(path = "/api/companies/{companyId}/accounting-classification-import/batches")
+    public PagedResponse<AccountingClassificationImportBatchResponse> history(
+            @PathVariable UUID companyId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal UserAccountPrincipal principal) {
+        if (principal == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authentication required.");
+        }
+        return history.list(principal.getUserAccountId(), companyId, page, size);
+    }
+
+    @PostMapping(path = "/api/companies/{companyId}/accounting-classification-import/batches/{batchId}/revert")
+    public AccountingClassificationImportBatchResponse revert(
+            @PathVariable UUID companyId,
+            @PathVariable UUID batchId,
+            @AuthenticationPrincipal UserAccountPrincipal principal) {
+        if (principal == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authentication required.");
+        }
+        return history.revert(principal.getUserAccountId(), companyId, batchId);
     }
 
     @PostMapping(
