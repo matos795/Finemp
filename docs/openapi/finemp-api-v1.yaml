@@ -3764,6 +3764,32 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
 
+  /api/companies/{companyId}/accounting-trial-balance-periods:
+    get:
+      tags: [Accounting movements]
+      operationId: listAccountingTrialBalancePeriods
+      summary: Lista os períodos de Balancete publicados por uma fonte contábil.
+      description: |
+        Requer ACCOUNTING_MOVEMENT_VIEW. Cada item é um snapshot TRIAL_BALANCE persistido com o
+        período exato publicado pela origem (o período da sincronização). Nenhum período é somado,
+        recortado ou derivado. Ordem: endDate decrescente, depois startDate decrescente.
+        Fonte de outra Company resulta em 404.
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+        - name: accountingSourceId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Períodos publicados (lista vazia quando nenhum Balancete foi publicado).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountingTrialBalancePeriods'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
   /api/companies/{companyId}/accounting-movements/search:
     get:
       tags: [Accounting movements]
@@ -4197,6 +4223,19 @@ components:
     NotFound:
       description: Recurso não encontrado dentro do escopo autorizado.
   schemas:
+    AccountingTrialBalancePeriods:
+      type: object
+      required: [accountingSourceId, items]
+      properties:
+        accountingSourceId: {type: string, format: uuid}
+        items:
+          type: array
+          items:
+            type: object
+            required: [startDate, endDate]
+            properties:
+              startDate: {type: string, format: date}
+              endDate: {type: string, format: date}
     AccountingTrialBalancePage:
       type: object
       required: [accountingSourceId, startDate, endDate, availability, items, page, size, totalItems, totalPages]

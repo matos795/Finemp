@@ -123,6 +123,7 @@ public class SecurityConfiguration {
                                                 .requestMatchers(HttpMethod.GET,
                                                                 "/api/companies/{companyId}/accounting-debit-credit-totals",
                                                                 "/api/companies/{companyId}/accounting-trial-balance",
+                                                                "/api/companies/{companyId}/accounting-trial-balance-periods",
                                                                 "/api/companies/{companyId}/accounting-origin-catalog")
                                                 .access(permissionAuthorizationManagerFactory.forFreshPermission(
                                                                 CompanyPermission.ACCOUNTING_MOVEMENT_VIEW))
