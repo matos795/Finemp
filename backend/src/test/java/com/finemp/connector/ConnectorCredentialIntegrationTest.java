@@ -58,6 +58,29 @@ class ConnectorCredentialIntegrationTest {
         companyGrantId = companyGrants.saveAndFlush(new CompanyAccessGrant(actor, company, CompanyAccessRole.CUSTOM, CostCenterScope.ALL,
                 Set.of(CompanyPermission.QUESTOR_SYNC))).getId();
     }
+    @Test void shouldRejectConnectorCredentialForFileImportSourceBeforePersistence() {
+        var company = companies.findById(companyId).orElseThrow();
+        var fileSource = sources.saveAndFlush(
+                new AccountingSource(company, AccountingSourceType.FILE_IMPORT, null, true));
+
+        assertThatThrownBy(() -> service.issue(
+                actor.getId(),
+                firmId,
+                new CreateConnectorCredentialRequest(fileSource.getId(), "Synthetic File Import Connector")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Questor");
+
+        assertThat(credentials.existsByAccountingSourceIdAndRevokedAtIsNull(fileSource.getId())).isFalse();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM connector_credential_events e "
+                        + "JOIN connector_credentials c ON c.id = e.credential_id "
+                        + "WHERE c.accounting_source_id = ?",
+                Long.class,
+                fileSource.getId())).isZero();
+        assertThat(sources.findById(fileSource.getId()).orElseThrow().getConnectionMode())
+                .isEqualTo(AccountingConnectionMode.UPLOAD);
+    }
+
     @Test void shouldPersistOnlyTheHashAndReserveTheExplicitSourceRouteWithAtomicAudit() {
         var issued = issue();
         assertThat(verifier.authenticate(issued.secret())).get().extracting(ConnectorIdentity::accountingSourceId).isEqualTo(sourceId);
