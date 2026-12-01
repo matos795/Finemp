@@ -47,7 +47,7 @@ const titles = [
     id: "t1", description: "Mensalidade sintética", direction: "INCOME", nominalAmount: "1500.00",
     competence: "2026-11-01", dueDate: "2026-11-10", paymentDate: null, daysLate: 21, documentNumber: "NF-1",
     documentDate: "2026-11-01", categoryId: "c", band: "OVERDUE_1_30", bankAccountId: "b", partnerId: "p1",
-    resultCenterId: null, version: 0,
+    resultCenterId: "rc1", resultCenterCode: "4.1", resultCenterName: "Financeiro", version: 0,
   },
   {
     id: "t2", description: "=perigo", direction: "INCOME", nominalAmount: "0.01",
@@ -60,9 +60,9 @@ const titles = [
 test("open titles become rows with server values, partner names and band labels", () => {
   const csv = openTitlesCsv(titles, new Map([["p1", "Cliente Sintético"]]), true)
   const lines = csv.split("\r\n")
-  assert.equal(lines[0], "Cliente;Descrição;Documento;Data do documento;Competência;Vencimento;Dias de atraso;Faixa;Valor")
-  assert.equal(lines[1], "Cliente Sintético;Mensalidade sintética;NF-1;01/11/2026;11/2026;10/11/2026;21;Vencido 1 a 30 dias;1500,00")
-  assert.equal(lines[2], ";'=perigo;;01/12/2026;12/2026;20/12/2026;0;A vencer até 30 dias;0,01")
+  assert.equal(lines[0], "Cliente;Descrição;Documento;Data do documento;Competência;Vencimento;Dias de atraso;Faixa;Centro de resultado;Valor")
+  assert.equal(lines[1], "Cliente Sintético;Mensalidade sintética;NF-1;01/11/2026;11/2026;10/11/2026;21;Vencido 1 a 30 dias;4.1 — Financeiro;1500,00")
+  assert.equal(lines[2], ";'=perigo;;01/12/2026;12/2026;20/12/2026;0;A vencer até 30 dias;;0,01")
   assert.match(openTitlesCsv([], new Map(), false), /^Fornecedor;/)
 })
 
@@ -103,4 +103,9 @@ test("the screen exports through a real handler instead of a disabled placeholde
   for (const match of page.matchAll(/<button\b[\s\S]*?>/g)) {
     assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])
   }
+})
+
+test("the partner name sent with the title wins over the by-partner lookup", () => {
+  const csv = openTitlesCsv([{ ...titles[0], partnerName: "Nome da lista" }], new Map([["p1", "Outro"]]), true)
+  assert.match(csv.split("\r\n")[1], /^Nome da lista;/)
 })
