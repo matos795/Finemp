@@ -381,6 +381,66 @@ class ConnectorManagerServiceTest {
         assertThat(result.toString()).doesNotContain("private", "password");
     }
 
+    @Test
+    void configuredSourcesUseTheRuntimeParserAndExposeOnlySourceAndFinempHost() throws Exception {
+        installedRuntime();
+        Files.writeString(directory.resolve("connector.properties"), """
+                version=1
+                profiles=one,two
+                profile.one.source-id=11111111-1111-1111-1111-111111111111
+                profile.one.origin=https://app.finemp.com.br
+                profile.one.credential-env=FINEMP_CONNECTOR_TOKEN_ONE
+                profile.one.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL
+                profile.one.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
+                profile.one.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
+                profile.one.identity-table=ESTAB
+                profile.one.identity-code-column=CODIGOEMPRESA
+                profile.one.identity-cnpj-column=CNPJ
+                profile.two.source-id=22222222-2222-2222-2222-222222222222
+                profile.two.origin=https://app.finemp.com.br
+                profile.two.credential-env=FINEMP_CONNECTOR_TOKEN_TWO
+                profile.two.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL
+                profile.two.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
+                profile.two.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
+                profile.two.identity-table=ESTAB
+                profile.two.identity-code-column=CODIGOEMPRESA
+                profile.two.identity-cnpj-column=CNPJ
+                """);
+        var service = new ConnectorManagerService(directory, "powershell.exe", new FakeInvoker());
+
+        var result = service.configuredSources();
+
+        assertThat(result.available()).isTrue();
+        assertThat(result.message()).isEqualTo("2 fontes configuradas.");
+        assertThat(result.sources()).extracting(ConnectorManagerConfiguredSource::sourceId)
+                .containsExactly(
+                        java.util.UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                        java.util.UUID.fromString("22222222-2222-2222-2222-222222222222"));
+        assertThat(result.sources()).extracting(ConnectorManagerConfiguredSource::finempHost)
+                .containsOnly("app.finemp.com.br");
+        assertThat(result.toString()).doesNotContain(
+                "FINEMP_CONNECTOR_TOKEN",
+                "FINEMP_CONNECTOR_JDBC",
+                "password",
+                "jdbc:");
+    }
+
+    @Test
+    void configuredSourcesFailClosedWithoutEchoingInvalidConfiguration() throws Exception {
+        installedRuntime();
+        Files.writeString(
+                directory.resolve("connector.properties"),
+                "version=1\nprofiles=broken\nprivate=FINEMP_CONNECTOR_PRIVATE_TOKEN\n");
+        var service = new ConnectorManagerService(directory, "powershell.exe", new FakeInvoker());
+
+        var result = service.configuredSources();
+
+        assertThat(result.available()).isFalse();
+        assertThat(result.sources()).isEmpty();
+        assertThat(result.message()).isEqualTo("Não foi possível ler as fontes configuradas.");
+        assertThat(result.toString()).doesNotContain("PRIVATE_TOKEN", "private=");
+    }
+
     private ConnectorManagerInstallRequest installationFiles() throws Exception {
         Path java = Files.writeString(directory.resolve("java.exe"), "synthetic");
         Path jar = Files.writeString(directory.resolve("connector.jar"), "synthetic");
