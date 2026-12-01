@@ -21,6 +21,8 @@ final class ConnectorManagerService {
     private final ConnectorManagerUpdater updater;
     private final ConnectorManagerProfileEditor profileEditor;
     private final ConnectorManagerProfileInstaller profileInstaller;
+    private final ConnectorManagerCredentialTargetResolver credentialTargetResolver;
+    private final ConnectorManagerCredentialUpdater credentialUpdater;
 
     ConnectorManagerService(Path runtimeRoot, String powershellExecutable, ConnectorManagerProcessInvoker invoker) {
         this(
@@ -72,6 +74,28 @@ final class ConnectorManagerService {
             ConnectorManagerUpdater updater,
             ConnectorManagerProfileEditor profileEditor,
             ConnectorManagerProfileInstaller profileInstaller) {
+        this(
+                runtimeRoot,
+                powershellExecutable,
+                invoker,
+                installer,
+                updater,
+                profileEditor,
+                profileInstaller,
+                new ConnectorManagerCredentialTargetResolver(),
+                ConnectorManagerCredentialUpdater.unavailable());
+    }
+
+    ConnectorManagerService(
+            Path runtimeRoot,
+            String powershellExecutable,
+            ConnectorManagerProcessInvoker invoker,
+            ConnectorManagerInstaller installer,
+            ConnectorManagerUpdater updater,
+            ConnectorManagerProfileEditor profileEditor,
+            ConnectorManagerProfileInstaller profileInstaller,
+            ConnectorManagerCredentialTargetResolver credentialTargetResolver,
+            ConnectorManagerCredentialUpdater credentialUpdater) {
         if (runtimeRoot == null
                 || powershellExecutable == null
                 || powershellExecutable.isBlank()
@@ -79,7 +103,9 @@ final class ConnectorManagerService {
                 || installer == null
                 || updater == null
                 || profileEditor == null
-                || profileInstaller == null) {
+                || profileInstaller == null
+                || credentialTargetResolver == null
+                || credentialUpdater == null) {
             throw new IllegalArgumentException("Invalid Connector Manager local configuration.");
         }
         this.runtimeRoot = runtimeRoot.toAbsolutePath().normalize();
@@ -89,6 +115,8 @@ final class ConnectorManagerService {
         this.updater = updater;
         this.profileEditor = profileEditor;
         this.profileInstaller = profileInstaller;
+        this.credentialTargetResolver = credentialTargetResolver;
+        this.credentialUpdater = credentialUpdater;
     }
 
     static ConnectorManagerService system(Path runtimeRoot, Path powershellExecutable, Path distributionRoot) {
@@ -96,42 +124,48 @@ final class ConnectorManagerService {
             throw new IllegalArgumentException("Invalid Connector Manager paths.");
         }
         var normalizedPowershell = powershellExecutable.toAbsolutePath().normalize();
+        var normalizedDistribution = distributionRoot.toAbsolutePath().normalize();
         var invoker = ConnectorManagerProcessInvoker.system();
+        var elevatedInvoker = ConnectorManagerProcessInvoker.installationSystem();
+        var secretStager = ConnectorManagerSecretStager.system(
+                normalizedPowershell,
+                normalizedDistribution.resolve("windows")
+                        .resolve("connector-manager-stage-profile-secret.ps1"),
+                invoker);
         return new ConnectorManagerService(
                 runtimeRoot,
                 normalizedPowershell.toString(),
                 invoker,
                 ConnectorManagerInstaller.system(
                         normalizedPowershell,
-                        distributionRoot.toAbsolutePath().normalize()
-                                .resolve("windows")
+                        normalizedDistribution.resolve("windows")
                                 .resolve("connector-windows-install.ps1"),
-                        distributionRoot.toAbsolutePath().normalize()
-                                .resolve("windows")
+                        normalizedDistribution.resolve("windows")
                                 .resolve("connector-manager-stage-secrets.ps1"),
                         invoker,
-                        ConnectorManagerProcessInvoker.installationSystem()),
+                        elevatedInvoker),
                 ConnectorManagerUpdater.system(
                         normalizedPowershell,
-                        distributionRoot.toAbsolutePath().normalize()
-                                .resolve("windows")
+                        normalizedDistribution.resolve("windows")
                                 .resolve("connector-windows-update.ps1"),
                         runtimeRoot,
-                        ConnectorManagerProcessInvoker.installationSystem()),
+                        elevatedInvoker),
                 new ConnectorManagerProfileEditor(),
                 ConnectorManagerProfileInstaller.system(
                         normalizedPowershell,
-                        distributionRoot.toAbsolutePath().normalize()
-                                .resolve("windows")
+                        normalizedDistribution.resolve("windows")
                                 .resolve("connector-windows-add-profile.ps1"),
                         runtimeRoot,
-                        ConnectorManagerSecretStager.system(
-                                normalizedPowershell,
-                                distributionRoot.toAbsolutePath().normalize()
-                                        .resolve("windows")
-                                        .resolve("connector-manager-stage-profile-secret.ps1"),
-                                invoker),
-                        ConnectorManagerProcessInvoker.installationSystem()));
+                        secretStager,
+                        elevatedInvoker),
+                new ConnectorManagerCredentialTargetResolver(),
+                ConnectorManagerCredentialUpdater.system(
+                        normalizedPowershell,
+                        normalizedDistribution.resolve("windows")
+                                .resolve("connector-windows-update-profile-secret.ps1"),
+                        runtimeRoot,
+                        secretStager,
+                        elevatedInvoker));
     }
 
     Path runtimeRoot() {
@@ -443,6 +477,79 @@ final class ConnectorManagerService {
                 existingStatus.state() == ConnectorManagerStatus.State.RUNNING
                         ? "Empresa adicionada ao Connector e runtime em execução."
                         : "Empresa adicionada ao Connector. O estado parado foi preservado.",
+                observedStatus);
+    }
+
+    ConnectorManagerCredentialUpdateResult updateCredential(
+            ConnectorManagerCredentialUpdateRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Credential update request is required.");
+        }
+
+        var existingStatus = status();
+        if (existingStatus.state() == ConnectorManagerStatus.State.NOT_INSTALLED
+                || existingStatus.state() == ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE) {
+            return new ConnectorManagerCredentialUpdateResult(
+                    false,
+                    "Instale o runtime do FINEMP Connector antes de atualizar uma credencial.",
+                    existingStatus);
+        }
+        if (existingStatus.state() == ConnectorManagerStatus.State.STATUS_UNAVAILABLE
+                || existingStatus.state() == ConnectorManagerStatus.State.UNKNOWN) {
+            return new ConnectorManagerCredentialUpdateResult(
+                    false,
+                    "Não foi possível confirmar o runtime. Abra o Manager como administrador e tente novamente.",
+                    existingStatus);
+        }
+
+        Path configPath = runtimeRoot.resolve(PROPERTIES);
+        ConnectorManagerCredentialTarget target;
+        try {
+            target = credentialTargetResolver.resolve(configPath, request.sourceId());
+        } catch (IllegalArgumentException invalid) {
+            return new ConnectorManagerCredentialUpdateResult(
+                    false,
+                    "A fonte selecionada não está configurada neste Connector. Atualize a lista de fontes e tente novamente.",
+                    existingStatus);
+        }
+
+        var update = credentialUpdater.update(target, request.connectorCredential());
+        var observedStatus = status();
+
+        if (update.exitCode() == 4) {
+            return new ConnectorManagerCredentialUpdateResult(
+                    false,
+                    "A credencial não foi concluída e a restauração automática do cofre não pôde ser confirmada. Não sincronize até revisar o runtime local.",
+                    observedStatus);
+        }
+        if (update.exitCode() != 0) {
+            return new ConnectorManagerCredentialUpdateResult(
+                    false,
+                    "A credencial local não foi atualizada. O cofre anterior foi preservado ou restaurado.",
+                    observedStatus);
+        }
+
+        if (existingStatus.state() == ConnectorManagerStatus.State.RUNNING
+                && observedStatus.state() != ConnectorManagerStatus.State.RUNNING) {
+            return new ConnectorManagerCredentialUpdateResult(
+                    false,
+                    "A credencial foi atualizada, mas o Connector não voltou a executar. Revise o status local.",
+                    observedStatus);
+        }
+        if (existingStatus.state() != ConnectorManagerStatus.State.RUNNING
+                && observedStatus.state() != ConnectorManagerStatus.State.STOPPED
+                && observedStatus.state() != ConnectorManagerStatus.State.FAILED) {
+            return new ConnectorManagerCredentialUpdateResult(
+                    false,
+                    "A credencial foi atualizada, mas não foi possível confirmar o estado parado do Connector.",
+                    observedStatus);
+        }
+
+        return new ConnectorManagerCredentialUpdateResult(
+                true,
+                existingStatus.state() == ConnectorManagerStatus.State.RUNNING
+                        ? "Credencial atualizada e Connector em execução."
+                        : "Credencial atualizada. O estado parado foi preservado.",
                 observedStatus);
     }
 
