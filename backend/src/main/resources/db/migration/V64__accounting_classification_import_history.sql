@@ -5,7 +5,7 @@ CREATE TABLE accounting_classification_import_batches (
     id UUID NOT NULL,
     company_id UUID NOT NULL,
     accounting_source_id UUID NOT NULL,
-    file_sha256 CHAR(64) NOT NULL,
+    file_sha256 VARCHAR(64) NOT NULL,
     status VARCHAR(20) NOT NULL,
     applied_by_user_id UUID NOT NULL,
     applied_at TIMESTAMP WITH TIME ZONE NOT NULL,
