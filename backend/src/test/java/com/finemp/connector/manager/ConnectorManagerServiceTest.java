@@ -326,23 +326,28 @@ class ConnectorManagerServiceTest {
         assertThat(result.message()).isEqualTo("FINEMP Connector instalado e executando.");
         assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
         assertThat(installInvoker.commands).singleElement().satisfies(command -> {
-            assertThat(command).contains("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand");
+            assertThat(command)
+                    .contains(
+                            "powershell.exe",
+                            "-NoProfile",
+                            "-NonInteractive",
+                            "-File",
+                            distribution.resolve("windows").resolve("connector-windows-install.ps1")
+                                    .toRealPath().toString(),
+                            "-Elevate",
+                            "-JavaExePath",
+                            java.toRealPath().toString(),
+                            "-ConnectorJarPath",
+                            jar.toRealPath().toString(),
+                            "-ConfigPath",
+                            config.toRealPath().toString(),
+                            "-RuntimeRoot",
+                            runtime.toAbsolutePath().normalize().toString())
+                    .doesNotContain("-SealedSecretsPath");
             String joined = String.join(" ", command);
             assertThat(joined).doesNotContain(
                     "FINEMP_CONNECTOR_", "password=", "token=", "jdbc:firebird", "Read-Host");
         });
-
-        String elevationScript = ConnectorManagerInstallCommand.decodeForTest(installInvoker.commands.getFirst());
-        assertThat(elevationScript)
-                .contains("Start-Process")
-                .contains("-Verb RunAs")
-                .contains(distribution.resolve("windows").resolve("connector-windows-install.ps1")
-                        .toRealPath().toString())
-                .contains(java.toRealPath().toString())
-                .contains(jar.toRealPath().toString())
-                .contains(config.toRealPath().toString())
-                .contains(runtime.toAbsolutePath().normalize().toString())
-                .doesNotContain("FINEMP_CONNECTOR_", "password=", "token=", "jdbc:firebird", "-NonInteractive");
 
         assertThat(result.toString()).doesNotContain("private elevated");
         assertThat(invoker.commands.getLast()).contains("-Action", "Status");
