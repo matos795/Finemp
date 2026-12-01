@@ -40,7 +40,7 @@ const LABELS = {
     pendingAccounts: "Contas importadas classificadas",
     chart: "Plano de contas completo publicado",
     sync: "Última sincronização Questor aceita pela validação da base",
-    trialBalance: "Balancete oficial publicado para o período",
+    trialBalance: "Balancete oficial da competência final publicado",
 }
 
 /** Três verificações a partir de GET /dre do período (cobertura, classificação e cálculo). */
@@ -283,8 +283,8 @@ export function trialBalanceCheck(
             status: "attention",
             detail:
                 missing === 1
-                    ? "Uma fonte Questor ainda não publicou o Balancete oficial deste período."
-                    : `${missing} fontes Questor ainda não publicaram o Balancete oficial deste período.`,
+                    ? "Uma fonte Questor ainda não publicou o Balancete oficial da competência final analisada."
+                    : `${missing} fontes Questor ainda não publicaram o Balancete oficial da competência final analisada.`,
             resolveScreenId: "ctbbal",
         }
     }
@@ -295,8 +295,8 @@ export function trialBalanceCheck(
         status: "ok",
         detail:
             questor.length === 1
-                ? "O Balancete oficial deste período está publicado."
-                : "O Balancete oficial deste período está publicado em todas as fontes Questor.",
+                ? "O Balancete oficial da competência final analisada está publicado."
+                : "O Balancete oficial da competência final analisada está publicado em todas as fontes Questor.",
     }
 }
 
