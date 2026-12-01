@@ -367,6 +367,34 @@ class CanonicalV2BatchValidatorTest {
     }
 
     @Test
+    void shouldRejectDuplicateTrialBalanceAccountEvenWhenValuesAreIdentical() {
+        var row = new CanonicalTrialBalanceRow(
+                "100",
+                BigDecimal.ZERO,
+                new BigDecimal("1.0000"),
+                BigDecimal.ZERO,
+                new BigDecimal("1.0000"),
+                new BigDecimal("1.0000"));
+        var batch = new CanonicalAccountingBatch(
+                CanonicalAccountingBatch.VERSION,
+                identity(),
+                capabilities(
+                        Set.of(AccountingDataset.CHART, AccountingDataset.TRIAL_BALANCE),
+                        AmountSignPolicy.NON_NEGATIVE_WITH_SIDE),
+                chart(account("100", "1.1", "Cash")),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new CanonicalTrialBalanceSnapshot(start, end, List.of(row, row)));
+
+        assertInvalid(batch);
+    }
+
+    @Test
     void shouldRejectTrialBalanceAccountOutsideTheDeclaredChart() {
         var batch = new CanonicalAccountingBatch(
                 CanonicalAccountingBatch.VERSION,
