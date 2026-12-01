@@ -118,6 +118,11 @@ try {
     if ($wasRunning) {
         Start-ScheduledTask -TaskName $TaskName
         Wait-TaskRunning $TaskName
+        Start-Sleep -Seconds 2
+        $stabilizedTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+        if ($stabilizedTask.State -ne "Running") {
+            throw "O FINEMP Connector iniciou, mas não permaneceu em execução."
+        }
     }
 
     Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
