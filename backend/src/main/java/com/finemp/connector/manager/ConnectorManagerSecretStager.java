@@ -72,7 +72,7 @@ interface ConnectorManagerSecretStager {
     }
 
     record StagedSecret(Path path) implements AutoCloseable {
-        StagedSecret {
+        public StagedSecret {
             if (path == null) {
                 throw new IllegalArgumentException("Staged secret path is required.");
             }
