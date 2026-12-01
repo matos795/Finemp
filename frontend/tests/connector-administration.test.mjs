@@ -372,3 +372,20 @@ test("expired connector credential leaves onboarding pending and guides rotation
   assert.match(section, /Use <b>Rotacionar<\/b>/)
   assert.match(section, /connectorCredentialBadgeClass\(credential\)/)
 })
+
+
+test("connector onboarding exposes the selected source id for Manager setup", () => {
+  const section = readFileSync(
+    new URL("../src/features/platform-admin/components/connector-administration-section.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(section, /ID da fonte FINEMP/)
+  assert.match(section, /Copiar ID da fonte/)
+  assert.match(section, /navigator\.clipboard\.writeText\(selectedSource\.id\)/)
+  assert.match(section, /FINEMP Connector Manager/)
+  assert.doesNotMatch(
+    section,
+    /navigator\.clipboard\.writeText\(selectedSource\.(?:externalReference|cnpj)/,
+  )
+})

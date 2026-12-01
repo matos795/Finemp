@@ -158,6 +158,17 @@ export function ConnectorAdministrationSection({
         }
     }, [accountingFirmId, clientId, companyId])
 
+    async function copySelectedSourceId() {
+        if (!selectedSource) return
+        setError(null)
+        try {
+            await navigator.clipboard.writeText(selectedSource.id)
+            setMessage("ID da fonte copiado. Use este identificador no FINEMP Connector Manager.")
+        } catch {
+            setError("Não foi possível copiar o ID da fonte. Selecione o identificador abaixo e copie manualmente.")
+        }
+    }
+
     async function copyOneTimeSecret() {
         if (!oneTimeSecret) return
         setError(null)
@@ -370,6 +381,35 @@ export function ConnectorAdministrationSection({
                                         ? "Fonte reservada ao FINEMP Connector"
                                         : "A credencial ainda não foi emitida"}
                                 </div>
+                            </div>
+                        </div>
+
+                        <div className="fl full">
+                            <label>ID da fonte FINEMP</label>
+                            <div
+                                className="panel"
+                                style={{
+                                    display: "flex",
+                                    gap: 10,
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    padding: 10,
+                                }}
+                            >
+                                <code style={{ overflowWrap: "anywhere" }}>
+                                    {selectedSource.id}
+                                </code>
+                                <button
+                                    type="button"
+                                    className="btn sec sm"
+                                    disabled={disabled || busy}
+                                    onClick={() => void copySelectedSourceId()}
+                                >
+                                    Copiar ID da fonte
+                                </button>
+                            </div>
+                            <div className="help">
+                                Este é o identificador solicitado pelo FINEMP Connector Manager ao adicionar esta empresa.
                             </div>
                         </div>
 
