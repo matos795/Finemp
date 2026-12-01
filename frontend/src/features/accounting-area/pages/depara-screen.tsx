@@ -431,11 +431,14 @@ export function DeparaScreen() {
                             `Importação concluída: ${receipt.classifiedCount} classificada(s) e ${receipt.reclassifiedCount} reclassificada(s).`,
                             "ok",
                         )
-                        for (const kind of ["accounts", "dre", "dre-catalog"]) {
+                        for (const kind of ["accounts", "dre"]) {
                             void queryClient.invalidateQueries({
                                 queryKey: accountingQueryKey(userId, kind, companyId),
                             })
                         }
+                        void queryClient.invalidateQueries({
+                            queryKey: accountingQueryKey(userId, "dre-catalog"),
+                        })
                     }}
                 />
             )}
