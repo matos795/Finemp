@@ -119,13 +119,13 @@ export function DiagScreen(props: DiagScreenProps) {
     const accounts = useQuery({
         queryKey: accountingQueryKey(userId, "accounts", companyId, "diag-summary"),
         queryFn: () => searchImportedAccounts(companyId as string, { status: null, search: "", page: 0, size: 1 }),
-        enabled: companyId !== null && (access.chart || access.ledger),
+        enabled: companyId !== null && access.chart,
         retry: false,
     })
     const readable = useQuery({
         queryKey: accountingQueryKey(userId, "sources", companyId, "readable"),
         queryFn: () => getReadableAccountingSources(companyId as string),
-        enabled: companyId !== null && access.chart,
+        enabled: companyId !== null && (access.chart || access.ledger),
         retry: false,
     })
     const activeSources = (readable.data ?? []).filter((source) => source.active)
