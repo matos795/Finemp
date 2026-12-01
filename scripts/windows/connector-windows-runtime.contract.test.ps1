@@ -78,6 +78,14 @@ if ($installer -match '(?i)PASSWORD\s*=\s*["''][^"'']+["'']') {
     throw "Installer appears to contain a hard-coded password."
 }
 
+$taskStart = 'Start-ScheduledTask -TaskName $TaskName'
+$completionMarker = 'connector-windows-installation.complete'
+if ($installer.IndexOf($completionMarker, [System.StringComparison]::Ordinal) -lt 0 -or
+    $installer.IndexOf($completionMarker, [System.StringComparison]::Ordinal) -lt
+    $installer.IndexOf($taskStart, [System.StringComparison]::Ordinal)) {
+    throw "Installation completion marker must be written only after the scheduled task starts."
+}
+
 if (-not $installer.Contains('Import-Clixml -LiteralPath $stagedSecretsPath')) {
     throw "Installer must accept the Manager DPAPI bridge without command-line secret values."
 }
