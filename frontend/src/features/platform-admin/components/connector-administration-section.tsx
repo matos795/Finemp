@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { ConnectorSyncControl } from "./connector-sync-control"
 import { ApiError } from "../../../lib/api/api-client"
 import {
@@ -36,6 +37,31 @@ function credentialStatus(credential: ConnectorCredential) {
     return credential.revokedAt ? "Revogada" : "Ativa"
 }
 
+function SetupStep({
+    number,
+    title,
+    done,
+    note,
+}: {
+    number: number
+    title: string
+    done: boolean
+    note: string
+}) {
+    return (
+        <div className="card">
+            <div className="lb">Etapa {number}</div>
+            <div className="vl" style={{ fontSize: 16 }}>{title}</div>
+            <div className="sub" style={{ marginTop: 6 }}>
+                <span className={done ? "badge b-ok" : "badge b-neu"}>
+                    {done ? "Pronto" : "Pendente"}
+                </span>{" "}
+                {note}
+            </div>
+        </div>
+    )
+}
+
 export function ConnectorAdministrationSection({
     accountingFirmId,
     clientId,
@@ -57,6 +83,7 @@ export function ConnectorAdministrationSection({
     const [message, setMessage] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
+    const [credentialToRevoke, setCredentialToRevoke] = useState<ConnectorCredential | null>(null)
 
     const selectedSource = sources.find((source) => source.id === selectedSourceId)
     const sourceCredentials = useMemo(
@@ -65,6 +92,8 @@ export function ConnectorAdministrationSection({
         ),
         [credentials, selectedSourceId],
     )
+    const activeCredential = sourceCredentials.find((credential) => !credential.revokedAt)
+    const hasQuestorCode = Boolean(selectedSource?.externalReference?.trim())
 
     async function refreshSources() {
         const page = await listAccountingSources(
@@ -123,6 +152,17 @@ export function ConnectorAdministrationSection({
         }
     }, [accountingFirmId, clientId, companyId])
 
+    async function copyOneTimeSecret() {
+        if (!oneTimeSecret) return
+        setError(null)
+        try {
+            await navigator.clipboard.writeText(oneTimeSecret)
+            setMessage("Segredo copiado. Cole-o no perfil local do FINEMP Connector.")
+        } catch {
+            setError("Não foi possível copiar automaticamente. Selecione o segredo e copie manualmente.")
+        }
+    }
+
     async function run(action: () => Promise<void>) {
         setBusy(true)
         setOneTimeSecret(null)
@@ -140,24 +180,49 @@ export function ConnectorAdministrationSection({
 
     return (
         <section className="mbox">
-            <h2>5. Fonte contábil / FINEMP Connector</h2>
+            <h2>5. Conectar esta empresa ao Questor</h2>
 
             <p className="help">
-                Administra a fonte Questor e a credencial de máquina usada pelo
-                Connector. Esta área não recebe senha, usuário, caminho FDB ou DSN
-                do Firebird.
+                Configure o vínculo desta empresa com o Questor e autorize o FINEMP Connector já instalado
+                no escritório. Usuário, senha, caminho FDB e conexão Firebird continuam somente na máquina local.
             </p>
+
+            <div className="cards" style={{ marginTop: 12 }}>
+                <SetupStep
+                    number={1}
+                    title="Fonte Questor"
+                    done={Boolean(selectedSource)}
+                    note={selectedSource ? "Fonte selecionada." : "Crie ou selecione a fonte desta empresa."}
+                />
+                <SetupStep
+                    number={2}
+                    title="Código no Questor"
+                    done={hasQuestorCode}
+                    note={hasQuestorCode ? "CODIGOEMPRESA informado." : "Informe o CODIGOEMPRESA."}
+                />
+                <SetupStep
+                    number={3}
+                    title="Credencial do Connector"
+                    done={Boolean(activeCredential)}
+                    note={activeCredential ? "Credencial ativa." : "Emita a credencial desta fonte."}
+                />
+            </div>
+
+            <div className="alert i" style={{ marginTop: 12 }}>
+                <b>Nova empresa no mesmo escritório?</b>{" "}
+                Não instale outro Connector. Crie a fonte desta empresa, emita a credencial e adicione
+                um novo perfil à instalação existente.
+            </div>
 
             {message ? <div className="alert i">{message}</div> : null}
             {error ? <div className="alert e">{error}</div> : null}
 
             {oneTimeSecret ? (
                 <div className="alert w">
-                    <b>Segredo exibido uma única vez.</b>
+                    <b>Segredo do FINEMP Connector — exibido uma única vez.</b>
                     <p className="help">
-                        Copie agora para a configuração local do Connector. Ao
-                        fechar esta mensagem ou trocar a seleção, ele será
-                        descartado desta tela.
+                        Este segredo autentica o Connector no FINEMP. Ele não é usuário ou senha do Questor/Firebird.
+                        Copie agora e use no novo perfil da empresa na máquina do escritório.
                     </p>
                     <div className="fl">
                         <label htmlFor="connector-secret">Segredo do Connector</label>
@@ -167,303 +232,351 @@ export function ConnectorAdministrationSection({
                             readOnly
                             autoComplete="off"
                             spellCheck={false}
+                            onFocus={(event) => event.currentTarget.select()}
                         />
                     </div>
-                    <button
-                        type="button"
-                        className="btn sec sm"
-                        onClick={() => setOneTimeSecret(null)}
-                    >
-                        Ocultar segredo
-                    </button>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <button
+                            type="button"
+                            className="btn"
+                            onClick={() => void copyOneTimeSecret()}
+                        >
+                            Copiar segredo
+                        </button>
+                        <button
+                            type="button"
+                            className="btn sec"
+                            onClick={() => setOneTimeSecret(null)}
+                        >
+                            Ocultar segredo
+                        </button>
+                    </div>
                 </div>
             ) : null}
 
-            <div className="fl">
-                <label htmlFor="accounting-source-select">Fonte contábil</label>
-                <select
-                    id="accounting-source-select"
-                    value={selectedSourceId}
+            <div className="panel" style={{ marginTop: 14, padding: 14 }}>
+                <h3 style={{ marginTop: 0 }}>1. Fonte Questor</h3>
+                <p className="help">
+                    A fonte identifica de onde os dados contábeis desta empresa vêm. Ela não guarda
+                    credenciais do Firebird.
+                </p>
+
+                <div className="fl">
+                    <label htmlFor="accounting-source-select">Fonte desta empresa</label>
+                    <select
+                        id="accounting-source-select"
+                        value={selectedSourceId}
+                        disabled={disabled || busy}
+                        onChange={(event) => {
+                            setOneTimeSecret(null)
+                            setMessage(null)
+                            setError(null)
+                            const nextSourceId = event.target.value
+                            setSelectedSourceId(nextSourceId)
+                            setSelectedExternalReference(
+                                sources.find((source) => source.id === nextSourceId)
+                                    ?.externalReference ?? "",
+                            )
+                        }}
+                    >
+                        <option value="">Selecione</option>
+                        {sources.map((source) => (
+                            <option key={source.id} value={source.id}>
+                                {source.type} · {source.externalReference || "sem código Questor"} · {source.connectionMode}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                <div className="fl">
+                    <label htmlFor="accounting-source-reference">
+                        Código da empresa no Questor (nova fonte)
+                    </label>
+                    <input
+                        id="accounting-source-reference"
+                        maxLength={255}
+                        inputMode="numeric"
+                        value={externalReference}
+                        disabled={disabled || busy}
+                        onChange={(event) => setExternalReference(event.target.value)}
+                        placeholder="Ex.: 57"
+                    />
+                    <div className="help">
+                        É o CODIGOEMPRESA usado para localizar esta empresa no Questor. Não é CNPJ nem senha.
+                        Você também pode criar a fonte e preencher o código depois.
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    className="btn"
                     disabled={disabled || busy}
-                    onChange={(event) => {
-                        setOneTimeSecret(null)
-                        setMessage(null)
-                        setError(null)
-                        const nextSourceId = event.target.value
-                        setSelectedSourceId(nextSourceId)
-                        setSelectedExternalReference(
-                            sources.find((source) => source.id === nextSourceId)
-                                ?.externalReference ?? "",
+                    onClick={() => void run(async () => {
+                        const created = await createAccountingSource(
+                            accountingFirmId,
+                            clientId,
+                            companyId,
+                            externalReference,
                         )
-                    }}
+                        await refreshSources()
+                        setSelectedSourceId(created.id)
+                        setSelectedExternalReference(created.externalReference ?? "")
+                        setExternalReference("")
+                        setMessage("Fonte Questor criada. Confira o código da empresa antes de emitir a credencial.")
+                    })}
                 >
-                    <option value="">Selecione</option>
-                    {sources.map((source) => (
-                        <option key={source.id} value={source.id}>
-                            {source.type} · {source.externalReference || "sem referência"} · {source.connectionMode}
-                        </option>
-                    ))}
-                </select>
+                    Criar fonte Questor
+                </button>
             </div>
-
-            <div className="fl">
-                <label htmlFor="accounting-source-reference">
-                    Referência externa da nova fonte
-                </label>
-                <input
-                    id="accounting-source-reference"
-                    maxLength={255}
-                    value={externalReference}
-                    disabled={disabled || busy}
-                    onChange={(event) => setExternalReference(event.target.value)}
-                    placeholder="Identificador operacional opcional"
-                />
-            </div>
-
-            <button
-                type="button"
-                className="btn"
-                disabled={disabled || busy}
-                onClick={() => void run(async () => {
-                    const created = await createAccountingSource(
-                        accountingFirmId,
-                        clientId,
-                        companyId,
-                        externalReference,
-                    )
-                    await refreshSources()
-                    setSelectedSourceId(created.id)
-                    setSelectedExternalReference(created.externalReference ?? "")
-                    setExternalReference("")
-                    setMessage("Fonte Questor criada.")
-                })}
-            >
-                Criar fonte Questor
-            </button>
 
             {selectedSource ? (
                 <>
-                    <div className="cards" style={{ marginTop: 12 }}>
-                        <div className="card">
-                            <div className="lb">Fonte</div>
-                            <div className="vl" style={{ fontSize: 18 }}>
-                                {selectedSource.type}
-                            </div>
-                            <div className="sub">
-                                {selectedSource.active ? "Ativa" : "Inativa"}
-                            </div>
-                        </div>
-                        <div className="card">
-                            <div className="lb">Conexão</div>
-                            <div className="vl" style={{ fontSize: 18 }}>
-                                {selectedSource.connectionMode}
-                            </div>
-                            <div className="sub">
-                                {selectedSource.connectionMode === "CONNECTOR"
-                                    ? "Reservada para FINEMP Connector"
-                                    : "Leitura direta"}
-                            </div>
-                        </div>
-                    </div>
+                    <div className="panel" style={{ marginTop: 14, padding: 14 }}>
+                        <h3 style={{ marginTop: 0 }}>2. Código da empresa no Questor</h3>
+                        <p className="help">
+                            O Connector usa este código para validar que está lendo exatamente a empresa esperada
+                            dentro da base Questor.
+                        </p>
 
-                    <div className="fl">
-                        <label htmlFor="selected-accounting-source-reference">
-                            Código da empresa no Questor
-                        </label>
-                        <input
-                            id="selected-accounting-source-reference"
-                            maxLength={255}
-                            inputMode="numeric"
-                            value={selectedExternalReference}
-                            disabled={disabled || busy}
-                            onChange={(event) => setSelectedExternalReference(event.target.value)}
-                            placeholder="Ex.: 57"
-                        />
-                        <div className="help">
-                            Deve corresponder ao CODIGOEMPRESA da empresa no Questor.
+                        <div className="cards">
+                            <div className="card">
+                                <div className="lb">Fonte</div>
+                                <div className="vl" style={{ fontSize: 18 }}>
+                                    {selectedSource.type}
+                                </div>
+                                <div className="sub">
+                                    {selectedSource.active ? "Ativa" : "Inativa"}
+                                </div>
+                            </div>
+                            <div className="card">
+                                <div className="lb">Rota</div>
+                                <div className="vl" style={{ fontSize: 18 }}>
+                                    {selectedSource.connectionMode === "CONNECTOR" ? "Connector" : "Direta"}
+                                </div>
+                                <div className="sub">
+                                    {selectedSource.connectionMode === "CONNECTOR"
+                                        ? "Fonte reservada ao FINEMP Connector"
+                                        : "A credencial ainda não foi emitida"}
+                                </div>
+                            </div>
                         </div>
-                    </div>
 
-                    <button
-                        type="button"
-                        className="btn sec"
-                        disabled={
-                            disabled ||
-                            busy ||
-                            !selectedExternalReference.trim() ||
-                            selectedExternalReference.trim() ===
-                                (selectedSource.externalReference ?? "")
-                        }
-                        onClick={() => void run(async () => {
-                            const updated =
-                                await updateAccountingSourceExternalReference(
-                                    accountingFirmId,
-                                    clientId,
-                                    companyId,
-                                    selectedSource.id,
-                                    selectedExternalReference,
+                        <div className="fl">
+                            <label htmlFor="selected-accounting-source-reference">
+                                Código da empresa no Questor
+                            </label>
+                            <input
+                                id="selected-accounting-source-reference"
+                                maxLength={255}
+                                inputMode="numeric"
+                                value={selectedExternalReference}
+                                disabled={disabled || busy}
+                                onChange={(event) => setSelectedExternalReference(event.target.value)}
+                                placeholder="Ex.: 57"
+                            />
+                            <div className="help">
+                                Deve corresponder ao CODIGOEMPRESA. Não é CNPJ, nome da empresa nem credencial.
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            className="btn sec"
+                            disabled={
+                                disabled ||
+                                busy ||
+                                !selectedExternalReference.trim() ||
+                                selectedExternalReference.trim() ===
+                                    (selectedSource.externalReference ?? "")
+                            }
+                            onClick={() => void run(async () => {
+                                const updated =
+                                    await updateAccountingSourceExternalReference(
+                                        accountingFirmId,
+                                        clientId,
+                                        companyId,
+                                        selectedSource.id,
+                                        selectedExternalReference,
+                                    )
+                                await refreshSources()
+                                setSelectedSourceId(updated.id)
+                                setSelectedExternalReference(
+                                    updated.externalReference ?? "",
                                 )
-                            await refreshSources()
-                            setSelectedSourceId(updated.id)
-                            setSelectedExternalReference(
-                                updated.externalReference ?? "",
-                            )
-                            setMessage("Código Questor atualizado na fonte.")
-                        })}
-                    >
-                        Salvar código Questor
-                    </button>
-
-                    <div className="fl">
-                        <label htmlFor="connector-label">Identificação da credencial</label>
-                        <input
-                            id="connector-label"
-                            maxLength={80}
-                            value={credentialLabel}
-                            disabled={disabled || busy}
-                            onChange={(event) => setCredentialLabel(event.target.value)}
-                        />
+                                setMessage("Código da empresa no Questor atualizado.")
+                            })}
+                        >
+                            Salvar código Questor
+                        </button>
                     </div>
 
-                    <button
-                        type="button"
-                        className="btn"
-                        disabled={
-                            disabled ||
-                            busy ||
-                            !credentialLabel.trim() ||
-                            sourceCredentials.some((credential) => !credential.revokedAt)
-                        }
-                        onClick={() => void run(async () => {
-                            const issued = await issueConnectorCredential(
-                                accountingFirmId,
-                                selectedSource.id,
-                                credentialLabel,
-                            )
-                            setOneTimeSecret(issued.secret)
-                            await Promise.all([
-                                refreshSources(),
-                                refreshCredentials(),
-                            ])
-                            setMessage(
-                                "Credencial emitida. O segredo não poderá ser consultado novamente.",
-                            )
-                        })}
-                    >
-                        Emitir credencial Connector
-                    </button>
+                    <div className="panel" style={{ marginTop: 14, padding: 14 }}>
+                        <h3 style={{ marginTop: 0 }}>3. Credencial do Connector</h3>
+                        <p className="help">
+                            A credencial autoriza o perfil local desta fonte a conversar com o FINEMP.
+                            Ela não concede acesso ao banco Questor.
+                        </p>
 
-                    <div className="tblwrap" style={{ marginTop: 12 }}>
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Identificação</th>
-                                    <th>Situação</th>
-                                    <th>Validade</th>
-                                    <th>Ações</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {sourceCredentials.map((credential) => (
-                                    <tr key={credential.id}>
-                                        <td>{credential.label}</td>
-                                        <td>
-                                            <span
-                                                className={
-                                                    credential.revokedAt
-                                                        ? "badge b-neu"
-                                                        : "badge b-ok"
-                                                }
-                                            >
-                                                {credentialStatus(credential)}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            {new Date(credential.expiresAt)
-                                                .toLocaleString("pt-BR")}
-                                        </td>
-                                        <td>
-                                            {!credential.revokedAt ? (
-                                                <div
-                                                    style={{
-                                                        display: "flex",
-                                                        gap: 6,
-                                                        flexWrap: "wrap",
-                                                    }}
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        className="btn sec sm"
-                                                        disabled={disabled || busy}
-                                                        onClick={() => void run(async () => {
-                                                            const rotated =
-                                                                await rotateConnectorCredential(
-                                                                    accountingFirmId,
-                                                                    credential.id,
-                                                                )
-                                                            setOneTimeSecret(rotated.secret)
-                                                            await refreshCredentials()
-                                                            setMessage(
-                                                                "Credencial rotacionada. Substitua o segredo no Connector local.",
-                                                            )
-                                                        })}
-                                                    >
-                                                        Rotacionar
-                                                    </button>
-
-                                                    <button
-                                                        type="button"
-                                                        className="btn sec sm"
-                                                        disabled={disabled || busy}
-                                                        onClick={() => {
-                                                            if (!window.confirm(
-                                                                "Revogar esta credencial do Connector? O agente deixará de autenticar com este segredo.",
-                                                            )) {
-                                                                return
-                                                            }
-
-                                                            void run(async () => {
-                                                                await revokeConnectorCredential(
-                                                                    accountingFirmId,
-                                                                    credential.id,
-                                                                )
-                                                                await refreshCredentials()
-                                                                setMessage("Credencial revogada.")
-                                                            })
-                                                        }}
-                                                    >
-                                                        Revogar
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                "—"
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {sourceCredentials.length === 0 ? (
-                        <div className="empty">
-                            Nenhuma credencial emitida para esta fonte.
+                        <div className="fl">
+                            <label htmlFor="connector-label">Identificação da credencial</label>
+                            <input
+                                id="connector-label"
+                                maxLength={80}
+                                value={credentialLabel}
+                                disabled={disabled || busy}
+                                onChange={(event) => setCredentialLabel(event.target.value)}
+                            />
                         </div>
-                    ) : null}
+
+                        <button
+                            type="button"
+                            className="btn"
+                            disabled={
+                                disabled ||
+                                busy ||
+                                !hasQuestorCode ||
+                                !credentialLabel.trim() ||
+                                sourceCredentials.some((credential) => !credential.revokedAt)
+                            }
+                            title={!hasQuestorCode ? "Informe o código da empresa no Questor antes." : undefined}
+                            onClick={() => void run(async () => {
+                                const issued = await issueConnectorCredential(
+                                    accountingFirmId,
+                                    selectedSource.id,
+                                    credentialLabel,
+                                )
+                                setOneTimeSecret(issued.secret)
+                                await Promise.all([
+                                    refreshSources(),
+                                    refreshCredentials(),
+                                ])
+                                setMessage(
+                                    "Credencial do Connector emitida. Copie o segredo e adicione um novo perfil na instalação existente.",
+                                )
+                            })}
+                        >
+                            Emitir credencial do Connector
+                        </button>
+
+                        <div className="tblwrap" style={{ marginTop: 12 }}>
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Identificação</th>
+                                        <th>Situação</th>
+                                        <th>Validade</th>
+                                        <th>Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {sourceCredentials.map((credential) => (
+                                        <tr key={credential.id}>
+                                            <td>{credential.label}</td>
+                                            <td>
+                                                <span
+                                                    className={
+                                                        credential.revokedAt
+                                                            ? "badge b-neu"
+                                                            : "badge b-ok"
+                                                    }
+                                                >
+                                                    {credentialStatus(credential)}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                {new Date(credential.expiresAt)
+                                                    .toLocaleString("pt-BR")}
+                                            </td>
+                                            <td>
+                                                {!credential.revokedAt ? (
+                                                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                                        <button
+                                                            type="button"
+                                                            className="btn sec sm"
+                                                            disabled={disabled || busy}
+                                                            onClick={() => void run(async () => {
+                                                                const rotated =
+                                                                    await rotateConnectorCredential(
+                                                                        accountingFirmId,
+                                                                        credential.id,
+                                                                    )
+                                                                setOneTimeSecret(rotated.secret)
+                                                                await refreshCredentials()
+                                                                setMessage(
+                                                                    "Credencial rotacionada. Substitua o segredo no perfil local desta fonte.",
+                                                                )
+                                                            })}
+                                                        >
+                                                            Rotacionar
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn sec sm"
+                                                            disabled={disabled || busy}
+                                                            onClick={() => setCredentialToRevoke(credential)}
+                                                        >
+                                                            Revogar
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    "—"
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {sourceCredentials.length === 0 ? (
+                            <div className="empty">
+                                Nenhuma credencial emitida para esta fonte.
+                            </div>
+                        ) : null}
+                    </div>
 
                     {selectedSource.connectionMode === "CONNECTOR" ? (
-                        <ConnectorSyncControl
-                            key={selectedSource.id}
-                            source={selectedSource}
-                            disabled={disabled || busy}
-                        />
+                        <div className="panel" style={{ marginTop: 14, padding: 14 }}>
+                            <h3 style={{ marginTop: 0 }}>4. Configurar perfil e sincronizar</h3>
+                            <p className="help">
+                                Depois de copiar o segredo, adicione esta fonte como um novo perfil no Connector
+                                já instalado. Em seguida solicite a primeira sincronização abaixo.
+                            </p>
+                            <ConnectorSyncControl
+                                key={selectedSource.id}
+                                source={selectedSource}
+                                disabled={disabled || busy}
+                            />
+                        </div>
                     ) : null}
                 </>
             ) : (
                 <div className="empty">
-                    Crie ou selecione uma fonte Questor para administrar o Connector.
+                    Crie ou selecione uma fonte Questor para continuar a configuração.
                 </div>
             )}
+
+            {credentialToRevoke ? (
+                <ConfirmDialog
+                    title="Revogar credencial do Connector?"
+                    message="O perfil local desta fonte deixará de autenticar com este segredo. As outras empresas e credenciais não são alteradas."
+                    confirmLabel="Revogar credencial"
+                    busy={busy}
+                    onCancel={() => setCredentialToRevoke(null)}
+                    onConfirm={() => {
+                        const credential = credentialToRevoke
+                        setCredentialToRevoke(null)
+                        void run(async () => {
+                            await revokeConnectorCredential(
+                                accountingFirmId,
+                                credential.id,
+                            )
+                            await refreshCredentials()
+                            setMessage("Credencial revogada.")
+                        })
+                    }}
+                />
+            ) : null}
         </section>
     )
 }
