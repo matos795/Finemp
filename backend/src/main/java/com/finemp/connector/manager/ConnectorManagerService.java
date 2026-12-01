@@ -9,6 +9,7 @@ final class ConnectorManagerService {
     private static final String CONTROL = "connector-windows-control.ps1";
     private static final String RUNNER = "connector-windows-run.ps1";
     private static final String RUNTIME = "connector-windows-runtime.json";
+    private static final String INSTALLATION_MARKER = "connector-windows-installation.complete";
 
     private final Path runtimeRoot;
     private final String powershellExecutable;
@@ -78,8 +79,10 @@ final class ConnectorManagerService {
                 "-Action", "Status"));
 
         if (result.exitCode() != 0) {
-            return new ConnectorManagerStatus(
-                    ConnectorManagerStatus.State.STATUS_UNAVAILABLE, null, null, runtimeRoot);
+            var state = Files.isRegularFile(runtimeRoot.resolve(INSTALLATION_MARKER))
+                    ? ConnectorManagerStatus.State.STATUS_UNAVAILABLE
+                    : ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE;
+            return new ConnectorManagerStatus(state, null, null, runtimeRoot);
         }
 
         String taskState = knownField(result.stdout(), "State");
@@ -131,11 +134,13 @@ final class ConnectorManagerService {
             throw new IllegalArgumentException("Installation request is required.");
         }
 
-        if (runtimeFilesPresent()) {
+        var existingStatus = status();
+        if (existingStatus.state() != ConnectorManagerStatus.State.NOT_INSTALLED
+                && existingStatus.state() != ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE) {
             return new ConnectorManagerInstallResult(
                     false,
                     "O runtime já está instalado. Use o procedimento oficial de atualização para substituir a distribuição.",
-                    status());
+                    existingStatus);
         }
 
         if (!Files.isRegularFile(request.javaExePath())
