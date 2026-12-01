@@ -9,7 +9,10 @@ public final class GestaoClassificationImportException extends RuntimeException 
         PREVIEW_FILE_MISMATCH,
         PREVIEW_CHANGED,
         BLOCKING_ISSUES,
-        RECLASSIFICATION_CONFIRMATION_REQUIRED
+        RECLASSIFICATION_CONFIRMATION_REQUIRED,
+        IMPORT_BATCH_NOT_FOUND,
+        IMPORT_ALREADY_REVERTED,
+        IMPORT_REVERT_CONFLICT
     }
 
     private final Reason reason;
