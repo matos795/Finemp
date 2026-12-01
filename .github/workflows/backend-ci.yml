@@ -50,6 +50,21 @@ jobs:
       - name: Verify standalone Connector Manager entry point without Spring startup
         run: java -jar target/finemp-api-0.0.1-SNAPSHOT-connector-manager.jar --help
 
+      - name: Verify packaged Connector Manager finds distribution outside working directory
+        working-directory: .
+        run: |
+          DIST="$RUNNER_TEMP/finemp-manager-distribution"
+          rm -rf "$DIST"
+          mkdir -p "$DIST/windows"
+          cp backend/target/finemp-api-0.0.1-SNAPSHOT-connector-manager.jar "$DIST/"
+          cp scripts/windows/connector-windows-install.ps1 "$DIST/windows/"
+          cp scripts/windows/connector-windows-run.ps1 "$DIST/windows/"
+          cp scripts/windows/connector-windows-control.ps1 "$DIST/windows/"
+          (
+            cd "$RUNNER_TEMP"
+            java -jar "$DIST/finemp-api-0.0.1-SNAPSHOT-connector-manager.jar" --validate-distribution
+          )
+
       - name: Verify Windows Connector runtime scripts
         working-directory: .
         shell: pwsh
