@@ -71,6 +71,13 @@ final class ConnectorManagerService {
                     ConnectorManagerStatus.State.NOT_INSTALLED, null, null, runtimeRoot);
         }
 
+        boolean installationPending = Files.isRegularFile(runtimeRoot.resolve(INSTALLATION_PENDING_MARKER))
+                && !Files.isRegularFile(runtimeRoot.resolve(INSTALLATION_MARKER));
+        if (installationPending) {
+            return new ConnectorManagerStatus(
+                    ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE, null, null, runtimeRoot);
+        }
+
         var result = invoker.invoke(List.of(
                 powershellExecutable,
                 "-NoProfile",
@@ -80,12 +87,8 @@ final class ConnectorManagerService {
                 "-Action", "Status"));
 
         if (result.exitCode() != 0) {
-            boolean incomplete = Files.isRegularFile(runtimeRoot.resolve(INSTALLATION_PENDING_MARKER))
-                    && !Files.isRegularFile(runtimeRoot.resolve(INSTALLATION_MARKER));
-            var state = incomplete
-                    ? ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE
-                    : ConnectorManagerStatus.State.STATUS_UNAVAILABLE;
-            return new ConnectorManagerStatus(state, null, null, runtimeRoot);
+            return new ConnectorManagerStatus(
+                    ConnectorManagerStatus.State.STATUS_UNAVAILABLE, null, null, runtimeRoot);
         }
 
         String taskState = knownField(result.stdout(), "State");
