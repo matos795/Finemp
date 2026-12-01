@@ -133,11 +133,18 @@ class AccountingAccountClassificationServiceIntegrationTest {
                                 company.getId(),
                                 account.getId(),
                                 services.getId());
+                classificationRepository.flush();
+
+                long versionAfterInitialClassification = classificationRepository
+                                .findByAccountingAccountId(account.getId())
+                                .orElseThrow()
+                                .getVersion();
 
                 classificationService.classifyAccount(
                                 company.getId(),
                                 account.getId(),
                                 rental.getId());
+                classificationRepository.flush();
 
                 AccountingAccountClassification classification = classificationRepository
                                 .findByAccountingAccountId(account.getId())
@@ -145,6 +152,9 @@ class AccountingAccountClassificationServiceIntegrationTest {
 
                 assertThat(classification.getClassification().getId())
                                 .isEqualTo(rental.getId());
+
+                assertThat(classification.getVersion())
+                                .isGreaterThan(versionAfterInitialClassification);
 
                 assertThat(classificationRepository.count())
                                 .isEqualTo(1);
