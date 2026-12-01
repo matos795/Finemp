@@ -42,7 +42,6 @@ export interface GestaoClassificationPreview {
     newCatalogEntryCount: number
     blockingIssueCount: number
     rows: GestaoClassificationPreviewRow[]
-    confirmable: boolean
 }
 
 export interface GestaoClassificationImportReceipt {
