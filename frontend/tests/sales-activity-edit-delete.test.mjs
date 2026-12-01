@@ -74,3 +74,9 @@ test("the agenda offers Editar and Excluir only with CRM_MANAGE, with confirmati
     assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])
   }
 })
+
+test("after deleting the last follow-up of the last page the agenda returns to a valid page", () => {
+  const page = readFileSync(new URL("../src/features/sales/pages/sales-activities-page.tsx", import.meta.url), "utf8")
+  assert.match(page, /page > 0 && page >= totalPages/)
+  assert.match(page, /setPage\(Math\.max\(totalPages - 1, 0\)\)/)
+})
