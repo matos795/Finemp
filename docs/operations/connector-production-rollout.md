@@ -233,6 +233,25 @@ A senha solicitada é a senha da conta Windows atual para o Task Scheduler armaz
 
 O `ExecutionPolicy Bypass` é aplicado somente ao processo do task para que ambientes com política persistente `Restricted` não impeçam o bootstrap após reboot. Isso não altera `LocalMachine`, `CurrentUser` ou a política corporativa persistente.
 
+### Instalação guiada pelo Connector Manager
+
+Quando o Manager mostrar **Não instalado**, o botão **Instalar runtime** pode ser usado como fachada segura sobre o mesmo instalador oficial.
+
+Fluxo:
+1. selecionar o `java.exe` do Java 21;
+2. selecionar o Connector JAR da distribuição homologada;
+3. selecionar o `connector.properties`;
+4. o Manager valida localmente os três caminhos;
+5. confirma Java 21;
+6. executa o Connector com `--validate` antes da elevação;
+7. somente depois abre um PowerShell elevado via UAC e delega ao `connector-windows-install.ps1`;
+8. a senha da conta Windows é pedida **pelo próprio PowerShell elevado**, não pelo Manager;
+9. ao final, o Manager relê o estado real do runtime.
+
+O Manager não transporta token, JDBC URL, login ou senha nos argumentos da instalação. Os `FINEMP_CONNECTOR_*` continuam seguindo o contrato existente de ambiente de processo → DPAPI. Se eles não estiverem disponíveis para validar a configuração, a instalação é bloqueada antes do UAC.
+
+O wizard não oferece reinstalação destrutiva quando já existe runtime. Atualização de JAR/config/secrets continua seguindo a seção **Rotação de credencial ou atualização do JAR/configuração** abaixo.
+
 ### Controle
 
 ```powershell
