@@ -212,6 +212,7 @@ class ConnectorManagerServiceTest {
         var request = installationFiles();
         var invoker = new FakeInvoker();
         invoker.enqueue(new ConnectorManagerProcessInvoker.Result(1, "", "task missing"));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(1, "", "task missing"));
         invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "", "openjdk version \"21.0.13\""));
         invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "valid", ""));
         invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
@@ -229,6 +230,16 @@ class ConnectorManagerServiceTest {
         assertThat(result.success()).isTrue();
         assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
         assertThat(installer.requests).containsExactly(request);
+    }
+
+    @Test
+    void legacyRuntimeWithoutMarkersRemainsInstalledWhenStatusIsUnavailable() throws Exception {
+        legacyRuntime();
+        var invoker = new FakeInvoker();
+        invoker.next = new ConnectorManagerProcessInvoker.Result(1, "", "Access is denied");
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker);
+
+        assertThat(service.status().state()).isEqualTo(ConnectorManagerStatus.State.STATUS_UNAVAILABLE);
     }
 
     @Test
@@ -365,14 +376,21 @@ class ConnectorManagerServiceTest {
         return new ConnectorManagerInstallRequest(java, jar, config);
     }
 
-    private void partialRuntime() throws Exception {
+    private void legacyRuntime() throws Exception {
         Files.writeString(directory.resolve("connector-windows-control.ps1"), "# synthetic");
         Files.writeString(directory.resolve("connector-windows-run.ps1"), "# synthetic");
         Files.writeString(directory.resolve("connector-windows-runtime.json"), "{}");
     }
 
+    private void partialRuntime() throws Exception {
+        legacyRuntime();
+        Files.writeString(directory.resolve("connector-windows-installation.pending"), "version=1");
+        Files.deleteIfExists(directory.resolve("connector-windows-installation.complete"));
+    }
+
     private void installedRuntime() throws Exception {
-        partialRuntime();
+        legacyRuntime();
+        Files.deleteIfExists(directory.resolve("connector-windows-installation.pending"));
         Files.writeString(directory.resolve("connector-windows-installation.complete"), "version=1");
     }
 
