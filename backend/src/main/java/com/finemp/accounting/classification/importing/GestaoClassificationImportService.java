@@ -215,14 +215,14 @@ public class GestaoClassificationImportService {
                 mappings.add(new ResolvedMapping(
                         row.sourceRow(), row.accountKey(), null, null, target,
                         GestaoClassificationImportStatus.INVALID_CLASSIFICATION,
-                        target != null && !catalogByTriple.containsKey(target)));
+                        false));
                 continue;
             }
             if (prepared.conflictingKeys().contains(row.accountKey())) {
                 mappings.add(new ResolvedMapping(
                         row.sourceRow(), row.accountKey(), null, null, target,
                         GestaoClassificationImportStatus.CONFLICTING_DUPLICATE,
-                        !catalogByTriple.containsKey(target)));
+                        false));
                 continue;
             }
 
@@ -238,7 +238,7 @@ public class GestaoClassificationImportService {
                 mappings.add(new ResolvedMapping(
                         row.sourceRow(), row.accountKey(), null, null, target,
                         GestaoClassificationImportStatus.AMBIGUOUS_ACCOUNT_KEY,
-                        !catalogByTriple.containsKey(target)));
+                        false));
                 continue;
             }
 
@@ -309,7 +309,9 @@ public class GestaoClassificationImportService {
         for (var row : sourceRows) {
             String key = normalizeAccountKey(row.accountKey());
             Triple triple = Triple.of(row.dreClassification(), row.dreOpenClassification(), row.ebitdaClassification());
-            boolean valid = !key.isBlank() && triple.valid();
+            boolean valid = !key.isBlank()
+                    && key.codePointCount(0, key.length()) <= 255
+                    && triple.valid();
             var prepared = new PreparedRow(row.sourceRow(), key, triple, valid);
             if (!valid) {
                 invalid.add(prepared);
