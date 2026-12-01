@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { FormEvent } from "react"
 import {
     useMutation,
@@ -6,6 +6,7 @@ import {
     useQueryClient,
 } from "@tanstack/react-query"
 import { ApiError } from "../../../lib/api/api-client"
+import { useCompanyPage } from "../../../lib/api/use-company-page"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import {
     createResultCenter,
@@ -116,7 +117,8 @@ function ResultCentersForCompany({
     const queryClient = useQueryClient()
     const [query, setQuery] = useState("")
     const [search, setSearch] = useState("")
-    const [page, setPage] = useState(0)
+    // Busca nova começa da página 1 (useCompanyPage zera ao mudar a chave).
+    const [page, setPage] = useCompanyPage(companyId, search)
     const [selectedId, setSelectedId] = useState("")
     const [newCode, setNewCode] = useState("")
     const [newName, setNewName] = useState("")
@@ -177,6 +179,14 @@ function ResultCentersForCompany({
     })
 
     const result = centersQuery.data
+
+    // Depois de excluir, a página atual pode deixar de existir: volta para a última válida.
+    const totalPages = result?.totalPages
+    useEffect(() => {
+        if (totalPages !== undefined && page > 0 && page >= totalPages) {
+            setPage(Math.max(totalPages - 1, 0))
+        }
+    }, [totalPages, page, setPage])
     const selected =
         result?.items.find((center) => center.id === selectedId) ??
         result?.items[0] ??
@@ -475,9 +485,7 @@ function ResultCentersForCompany({
                             }
                             onClick={() => {
                                 setSelectedId("")
-                                setPage((current) =>
-                                    Math.max(0, current - 1),
-                                )
+                                setPage(Math.max(0, page - 1))
                             }}
                         >
                             Anterior
@@ -498,9 +506,7 @@ function ResultCentersForCompany({
                             }
                             onClick={() => {
                                 setSelectedId("")
-                                setPage((current) =>
-                                    current + 1,
-                                )
+                                setPage(page + 1)
                             }}
                         >
                             Próxima

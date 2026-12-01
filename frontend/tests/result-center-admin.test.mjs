@@ -59,3 +59,9 @@ test("the page exposes delete, suggested plan and the require-center setting onl
     assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])
   }
 })
+
+test("deleting the last center of a page moves back to the last valid page", () => {
+  const page = readFileSync(new URL("../src/features/result-centers/pages/result-centers-page.tsx", import.meta.url), "utf8")
+  assert.match(page, /useCompanyPage\(companyId, search\)/)
+  assert.match(page, /page >= totalPages\) \{\s*setPage\(Math\.max\(totalPages - 1, 0\)\)/)
+})
