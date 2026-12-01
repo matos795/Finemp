@@ -1,11 +1,9 @@
-import {
-    useRef,
-    useState,
-} from "react"
+import { useState } from "react"
 import {
     useMutation,
     useQueryClient,
 } from "@tanstack/react-query"
+import { FileUploadField } from "../../../components/finemp/file-upload-field"
 import { useToast } from "../../../components/finemp/toast-context"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { currentUserQueryKey } from "../../auth/hooks/use-current-user"
@@ -93,10 +91,11 @@ function StatementsCompanyPage() {
 
     const queryClient = useQueryClient()
     const showToast = useToast()
-    const fileInput = useRef<HTMLInputElement>(null)
 
     const [separator, setSeparator] =
         useState<CsvSeparator>("SEMICOLON")
+    const [statementFile, setStatementFile] =
+        useState<File | null>(null)
 
     const [previewSession, setPreviewSession] =
         useState<StatementPreviewSession | null>(null)
@@ -128,6 +127,7 @@ function StatementsCompanyPage() {
         },
         onSuccess: setPreviewSession,
         onError: (error) => {
+            setStatementFile(null)
             if (apiErrorStatus(error) === 401) {
                 queryClient.setQueryData(currentUserQueryKey, null)
                 return
@@ -137,13 +137,19 @@ function StatementsCompanyPage() {
         },
     })
 
-    function handleFile(file: File | undefined) {
-        if (!file || !bankId) {
+    function handleFile(file: File | null) {
+        setStatementFile(file)
+        if (!file) {
+            return
+        }
+        if (!bankId) {
+            setStatementFile(null)
             return
         }
 
         if (!statementFormatOf(file.name)) {
             // PA2: o protótipo aceitava Excel; a API aceita OFX e CSV.
+            setStatementFile(null)
             showToast("Use arquivo OFX ou CSV. Planilhas Excel ainda não são aceitas.", true)
             return
         }
@@ -229,48 +235,51 @@ function StatementsCompanyPage() {
                         onRetry={() => accounts.refetch()}
                     />
                 ) : (
-                    <div className="tools">
-                        <div className="f">
-                            <label htmlFor="exConta">Conta do extrato</label>
-                            <select
-                                id="exConta"
-                                value={bankId ?? ""}
-                                disabled={!accountItems.length}
-                                onChange={(event) =>
-                                    setSelection({
-                                        companyId,
-                                        bankId: event.target.value,
-                                    })
-                                }
-                            >
-                                {!accountItems.length && (
-                                    <option value="">
-                                        {accounts.isPending ? "Carregando…" : "Nenhuma conta cadastrada"}
-                                    </option>
-                                )}
+                    <>
+                        <div className="tools">
+                            <div className="f">
+                                <label htmlFor="exConta">Conta do extrato</label>
+                                <select
+                                    id="exConta"
+                                    value={bankId ?? ""}
+                                    disabled={!accountItems.length}
+                                    onChange={(event) => {
+                                        setStatementFile(null)
+                                        setSelection({
+                                            companyId,
+                                            bankId: event.target.value,
+                                        })
+                                    }}
+                                >
+                                    {!accountItems.length && (
+                                        <option value="">
+                                            {accounts.isPending ? "Carregando…" : "Nenhuma conta cadastrada"}
+                                        </option>
+                                    )}
 
-                                {accountItems.map((account) => (
-                                    <option
-                                        key={account.id}
-                                        value={account.id}
-                                    >
-                                        {account.name}
-                                        {account.active ? "" : " (inativa)"}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                                    {accountItems.map((account) => (
+                                        <option
+                                            key={account.id}
+                                            value={account.id}
+                                        >
+                                            {account.name}
+                                            {account.active ? "" : " (inativa)"}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
 
-                        {canImport && (
-                            <>
+                            {canImport && (
                                 <div className="f">
                                     <label htmlFor="exSep">Separador (CSV)</label>
                                     <select
                                         id="exSep"
                                         value={separator}
-                                        onChange={(event) =>
+                                        disabled={preview.isPending}
+                                        onChange={(event) => {
+                                            setStatementFile(null)
                                             setSeparator(event.target.value as CsvSeparator)
-                                        }
+                                        }}
                                     >
                                         {csvSeparators.map((option) => (
                                             <option
@@ -282,35 +291,28 @@ function StatementsCompanyPage() {
                                         ))}
                                     </select>
                                 </div>
+                            )}
+                        </div>
 
-                                <div className="f">
-                                    <label>&nbsp;</label>
-                                    <button
-                                        type="button"
-                                        className="btn"
-                                        disabled={!bankId || preview.isPending}
-                                        onClick={() => fileInput.current?.click()}
-                                    >
-                                        {preview.isPending
-                                            ? "Analisando arquivo…"
-                                            : "Escolher arquivo OFX / CSV"}
-                                    </button>
-
-                                    <input
-                                        ref={fileInput}
-                                        type="file"
-                                        accept={STATEMENT_FILE_ACCEPT}
-                                        hidden
-                                        onChange={(event) => {
-                                            const file = event.target.files?.[0]
-                                            event.target.value = ""
-                                            handleFile(file)
-                                        }}
-                                    />
-                                </div>
-                            </>
+                        {canImport && (
+                            <div style={{ marginTop: 14 }}>
+                                <FileUploadField
+                                    id="statementFile"
+                                    label="Arquivo do extrato"
+                                    help="OFX ou CSV · escolha a conta e, para CSV, confira o separador antes de enviar"
+                                    accept={STATEMENT_FILE_ACCEPT}
+                                    file={statementFile}
+                                    disabled={!bankId || preview.isPending}
+                                    onFileChange={handleFile}
+                                />
+                                {preview.isPending && (
+                                    <div className="empty" role="status" style={{ marginTop: 10 }}>
+                                        Analisando o arquivo antes de importar…
+                                    </div>
+                                )}
+                            </div>
                         )}
-                    </div>
+                    </>
                 )}
             </Panel>
 
@@ -435,7 +437,10 @@ function StatementsCompanyPage() {
                             )?.name ?? ""
                         }
                         canImport={canImport}
-                        onClose={() => setPreviewSession(null)}
+                        onClose={() => {
+                            setPreviewSession(null)
+                            setStatementFile(null)
+                        }}
                     />
                 )}
         </>
