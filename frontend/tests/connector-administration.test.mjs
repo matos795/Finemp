@@ -389,3 +389,14 @@ test("connector onboarding exposes the selected source id for Manager setup", ()
     /navigator\.clipboard\.writeText\(selectedSource\.(?:externalReference|cnpj)/,
   )
 })
+
+
+test("Connector onboarding uses the shared friendly SyncRun failure label", () => {
+  const control = readFileSync(
+    new URL("../src/features/platform-admin/components/connector-sync-control.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(control, /syncFailureLabel\(syncRun\.failureCode\)/)
+  assert.doesNotMatch(control, /<div className="help">\{syncRun\.failureCode\}<\/div>/)
+})
