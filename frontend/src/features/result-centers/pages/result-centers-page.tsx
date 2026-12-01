@@ -1,6 +1,7 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
 import {
+    useMutation,
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query"
@@ -12,7 +13,13 @@ import {
     updateResultCenter,
     type ResultCenter,
     type ResultCenterType,
+    createSuggestedResultCenterPlan,
+    deleteResultCenter,
+    getResultCenterSettingsState,
+    updateResultCenterSettings,
 } from "../api/result-center-api"
+import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
+import { centerDeletionMessage, resultCenterErrorMessage } from "../lib/result-center-admin"
 
 const PAGE_SIZE = 50
 
@@ -118,6 +125,44 @@ function ResultCentersForCompany({
     const [mutationBusy, setMutationBusy] = useState(false)
     const [mutationError, setMutationError] = useState("")
     const [message, setMessage] = useState("")
+    const [confirming, setConfirming] = useState<"delete" | "plan" | null>(null)
+
+    // Configuração "exigir centro" (#609): a mesma consulta que o diálogo de lançamento lê.
+    const settingsKey = ["companies", companyId, "result-centers", "settings"] as const
+    const settingsQuery = useQuery({
+        queryKey: settingsKey,
+        queryFn: () => getResultCenterSettingsState(companyId),
+        retry: false,
+    })
+    const settingsMutation = useMutation({
+        mutationFn: (requireResultCenter: boolean) =>
+            updateResultCenterSettings(companyId, requireResultCenter, settingsQuery.data?.version ?? null),
+        onSuccess: (_, requireResultCenter) =>
+            setMessage(
+                requireResultCenter
+                    ? "Lançamentos novos passam a exigir centro de resultado."
+                    : "Centro de resultado deixa de ser obrigatório nos lançamentos novos.",
+            ),
+        onError: (caught) => setMutationError(resultCenterErrorMessage(caught)),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: settingsKey }),
+    })
+
+    async function runAndRefresh(action: () => Promise<string>) {
+        setMutationBusy(true)
+        setMutationError("")
+        setMessage("")
+
+        try {
+            setMessage(await action())
+            setSelectedId("")
+            await queryClient.invalidateQueries({ queryKey: ["result-centers", companyId] })
+        } catch (caught) {
+            setMutationError(resultCenterErrorMessage(caught))
+        } finally {
+            setMutationBusy(false)
+            setConfirming(null)
+        }
+    }
 
     const centersQuery = useQuery({
         queryKey: ["result-centers", companyId, search, page] as const,
@@ -255,6 +300,44 @@ function ResultCentersForCompany({
                     </div>
                 )}
             </section>
+
+            <section className="mbox">
+                <label className="chk">
+                    <input
+                        type="checkbox"
+                        checked={settingsQuery.data?.requireResultCenter ?? false}
+                        disabled={!canManage || !settingsQuery.isSuccess || settingsMutation.isPending}
+                        onChange={(event) => {
+                            setMutationError("")
+                            setMessage("")
+                            settingsMutation.mutate(event.target.checked)
+                        }}
+                    />{" "}
+                    Exigir centro de resultado nos lançamentos
+                </label>
+                <p className="help">
+                    Vale para lançamentos novos: a janela de lançamento passa a pedir o centro.
+                    {canManage ? "" : " Seu acesso é somente de consulta."}
+                </p>
+            </section>
+
+            {canManage && !search && result && result.totalItems === 0 && (
+                <section className="mbox">
+                    <h2>Plano sugerido</h2>
+                    <p className="help">
+                        A empresa ainda não tem centros de resultado. Você pode aplicar o plano inicial
+                        sugerido pelo FINEMP (grupos e centros analíticos) e ajustar depois.
+                    </p>
+                    <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() => setConfirming("plan")}
+                    >
+                        Aplicar plano sugerido
+                    </button>
+                </section>
+            )}
 
             {canManage && (
                 <section className="mbox">
@@ -438,14 +521,26 @@ function ResultCentersForCompany({
                     </p>
 
                     {canManage ? (
-                        <ResultCenterEditor
-                            key={`${selected.id}:${selected.version}`}
-                            center={selected}
-                            busy={busy}
-                            onSave={(input) =>
-                                save(selected, input)
-                            }
-                        />
+                        <>
+                            <ResultCenterEditor
+                                key={`${selected.id}:${selected.version}`}
+                                center={selected}
+                                busy={busy}
+                                onSave={(input) =>
+                                    save(selected, input)
+                                }
+                            />
+                            <div style={{ marginTop: 8 }}>
+                                <button
+                                    type="button"
+                                    className="btn sec sm"
+                                    disabled={busy}
+                                    onClick={() => setConfirming("delete")}
+                                >
+                                    Excluir centro
+                                </button>
+                            </div>
+                        </>
                     ) : (
                         <p>
                             Seu acesso é somente de consulta.
@@ -453,6 +548,35 @@ function ResultCentersForCompany({
                     )}
                 </section>
             )}
+
+            {confirming === "delete" && selected ? (
+                <ConfirmDialog
+                    title={`Excluir o centro ${selected.code} — ${selected.name}?`}
+                    message="Se o centro já tiver lançamentos, ele é desativado em vez de excluído e continua no histórico. Centros com subcentros não podem ser excluídos."
+                    confirmLabel="Excluir centro"
+                    busy={mutationBusy}
+                    onConfirm={() =>
+                        runAndRefresh(async () => centerDeletionMessage((await deleteResultCenter(companyId, selected)).action))
+                    }
+                    onCancel={() => setConfirming(null)}
+                />
+            ) : null}
+
+            {confirming === "plan" ? (
+                <ConfirmDialog
+                    title="Aplicar o plano sugerido de centros de resultado?"
+                    message="Cria o plano inicial sugerido pelo FINEMP nesta empresa. Depois é possível renomear, desativar ou excluir os centros."
+                    confirmLabel="Aplicar plano"
+                    busy={mutationBusy}
+                    onConfirm={() =>
+                        runAndRefresh(async () => {
+                            const created = await createSuggestedResultCenterPlan(companyId)
+                            return `Plano sugerido aplicado: ${created.length} centros criados.`
+                        })
+                    }
+                    onCancel={() => setConfirming(null)}
+                />
+            ) : null}
         </div>
     )
 }
