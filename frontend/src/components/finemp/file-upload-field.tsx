@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useEffect, useRef } from "react"
 
 interface FileUploadFieldProps {
     id: string
@@ -20,6 +20,12 @@ export function FileUploadField({
     onFileChange,
 }: FileUploadFieldProps) {
     const inputRef = useRef<HTMLInputElement>(null)
+
+    useEffect(() => {
+        if (!file && inputRef.current) {
+            inputRef.current.value = ""
+        }
+    }, [file])
 
     function clearFile() {
         if (disabled) return
