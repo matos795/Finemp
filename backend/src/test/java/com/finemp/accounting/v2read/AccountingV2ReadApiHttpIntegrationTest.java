@@ -813,7 +813,7 @@ class AccountingV2ReadApiHttpIntegrationTest {
 
     private UUID completedSyncRun(AccountingSource target, LocalDate startDate, LocalDate endDate) {
         var runId = UUID.randomUUID();
-        var requestedAt = Instant.parse("2026-03-01T00:00:00Z");
+        var requestedAt = java.time.OffsetDateTime.parse("2026-03-01T00:00:00Z");
         var finishedAt = requestedAt.plusSeconds(1);
         jdbc.update(
                 """
