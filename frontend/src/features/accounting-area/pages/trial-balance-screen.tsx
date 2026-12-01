@@ -1,13 +1,15 @@
-import { useState, type ReactNode } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useRef, useState, type ReactNode } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Pager } from "../../../components/finemp/pager"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { useAccountingContext } from "../accounting-context"
 import { getTrialBalance, getTrialBalancePeriods } from "../api/accounting-data-api"
+import { requestSourceSync } from "../api/accounting-area-api"
 import { SourcePicker } from "../components/source-picker"
 import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { effectiveSource, useAccountingSources } from "../hooks/use-accounting-sources"
 import type { AccountingScreen } from "../lib/accounting-screens"
+import { lastDayOf } from "../lib/accounting-period"
 import { accountingV2Access, formatDay } from "../lib/accounting-v2"
 import { formatExactDecimal, isNegativeDecimal } from "../lib/exact-decimal"
 import { accountingQueryKey } from "../lib/query-keys"
@@ -36,12 +38,21 @@ interface TrialBalanceScreenProps {
 export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
     const { company, companyGrant } = useAccountingContext()
     const userId = useSessionUserId()
+    const queryClient = useQueryClient()
     const companyId = company?.companyId ?? null
     const permissions = companyGrant?.permissions ?? []
     const access = accountingV2Access(permissions)
     const sources = useAccountingSources(companyId, permissions)
     const [chosenSource, setChosenSource] = useState<string | null>(null)
     const sourceId = effectiveSource(sources.options, chosenSource)
+    const selectedSource = sources.items.find((source) => source.id === sourceId) ?? null
+    const canSync = permissions.includes("QUESTOR_SYNC")
+    const targetStartDate = `${props.competence}-01`
+    const targetEndDate = lastDayOf(props.competence)
+    const targetSelectionKey = `${sourceId ?? ""}|${targetStartDate}|${targetEndDate}`
+    const targetSelectionKeyRef = useRef(targetSelectionKey)
+    targetSelectionKeyRef.current = targetSelectionKey
+    const [syncMessage, setSyncMessage] = useState<string | null>(null)
     const [page, setPage] = useState(0)
     const [chosenPeriod, setChosenPeriod] = useState<string | null>(null)
 
@@ -76,6 +87,76 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
         retry: false,
     })
 
+    const requestSync = useMutation({
+        mutationFn: (submitted: {
+            sourceId: string
+            startDate: string
+            endDate: string
+            selectionKey: string
+        }) =>
+            requestSourceSync(
+                submitted.sourceId,
+                submitted.startDate,
+                submitted.endDate,
+                crypto.randomUUID(),
+            ),
+        onSuccess: async (_response, submitted) => {
+            if (targetSelectionKeyRef.current === submitted.selectionKey) {
+                setSyncMessage("Sincronização solicitada. O Connector poderá assumir a competência no próximo ciclo.")
+            }
+            await queryClient.invalidateQueries({
+                queryKey: accountingQueryKey(userId, "sync-status", companyId),
+            })
+        },
+        onError: (error, submitted) => {
+            if (targetSelectionKeyRef.current !== submitted.selectionKey) return
+
+            const status = apiErrorStatus(error)
+            setSyncMessage(
+                status === 409
+                    ? "Já existe uma sincronização ativa para esta fonte."
+                    : status === 403
+                      ? "Seu acesso não permite solicitar a sincronização desta fonte."
+                      : "Não foi possível solicitar a sincronização.",
+            )
+        },
+    })
+
+    const syncable =
+        canSync &&
+        selectedSource?.active === true &&
+        selectedSource.type === "QUESTOR" &&
+        selectedSource.connectionMode === "CONNECTOR"
+
+    const syncAction = syncable ? (
+        <div className="actions" style={{ justifyContent: "center", gap: 8 }}>
+            <button
+                type="button"
+                className="btn primary"
+                disabled={requestSync.isPending || requestSync.isSuccess}
+                onClick={() => {
+                    setSyncMessage(null)
+                    requestSync.mutate({
+                        sourceId: sourceId as string,
+                        startDate: targetStartDate,
+                        endDate: targetEndDate,
+                        selectionKey: targetSelectionKey,
+                    })
+                }}
+            >
+                {requestSync.isPending ? "Solicitando…" : "Sincronizar competência"}
+            </button>
+            <button
+                type="button"
+                className="btn sec"
+                disabled={periods.isFetching}
+                onClick={() => void periods.refetch()}
+            >
+                Atualizar períodos
+            </button>
+        </div>
+    ) : null
+
     let body: ReactNode
 
     if (!company) {
@@ -108,19 +189,29 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
             </div>
         )
     } else if (period === null) {
-        body =
-            published.length === 0 ? (
-                <div className="empty">
-                    Nenhum Balancete publicado por esta fonte. O Balancete é publicado pela sincronização
-                    Questor iniciada no dia 1º e cobre exatamente o período sincronizado; a fonte por arquivo
-                    não publica Balancete. Nenhum saldo é estimado pelo FINEMP.
-                </div>
-            ) : (
-                <div className="empty">
-                    Nenhum Balancete publicado termina em {formatDay(props.competence)}. Escolha um dos
-                    períodos publicados ou sincronize esse mês a partir do dia 1º.
-                </div>
-            )
+        body = (
+            <div className="empty">
+                {published.length === 0 ? (
+                    <p>
+                        Nenhum Balancete publicado por esta fonte. O Balancete é publicado pela sincronização
+                        Questor iniciada no dia 1º e cobre exatamente o período sincronizado; a fonte por arquivo
+                        não publica Balancete. Nenhum saldo é estimado pelo FINEMP.
+                    </p>
+                ) : (
+                    <p>
+                        Nenhum Balancete publicado termina em {formatDay(props.competence)}. Escolha um dos
+                        períodos publicados ou sincronize essa competência a partir do dia 1º.
+                    </p>
+                )}
+                {syncAction}
+                {!syncAction && selectedSource?.type === "QUESTOR" && (
+                    <p className="muted">
+                        Solicite a sincronização dessa competência pela fonte contábil.
+                    </p>
+                )}
+                {syncMessage && <p className="muted">{syncMessage}</p>}
+            </div>
+        )
     } else if (trialBalance.isLoading) {
         body = <div className="empty">Carregando…</div>
     } else if (trialBalance.isError) {
@@ -209,6 +300,8 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                             onChange={(value) => {
                                 setChosenSource(value)
                                 setChosenPeriod(null)
+                                setSyncMessage(null)
+                                requestSync.reset()
                                 setPage(0)
                             }}
                         />
@@ -222,6 +315,8 @@ export function TrialBalanceScreen(props: TrialBalanceScreenProps) {
                                     if (event.target.value) {
                                         props.onCompetenceChange(event.target.value)
                                         setChosenPeriod(null)
+                                        setSyncMessage(null)
+                                        requestSync.reset()
                                         setPage(0)
                                     }
                                 }}
