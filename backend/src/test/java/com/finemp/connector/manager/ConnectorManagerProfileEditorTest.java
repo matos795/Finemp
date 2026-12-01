@@ -39,9 +39,8 @@ class ConnectorManagerProfileEditorTest {
                 """);
 
         var secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-        var change = new ConnectorManagerProfileEditor().prepare(
-                config,
-                new ConnectorManagerAddProfileRequest(newSource, templateSource, secret));
+        var request = new ConnectorManagerAddProfileRequest(newSource, templateSource, secret);
+        var change = new ConnectorManagerProfileEditor().prepare(config, request);
 
         assertThat(change.propertiesContent())
                 .contains("profiles=finemp,p222222222222")
@@ -52,6 +51,8 @@ class ConnectorManagerProfileEditorTest {
         assertThat(change.tokenReference())
                 .isEqualTo("FINEMP_CONNECTOR_PROFILE_2222222222222222_TOKEN");
         assertThat(change.connectorCredential()).isEqualTo(secret);
+        assertThat(request.toString()).contains("redacted").doesNotContain(secret);
+        assertThat(change.toString()).contains("redacted").doesNotContain(secret);
     }
 
     @Test
