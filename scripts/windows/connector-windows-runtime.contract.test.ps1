@@ -29,6 +29,13 @@ $installerRequired = @(
     '-AllowStartIfOnBatteries',
     '-DontStopIfGoingOnBatteries',
     'Export-Clixml',
+    'Import-Clixml -LiteralPath $sealedInput',
+    '[switch]$Elevate',
+    '[string]$SealedSecretsPath',
+    'Set-ProcessSecret $name $sealedSecrets[$name]',
+    'Start-Process -FilePath $elevatedPowerShell',
+    '-Verb RunAs',
+    'Remove-Item -LiteralPath $temporarySecrets -Force -ErrorAction SilentlyContinue',
     'WindowsIdentity]::GetCurrent()',
     'System.Diagnostics.ProcessStartInfo',
     'Formato não suportado no connector.properties. Use somente chave=valor nesta distribuição Windows.',
@@ -66,6 +73,30 @@ if ($installer.IndexOf($validateConfig, [System.StringComparison]::Ordinal) -lt 
     $installer.IndexOf($validateConfig, [System.StringComparison]::Ordinal) -gt
     $installer.IndexOf($stopExistingTask, [System.StringComparison]::Ordinal)) {
     throw "Installer must validate the new connector configuration before inspecting/stopping an installed task."
+}
+
+$elevationStart = $installer.IndexOf('if ($Elevate -and [string]::IsNullOrWhiteSpace($SealedSecretsPath))', [System.StringComparison]::Ordinal)
+$elevationLaunch = $installer.IndexOf('Start-Process -FilePath $elevatedPowerShell', [System.StringComparison]::Ordinal)
+if ($elevationStart -lt 0 -or $elevationLaunch -lt 0 -or
+    $installer.IndexOf($validateConfig, [System.StringComparison]::Ordinal) -gt $elevationStart -or
+    $elevationLaunch -gt $installer.IndexOf($stopExistingTask, [System.StringComparison]::Ordinal)) {
+    throw "Manager-assisted elevation must happen after validation and before mutating the installed runtime."
+}
+
+$argumentBlockStart = $installer.IndexOf('$arguments = @(', $elevationStart, [System.StringComparison]::Ordinal)
+$argumentBlockEnd = $installer.IndexOf('$elevated = Start-Process', $argumentBlockStart, [System.StringComparison]::Ordinal)
+if ($argumentBlockStart -lt 0 -or $argumentBlockEnd -lt 0) {
+    throw "Installer elevation argument block missing."
+}
+$argumentBlock = $installer.Substring($argumentBlockStart, $argumentBlockEnd - $argumentBlockStart)
+if ($argumentBlock -match '\$sealedSecrets|\$value|FINEMP_CONNECTOR_[A-Z0-9_]+=') {
+    throw "Elevated command must transport only non-secret paths, never connector secret values."
+}
+if (-not $argumentBlock.Contains('"-SealedSecretsPath", (Quote-ProcessArgument $temporarySecrets)')) {
+    throw "Elevated continuation must receive only the path to the DPAPI-sealed temporary secret package."
+}
+if ($argumentBlock.Contains('"-Elevate"')) {
+    throw "Elevated continuation must not recurse into another UAC launch."
 }
 
 if ($installer -match '(?i)sc\.exe') {
