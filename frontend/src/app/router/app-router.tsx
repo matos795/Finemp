@@ -19,6 +19,7 @@ import { DrePage } from "../../features/dre/pages/dre-page"
 import { BusinessPartnersPage } from "../../features/business-partners/pages/business-partners-page"
 import { BUSINESS_PARTNER_READ_PERMISSIONS } from "../../features/business-partners/lib/business-partner-access"
 import { BankAccountsPage } from "../../features/bank-accounts/pages/bank-accounts-page"
+import { BankTransfersPage } from "../../features/bank-transfers/pages/bank-transfers-page"
 import { FinancialCategoriesPage } from "../../features/financial-categories/pages/financial-categories-page"
 import { FINANCIAL_CATEGORY_READ_PERMISSIONS } from "../../features/financial-categories/lib/financial-category-access"
 import { StatementsPage } from "../../features/statements/pages/statements-page"
@@ -425,6 +426,20 @@ export function AppRouter() {
                                 permission={FINANCIAL_CATEGORY_READ_PERMISSIONS}
                             >
                                 <FinancialCategoriesPage />
+                            </RequirePermission>
+                        }
+                    />
+
+                    <Route
+                        path="/cash-flow/transfers"
+                        element={
+                            <RequirePermission
+                                permission={[
+                                    "BANK_ACCOUNT_VIEW",
+                                    "BANK_ACCOUNT_MANAGE",
+                                ]}
+                            >
+                                <BankTransfersPage />
                             </RequirePermission>
                         }
                     />

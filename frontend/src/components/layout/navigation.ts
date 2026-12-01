@@ -144,6 +144,13 @@ export const navigationModules: NavigationModule[] = [
                     ["FINANCIAL_ENTRY_VIEW", "FINANCIAL_ENTRY_MANAGE"],
                 ],
             },
+            {
+                // Transferências entre contas da empresa (#595).
+                id: "transf",
+                label: "Transferências",
+                path: "/cash-flow/transfers",
+                permissions: ["BANK_ACCOUNT_VIEW", "BANK_ACCOUNT_MANAGE"],
+            },
         ],
     },
     {
