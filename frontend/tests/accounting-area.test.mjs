@@ -87,7 +87,7 @@ const PROTOTYPE_MENU = {
 }
 
 // Telas FINEMP fora do protótipo, ligadas a contrato oficial (C2.9 / #475).
-const FINEMP_SCREENS = ["plano", "ctbmov", "ctbtot", "ctbimp"]
+const FINEMP_SCREENS = ["plano", "ctbmov", "ctbtot", "ctbbal", "ctbimp"]
 
 test("the accounting menu keeps the prototype groups, subgroups, codes and names in order", () => {
   const actual = Object.fromEntries(
@@ -137,7 +137,7 @@ test("screens mirror the prototype header block and competence bar", () => {
 
 test("no screen is marked available without an official contract", () => {
   for (const screen of accountingScreens) {
-    // Só as telas FINEMP do C2.9 (#475) estão inteiras ligadas a contrato oficial (#474/#509).
+    // Só telas FINEMP inteiras ligadas a contratos oficiais ficam disponíveis.
     assert.equal(screen.status === "available", FINEMP_SCREENS.includes(screen.id), screen.id)
     assert.ok(screen.panels.length > 0, screen.id)
   }
@@ -309,6 +309,23 @@ test("accounting caches are partitioned by the session user and share one root f
   // Toda chave da área passa pelo helper (nenhuma chave solta sem o usuário).
   const hooks = readFileSync(new URL("../src/features/accounting-area/hooks/use-accounting-area-queries.ts", import.meta.url), "utf8")
   assert.doesNotMatch(hooks, /queryKey:\s*\[/)
+})
+
+test("trial balance is an available exact-snapshot screen and never computes balances in React", () => {
+  const screen = findAccountingScreenById("ctbbal")
+  assert.ok(screen)
+  assert.equal(screen.status, "available")
+  assert.equal(screen.path, "/contabilidade/central-de-fechamento/base-contabil/balancete")
+
+  const source = readFileSync(
+    new URL("../src/features/accounting-area/pages/trial-balance-screen.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.match(source, /row\.openingBalance/)
+  assert.match(source, /row\.closingBalance/)
+  assert.doesNotMatch(source, /openingBalance\s*[+\-]/)
+  assert.doesNotMatch(source, /closingBalance\s*=/)
+  assert.match(source, /NOT_PUBLISHED/)
 })
 
 test("exact decimals are formatted in pt-BR without rounding", async () => {
