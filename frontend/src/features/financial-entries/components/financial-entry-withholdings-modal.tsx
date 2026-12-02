@@ -73,6 +73,13 @@ function treatmentLabel(value: WithholdingTreatment) {
     return value === "PAYABLE" ? "A recolher" : "A compensar"
 }
 
+// O histórico vem da auditoria, que grava as ações com o prefixo FINANCIAL_WITHHOLDING_.
+const withholdingActionLabel: Record<string, string> = {
+    FINANCIAL_WITHHOLDING_CREATED: "Incluída",
+    FINANCIAL_WITHHOLDING_UPDATED: "Alterada",
+    FINANCIAL_WITHHOLDING_DELETED: "Excluída",
+}
+
 export function FinancialEntryWithholdingsModal({
     companyId,
     entry,
@@ -503,7 +510,7 @@ export function FinancialEntryWithholdingsModal({
                                         <tbody>
                                             {(history.data?.items ?? []).map((event) => (
                                                 <tr key={event.id}>
-                                                    <td>{event.action}</td>
+                                                    <td>{withholdingActionLabel[event.action] ?? "Alteração"}</td>
                                                     <td>{new Date(event.occurredAt).toLocaleString("pt-BR")}</td>
                                                 </tr>
                                             ))}

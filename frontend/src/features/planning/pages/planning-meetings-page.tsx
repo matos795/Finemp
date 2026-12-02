@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { formatIsoDate } from "../../../lib/formatters/decimal"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Modal } from "../../../components/finemp/modal"
 import { Panel } from "../../../components/finemp/panel"
@@ -275,7 +276,7 @@ function PlanningMeetingsCompanyPage() {
                             <tbody>
                                 {result.items.map((meeting) => (
                                     <tr key={meeting.id}>
-                                        <td>{meeting.scheduledOn}</td>
+                                        <td>{formatIsoDate(meeting.scheduledOn)}</td>
                                         <td>
                                             <span className="badge b-gold">
                                                 {meeting.stage}

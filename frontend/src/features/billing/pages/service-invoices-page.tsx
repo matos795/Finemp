@@ -36,7 +36,7 @@ const statusLabel: Record<ServiceInvoiceStatus, string> = {
 function statusBadge(status: ServiceInvoiceStatus) {
     if (status === "ISSUED") return "b-ok"
     if (status === "CANCELED") return "b-bad"
-    return "b-warn"
+    return "b-gold"
 }
 
 export function ServiceInvoicesPage() {
@@ -417,7 +417,22 @@ function InvoiceDraftDialog({
                 setError("Este rascunho foi alterado. A lista foi atualizada; feche e abra novamente.")
                 return
             }
-            setError(caught instanceof Error ? caught.message : "Não foi possível salvar.")
+            // Só a validação local tem texto próprio; erro do servidor ou de rede vira mensagem de negócio.
+            if (caught instanceof ApiError) {
+                setError(
+                    caught.status === 403
+                        ? "Seu acesso não permite alterar notas de serviço."
+                        : caught.status === 401
+                            ? "Sua sessão expirou. Entre novamente para continuar."
+                            : "Não foi possível salvar. Confira os dados e tente de novo.",
+                )
+                return
+            }
+            setError(
+                caught instanceof Error && caught.message.startsWith("Confira ")
+                    ? caught.message
+                    : "Não foi possível salvar. Verifique a conexão e tente de novo.",
+            )
         },
     })
 

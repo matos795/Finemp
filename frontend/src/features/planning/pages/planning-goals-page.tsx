@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { formatIsoDate, formatPreciseDecimal } from "../../../lib/formatters/decimal"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Modal } from "../../../components/finemp/modal"
 import { Panel } from "../../../components/finemp/panel"
@@ -381,8 +382,8 @@ function PlanningGoalsCompanyPage() {
                                 </div>
                                 <div className="vl">{goal.name}</div>
                                 <div className="sub">
-                                    Base {goal.baselineValue} · Alvo{" "}
-                                    {goal.targetValue} · Prazo {goal.dueOn}
+                                    Base {formatPreciseDecimal(goal.baselineValue)} · Alvo{" "}
+                                    {formatPreciseDecimal(goal.targetValue)} · Prazo {formatIsoDate(goal.dueOn)}
                                 </div>
 
                                 <div style={{ marginTop: 12 }}>
@@ -406,9 +407,9 @@ function PlanningGoalsCompanyPage() {
                                 </div>
 
                                 <div className="sub" style={{ marginTop: 8 }}>
-                                    Atual: {goal.currentValue ?? "—"}
+                                    Atual: {goal.currentValue ? formatPreciseDecimal(goal.currentValue) : "—"}
                                     {goal.currentMeasuredOn
-                                        ? ` · medido em ${goal.currentMeasuredOn}`
+                                        ? ` · medido em ${formatIsoDate(goal.currentMeasuredOn)}`
                                         : ""}
                                 </div>
 
@@ -783,10 +784,10 @@ function PlanningGoalsCompanyPage() {
                                             (item) => (
                                                 <tr key={item.id}>
                                                     <td>
-                                                        {item.measuredOn}
+                                                        {formatIsoDate(item.measuredOn)}
                                                     </td>
                                                     <td className="n">
-                                                        {item.measuredValue}
+                                                        {formatPreciseDecimal(item.measuredValue)}
                                                     </td>
                                                     <td>
                                                         {item.notes ?? "—"}

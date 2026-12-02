@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Modal } from "../../../components/finemp/modal"
 import { Panel } from "../../../components/finemp/panel"
 import { QueryError } from "../../../components/finemp/query-error"
-import { formatExactCurrency } from "../../../lib/formatters/decimal"
+import { formatExactCurrency, formatIsoDate } from "../../../lib/formatters/decimal"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import {
     createActionPlan,
@@ -430,7 +430,7 @@ function PlanningActionsCompanyPage() {
                                             </span>
                                         </td>
                                         <td>{item.responsible}</td>
-                                        <td>{item.dueOn ?? "—"}</td>
+                                        <td>{item.dueOn ? formatIsoDate(item.dueOn) : "—"}</td>
                                         <td>
                                             {item.goalId
                                                 ? goalNames.get(
@@ -479,7 +479,7 @@ function PlanningActionsCompanyPage() {
                                     <div className="mut">
                                         {item.responsible}
                                         {item.dueOn
-                                            ? ` · ${item.dueOn}`
+                                            ? ` · ${formatIsoDate(item.dueOn)}`
                                             : ""}
                                     </div>
                                     {item.goalId ? (
