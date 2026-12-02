@@ -1,112 +1,130 @@
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { QueryError } from "../../../components/finemp/query-error"
-import type { OperationalDre } from "../../../lib/api/presentation-client"
+import { useToast } from "../../../components/finemp/toast-context"
+import { downloadCsv } from "../../../lib/export/download-csv"
 import {
     formatExactDecimalCell,
-    formatExactDecimal,
     isNegativeExactDecimal,
 } from "../../../lib/formatters/decimal"
 import { todayIso } from "../../../lib/formatters/local-date"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { monthLabels } from "../../reports/lib/calendar-labels"
 import { OperationalDreEffectsDialog } from "../components/operational-dre-effects-dialog"
+import { monthOf } from "../hooks/use-operational-dre"
+import { useOperationalDreStatement } from "../hooks/use-operational-dre-statement"
 import {
-    monthOf,
-    useOperationalDreYear,
-} from "../hooks/use-operational-dre"
+    dreCsvFilename,
+    dreColumnLabel,
+    dreStatementCsv,
+    formatDrePercent,
+    hasDepreciation,
+} from "../lib/dre-statement"
 import {
     dreLineLabels,
     dreStructure,
     type OperationalDreLine,
 } from "../lib/dre-structure"
+import type {
+    DreMarginRow,
+    DreRow,
+    DreView,
+} from "../types/dre-statement.types"
 
 const PENDING_TITLE = "Aguardando dado da API"
 
-/** Total do período, Média mensal e AV%: ainda sem dado anual na API. */
-const PENDING_COLUMNS = 3
-
 const errorMessages = {
-    400: "Confira o ano.",
+    400: "Confira o ano e o período.",
     403: "Você não tem acesso à DRE operacional desta empresa.",
     404: "A DRE operacional não está disponível neste ambiente.",
 }
 
-const zeroPattern = /^-?(?:0+(?:\.0*)?|\.0+)$/
-
-function amountClass(value: string | undefined) {
-    return value !== undefined && isNegativeExactDecimal(value) ? "n neg" : "n"
+function amountClass(value: string) {
+    return isNegativeExactDecimal(value) ? "n neg" : "n"
 }
 
-/** Células pendentes; `medAt` marca a coluna Média mensal (td.med). */
-function PendingCells({
-    count,
-    medAt,
-}: {
-    count: number
-    medAt: number
-}) {
+/** Total do período, média mensal e AV% de uma linha, como o servidor enviou. */
+function SummaryCells({ row }: { row: DreRow }) {
     return (
         <>
-            {Array.from({ length: count }, (_, index) => (
+            <td className={amountClass(row.total)}>{formatExactDecimalCell(row.total)}</td>
+            <td className={`${amountClass(row.average)} med`}>{formatExactDecimalCell(row.average)}</td>
+            <td className="n">{formatDrePercent(row.verticalPercent)}</td>
+        </>
+    )
+}
+
+function MarginCells({ margin }: { margin: DreMarginRow }) {
+    return (
+        <>
+            {margin.values.map((value, index) => (
                 <td
                     key={index}
-                    className={index === medAt ? "n med" : "n"}
-                    title={PENDING_TITLE}
+                    className="n"
+                    title={value === null ? "Sem receita líquida na coluna" : undefined}
                 >
-                    —
+                    {formatDrePercent(value)}
                 </td>
             ))}
+            <td className="n">{formatDrePercent(margin.total)}</td>
+            <td className="n med" />
+            <td />
         </>
     )
 }
 
 /**
- * Relatórios › DRE (competência): DRE operacional mensal (#41), limitada
- * aos efeitos dos lançamentos financeiros. Linhas e subtotais vêm do
- * backend; os lançamentos de cada célula vêm de operational-dre/effects.
- * Não é a DRE contábil (Questor), que continua em Demais › DRE contábil
- * (PA7). Total, média, AV%, margens, cabeçalhos com soma e abertura por
- * categoria ficam pendentes, sem cálculo no frontend.
+ * Relatórios › DRE (competência): DRE operacional (#41) limitada aos efeitos
+ * dos lançamentos financeiros. Linhas, subtotais (F07), cabeçalhos, margens,
+ * total, média, AV% e categorias vêm do demonstrativo do servidor (#666); os
+ * efeitos de cada célula, de operational-dre/effects. Não é a DRE contábil
+ * (Questor), que continua em Demais › DRE contábil (PA7).
  */
 export function OperationalDrePage() {
     const { selectedCompany } =
         useCompanyAccess()
+    const toast = useToast()
 
     const companyId = selectedCompany?.id
     const currentYear = Number(todayIso().slice(0, 4))
 
     const [year, setYear] = useState(currentYear)
+    const [view, setView] = useState<DreView>("MONTH")
     const [firstMonth, setFirstMonth] = useState(0)
     const [lastMonth, setLastMonth] = useState(11)
+    const [open, setOpen] = useState<Partial<Record<OperationalDreLine, boolean>>>({})
     const [effectsTarget, setEffectsTarget] = useState<{
         month: string
         line: OperationalDreLine
         title: string
     } | null>(null)
 
-    const months = useOperationalDreYear(companyId, year)
+    const statement = useOperationalDreStatement(companyId, {
+        year,
+        fromMonth: firstMonth + 1,
+        toMonth: lastMonth + 1,
+        view,
+    })
 
+    const data = statement.data
     const years = Array.from({ length: 6 }, (_, index) => currentYear + 1 - index)
+    const columns = data?.columns ?? []
+    const withDepreciation = data ? hasDepreciation(data) : false
+    const expandableLines = (data?.lines ?? []).filter((line) => line.categories.length > 0)
 
-    const monthIndexes = Array.from(
-        { length: lastMonth - firstMonth + 1 },
-        (_, index) => firstMonth + index,
-    )
-
-    const failed = months.find((month) => month.isError)
-
-    const reports: (OperationalDre | undefined)[] =
-        months.map((month) => month.data)
-
-    function lineAmount(report: OperationalDre | undefined, line: OperationalDreLine) {
-        return report?.lines.find((candidate) => candidate.line === line)
+    function setAll(value: boolean) {
+        const next: Partial<Record<OperationalDreLine, boolean>> = {}
+        expandableLines.forEach((line) => {
+            next[line.line] = value
+        })
+        setOpen(next)
     }
 
-    const hasDepreciation = monthIndexes.some((index) => {
-        const amount = lineAmount(reports[index], "DEP")?.amount
+    function exportCsv() {
+        if (!data) return
 
-        return amount !== undefined && !zeroPattern.test(amount.trim())
-    })
+        downloadCsv(dreCsvFilename(data), dreStatementCsv(data))
+        toast("DRE exportada.")
+    }
 
     return (
         <>
@@ -143,28 +161,20 @@ export function OperationalDrePage() {
                 <div className="f">
                     <label>Visão</label>
                     <div className="tabs">
-                        <button
-                            type="button"
-                            className="pill on"
-                        >
-                            Mensal
-                        </button>
-                        <button
-                            type="button"
-                            className="pill"
-                            disabled
-                            title={PENDING_TITLE}
-                        >
-                            Trimestral
-                        </button>
-                        <button
-                            type="button"
-                            className="pill"
-                            disabled
-                            title={PENDING_TITLE}
-                        >
-                            Anual
-                        </button>
+                        {([
+                            ["MONTH", "Mensal"],
+                            ["QUARTER", "Trimestral"],
+                            ["YEAR", "Anual"],
+                        ] as const).map(([value, label]) => (
+                            <button
+                                key={value}
+                                type="button"
+                                className={view === value ? "pill on" : "pill"}
+                                onClick={() => setView(value)}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </div>
                 </div>
 
@@ -214,26 +224,27 @@ export function OperationalDrePage() {
                 <button
                     type="button"
                     className="btn sec sm"
-                    disabled
-                    title={PENDING_TITLE}
+                    disabled={expandableLines.length === 0}
+                    onClick={() => setAll(true)}
                 >
                     Abrir tudo
                 </button>
                 <button
                     type="button"
                     className="btn sec sm"
-                    disabled
-                    title={PENDING_TITLE}
+                    disabled={expandableLines.length === 0}
+                    onClick={() => setAll(false)}
                 >
                     Fechar tudo
                 </button>
                 <button
                     type="button"
                     className="btn sec sm"
-                    disabled
-                    title={PENDING_TITLE}
+                    disabled={!data}
+                    title="Linhas, categorias, subtotais e margens do período, para abrir no Excel"
+                    onClick={exportCsv}
                 >
-                    Exportar (.xlsx)
+                    Exportar (.csv)
                 </button>
                 <button
                     type="button"
@@ -258,161 +269,160 @@ export function OperationalDrePage() {
                     Diferenças entre o valor nominal e o valor efetivamente pago
                     entram no mês da baixa como efeito financeiro. Lançamentos
                     cuja linha DRE efetiva é NAO ficam fora deste relatório.
-                    Clique em um valor para ver os efeitos. Total, média, AV% e
-                    margens serão exibidos quando estiverem disponíveis na API.
+                    Clique em ▸ para abrir as categorias
+                    {view === "MONTH" ? " e em um valor para ver os efeitos" : ""}.
+                    Margens e AV% usam a receita líquida como base.
                 </p>
 
-                {failed ? (
+                {statement.isError ? (
                     <QueryError
-                        error={failed.error}
+                        error={statement.error}
                         messages={errorMessages}
                         fallback="Não foi possível carregar a DRE operacional."
-                        onRetry={() =>
-                            months.forEach((month) => {
-                                if (month.isError) {
-                                    void month.refetch()
-                                }
-                            })
-                        }
+                        onRetry={() => statement.refetch()}
                     />
+                ) : !data ? (
+                    <div className="empty">Carregando…</div>
                 ) : (
                     <div
                         className="mtx"
                         tabIndex={0}
+                        style={statement.isPlaceholderData ? { opacity: 0.6 } : undefined}
                     >
                         <table>
                             <thead>
                                 <tr>
                                     <th>DRE</th>
-                                    {monthIndexes.map((index) => (
+                                    {columns.map((column) => (
                                         <th
-                                            key={index}
+                                            key={column.firstMonth}
                                             className="n"
                                         >
-                                            {monthLabels[index]}
+                                            {dreColumnLabel(column, data.view)}
                                         </th>
                                     ))}
-                                    <th
-                                        className="n"
-                                        title={PENDING_TITLE}
-                                    >
-                                        {monthIndexes.length < 12 ? "Total do período" : "Total"}
+                                    <th className="n">
+                                        {data.fromMonth === 1 && data.toMonth === 12 ? "Total" : "Total do período"}
                                     </th>
-                                    <th
-                                        className="n med"
-                                        title={PENDING_TITLE}
-                                    >
-                                        Média mensal
-                                    </th>
-                                    <th
-                                        className="n"
-                                        title={PENDING_TITLE}
-                                    >
-                                        AV%
-                                    </th>
+                                    <th className="n med">Média mensal</th>
+                                    <th className="n">AV%</th>
                                 </tr>
                             </thead>
 
                             <tbody>
                                 {dreStructure.map((item) => {
                                     if (item.type === "line") {
-                                        if (item.line === "DEP" && !hasDepreciation) {
+                                        if (item.line === "DEP" && !withDepreciation) {
                                             return null
                                         }
 
+                                        const line = data.lines.find((candidate) => candidate.line === item.line)
+                                        if (!line) return null
+
                                         const label = dreLineLabels[item.line]
+                                        const lineKey = item.line
+                                        const canOpen = line.categories.length > 0
 
                                         return (
-                                            <tr
-                                                key={item.line}
-                                                className={item.sub ? "sub" : "grp"}
-                                            >
-                                                <td style={item.sub ? { paddingLeft: 28 } : undefined}>
-                                                    {label}
-                                                </td>
-
-                                                {monthIndexes.map((index) => {
-                                                    const cell = lineAmount(reports[index], item.line)
-
-                                                    if (!cell) {
-                                                        return (
-                                                            <td
-                                                                key={index}
-                                                                className="n"
-                                                            >
-                                                                {months[index].isPending ? "…" : "—"}
-                                                            </td>
-                                                        )
-                                                    }
-
-                                                    return (
-                                                        <td
-                                                            key={index}
-                                                            className={amountClass(cell.amount)}
-                                                            title={`Competência ${formatExactDecimal(cell.competenceAmount)} · diferença na baixa ${formatExactDecimal(cell.settlementDifference)}`}
-                                                        >
-                                                            <a
-                                                                href="#"
-                                                                style={{ color: "inherit", textDecoration: "none" }}
-                                                                onClick={(event) => {
-                                                                    event.preventDefault()
-                                                                    setEffectsTarget({
-                                                                        month: monthOf(year, index),
-                                                                        line: item.line,
-                                                                        title: `${label} · ${monthLabels[index]}/${year}`,
-                                                                    })
+                                            <Fragment key={item.line}>
+                                                <tr className={item.sub ? "sub" : "grp"}>
+                                                    <td style={item.sub ? { paddingLeft: 28 } : undefined}>
+                                                        {canOpen ? (
+                                                            <span
+                                                                className="tog"
+                                                                role="button"
+                                                                tabIndex={0}
+                                                                onClick={() => setOpen((previous) => ({ ...previous, [lineKey]: !previous[lineKey] }))}
+                                                                onKeyDown={(event) => {
+                                                                    if (event.key === "Enter" || event.key === " ") {
+                                                                        event.preventDefault()
+                                                                        setOpen((previous) => ({ ...previous, [lineKey]: !previous[lineKey] }))
+                                                                    }
                                                                 }}
                                                             >
-                                                                {formatExactDecimalCell(cell.amount)}
-                                                            </a>
-                                                        </td>
-                                                    )
-                                                })}
+                                                                {open[lineKey] ? "▾" : "▸"}
+                                                            </span>
+                                                        ) : null}
+                                                        {label}
+                                                    </td>
 
-                                                <PendingCells count={PENDING_COLUMNS} medAt={1} />
-                                            </tr>
-                                        )
-                                    }
+                                                    {line.row.values.map((value, index) => {
+                                                        const column = columns[index]
 
-                                    if (item.type === "subtotal") {
-                                        return (
-                                            <tr
-                                                key={item.subtotal}
-                                                className="tot"
-                                            >
-                                                <td>{item.label}</td>
+                                                        return (
+                                                            <td
+                                                                key={column.firstMonth}
+                                                                className={amountClass(value)}
+                                                            >
+                                                                {data.view === "MONTH" ? (
+                                                                    <a
+                                                                        href="#"
+                                                                        style={{ color: "inherit", textDecoration: "none" }}
+                                                                        onClick={(event) => {
+                                                                            event.preventDefault()
+                                                                            // O ano é o da DRE exibida (pode ser a anterior enquanto a nova carrega).
+                                                                            setEffectsTarget({
+                                                                                month: monthOf(data.year, column.firstMonth - 1),
+                                                                                line: item.line,
+                                                                                title: `${label} · ${monthLabels[column.firstMonth - 1]}/${data.year}`,
+                                                                            })
+                                                                        }}
+                                                                    >
+                                                                        {formatExactDecimalCell(value)}
+                                                                    </a>
+                                                                ) : (
+                                                                    formatExactDecimalCell(value)
+                                                                )}
+                                                            </td>
+                                                        )
+                                                    })}
 
-                                                {monthIndexes.map((index) => {
-                                                    const value = reports[index]?.subtotals[item.subtotal]
+                                                    <SummaryCells row={line.row} />
+                                                </tr>
 
-                                                    return (
-                                                        <td
-                                                            key={index}
-                                                            className={amountClass(value)}
+                                                {open[lineKey]
+                                                    ? line.categories.map((category) => (
+                                                        <tr
+                                                            key={category.categoryId}
+                                                            className="sub"
                                                         >
-                                                            {value !== undefined
-                                                                ? formatExactDecimalCell(value)
-                                                                : months[index].isPending ? "…" : "—"}
-                                                        </td>
-                                                    )
-                                                })}
-
-                                                <PendingCells count={PENDING_COLUMNS} medAt={1} />
-                                            </tr>
+                                                            <td style={{ paddingLeft: item.sub ? 52 : 40 }}>
+                                                                {category.code ? `${category.code} ${category.name}` : category.name}
+                                                            </td>
+                                                            {category.row.values.map((value, index) => (
+                                                                <td
+                                                                    key={index}
+                                                                    className={amountClass(value)}
+                                                                >
+                                                                    {formatExactDecimalCell(value)}
+                                                                </td>
+                                                            ))}
+                                                            <SummaryCells row={category.row} />
+                                                        </tr>
+                                                    ))
+                                                    : null}
+                                            </Fragment>
                                         )
                                     }
 
-                                    if (item.kind === "margin") {
+                                    if (item.type === "subtotal" || item.type === "group") {
+                                        const row = item.type === "subtotal" ? data.subtotals[item.subtotal] : data[item.group]
+
                                         return (
                                             <tr
                                                 key={item.label}
-                                                className="sub"
+                                                className={item.type === "subtotal" ? "tot" : "grp"}
                                             >
-                                                <td style={{ fontStyle: "italic", color: "var(--blue)" }}>
-                                                    {item.label}
-                                                </td>
-                                                <PendingCells count={monthIndexes.length + PENDING_COLUMNS - 1} medAt={monthIndexes.length + 1} />
-                                                <td />
+                                                <td>{item.label}</td>
+                                                {row.values.map((value, index) => (
+                                                    <td
+                                                        key={index}
+                                                        className={amountClass(value)}
+                                                    >
+                                                        {formatExactDecimalCell(value)}
+                                                    </td>
+                                                ))}
+                                                <SummaryCells row={row} />
                                             </tr>
                                         )
                                     }
@@ -420,19 +430,17 @@ export function OperationalDrePage() {
                                     return (
                                         <tr
                                             key={item.label}
-                                            className="grp"
+                                            className="sub"
                                         >
-                                            <td>{item.label}</td>
-                                            <PendingCells count={monthIndexes.length + PENDING_COLUMNS} medAt={monthIndexes.length + 1} />
+                                            <td style={{ fontStyle: "italic", color: "var(--blue)" }}>
+                                                {item.label}
+                                            </td>
+                                            <MarginCells margin={data.margins[item.margin]} />
                                         </tr>
                                     )
                                 })}
                             </tbody>
                         </table>
-
-                        {months.every((month) => month.isPending) ? (
-                            <div className="empty">Carregando…</div>
-                        ) : null}
                     </div>
                 )}
             </div>

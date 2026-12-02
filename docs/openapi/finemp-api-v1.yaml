@@ -1589,6 +1589,82 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+  /api/companies/{companyId}/financial-reports/operational-dre/statement:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+    get:
+      tags: [Financial reports]
+      operationId: getOperationalDreStatement
+      summary: DRE operacional do período pronta para exibição (#666).
+      description: >-
+        Condicional a FINEMP_FINANCE_OPERATIONAL_DRE_ENABLED; exige FINANCIAL_ENTRY_VIEW ou
+        FINANCIAL_ENTRY_MANAGE. Mesmos efeitos F06 e subtotais F07 da DRE mensal, agregados por
+        coluna (mês, trimestre civil recortado pelo período ou período inteiro). Total = soma;
+        média = total ÷ meses do período (2 casas HALF_UP); AV% e margens = valor × 100 ÷
+        receita líquida (1 casa HALF_UP; null com base zero), a mesma regra das margens da
+        Apresentação. Cada linha abre por categoria de origem do efeito. Cobertura parcial:
+        FINANCIAL_ENTRIES; não é a DRE contábil do Questor.
+      parameters:
+        - {name: year, in: query, required: true, schema: {type: integer, minimum: 1, maximum: 9999}}
+        - {name: fromMonth, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 12, default: 1}}
+        - {name: toMonth, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 12, default: 12}}
+        - {name: view, in: query, required: false, schema: {type: string, enum: [MONTH, QUARTER, YEAR], default: MONTH}}
+      responses:
+        '200':
+          description: DRE do período sem cache, decimais exatos em texto.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [year, fromMonth, toMonth, view, partial, coverage, columns, lines, subtotals, operatingExpenses, financialResult, margins]
+                properties:
+                  year: {type: integer}
+                  fromMonth: {type: integer}
+                  toMonth: {type: integer}
+                  view: {type: string, enum: [MONTH, QUARTER, YEAR]}
+                  partial: {type: boolean}
+                  coverage: {type: array, items: {type: string}}
+                  columns:
+                    type: array
+                    items: {type: object, required: [firstMonth, lastMonth], properties: {firstMonth: {type: integer}, lastMonth: {type: integer}}}
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      required: [line, row, categories]
+                      properties:
+                        line: {type: string, enum: [REC, DED, CUS, DCOM, DADM, DPES, DTRI, OUT, DEP, RFIN, DFIN, IR]}
+                        row: {$ref: '#/components/schemas/DreStatementRow'}
+                        categories:
+                          type: array
+                          items:
+                            type: object
+                            required: [categoryId, code, name, row]
+                            properties:
+                              categoryId: {type: string, format: uuid}
+                              code: {type: string}
+                              name: {type: string}
+                              row: {$ref: '#/components/schemas/DreStatementRow'}
+                  subtotals:
+                    type: object
+                    properties:
+                      netRevenue: {$ref: '#/components/schemas/DreStatementRow'}
+                      grossProfit: {$ref: '#/components/schemas/DreStatementRow'}
+                      ebitda: {$ref: '#/components/schemas/DreStatementRow'}
+                      ebit: {$ref: '#/components/schemas/DreStatementRow'}
+                      profitBeforeTax: {$ref: '#/components/schemas/DreStatementRow'}
+                      netResult: {$ref: '#/components/schemas/DreStatementRow'}
+                  operatingExpenses: {$ref: '#/components/schemas/DreStatementRow'}
+                  financialResult: {$ref: '#/components/schemas/DreStatementRow'}
+                  margins:
+                    type: object
+                    properties:
+                      gross: {$ref: '#/components/schemas/DreStatementMargin'}
+                      ebitda: {$ref: '#/components/schemas/DreStatementMargin'}
+                      net: {$ref: '#/components/schemas/DreStatementMargin'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /api/companies/{companyId}/financial-reports/operational-dre/effects:
     parameters:
       - $ref: '#/components/parameters/CompanyId'
@@ -4287,6 +4363,20 @@ components:
     NotFound:
       description: Recurso não encontrado dentro do escopo autorizado.
   schemas:
+    DreStatementRow:
+      type: object
+      required: [values, total, average]
+      properties:
+        values: {type: array, items: {type: string}}
+        total: {type: string}
+        average: {type: string}
+        verticalPercent: {type: string, nullable: true, description: AV% sobre a receita líquida do período; null com base zero.}
+    DreStatementMargin:
+      type: object
+      required: [values]
+      properties:
+        values: {type: array, items: {type: string, nullable: true}}
+        total: {type: string, nullable: true}
     CashFlowStatementRow:
       type: object
       required: [values, total]
