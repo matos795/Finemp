@@ -41,6 +41,25 @@ class ConnectorManagerLogSummaryReaderTest {
     }
 
     @Test
+    void recognizesNewUtf8MarkerAfterLegacyBytesWhenSeparatedByANewlineBoundary() throws Exception {
+        byte[] legacy = new byte[] {
+                '[', 0, 'o', 0, 'l', 0, 'd', 0, ']', 0, '\r', 0, '\n', 0
+        };
+        byte[] boundaryAndMarker = "\n[2026-12-02T10:30:00] runtime-start\n"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] content = new byte[legacy.length + boundaryAndMarker.length];
+        System.arraycopy(legacy, 0, content, 0, legacy.length);
+        System.arraycopy(boundaryAndMarker, 0, content, legacy.length, boundaryAndMarker.length);
+        Files.write(directory.resolve("connector-20261202.log"), content);
+
+        var summary = new ConnectorManagerLogSummaryReader(directory).read();
+
+        assertThat(summary.available()).isTrue();
+        assertThat(summary.state()).isEqualTo(ConnectorManagerLogSummary.State.STARTED);
+        assertThat(summary.observedAt()).isEqualTo("2026-12-02T10:30:00");
+    }
+
+    @Test
     void recognizesWrapperFailureAndIgnoresUnexpectedOrMisleadingLines() throws Exception {
         Files.writeString(directory.resolve("connector-20261202.log"), """
                 runtime-failed
