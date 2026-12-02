@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { ApiError } from "../../../lib/api/api-client"
 import { syncFailureLabel } from "../../../lib/sync/sync-failure-label"
 import {
+    cancelSyncRun,
     listSyncRuns,
     requestInitialSyncRun,
     type AccountingSource,
@@ -26,7 +27,7 @@ function describeSyncError(error: unknown) {
 
 function statusLabel(status: SyncRun["status"]) {
     switch (status) {
-        case "REQUESTED": return "Solicitada"
+        case "REQUESTED": return "Aguardando Connector"
         case "RUNNING": return "Em execução"
         case "SUCCEEDED": return "Concluída"
         case "FAILED": return "Falhou"
@@ -87,6 +88,26 @@ export function ConnectorSyncControl({
             active = false
         }
     }, [source.id])
+
+    useEffect(() => {
+        if (!activeRun) return
+
+        let active = true
+        const interval = window.setInterval(() => {
+            void listSyncRuns(source.id)
+                .then((page) => {
+                    if (active) setRuns(page.items)
+                })
+                .catch((caught) => {
+                    if (active) setError(describeSyncError(caught))
+                })
+        }, 3000)
+
+        return () => {
+            active = false
+            window.clearInterval(interval)
+        }
+    }, [source.id, activeRun])
 
     async function run(action: () => Promise<void>) {
         setBusy(true)
@@ -185,6 +206,7 @@ export function ConnectorSyncControl({
                             <th>Lidos</th>
                             <th>Importados</th>
                             <th>Ignorados</th>
+                            <th>Ações</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -203,6 +225,22 @@ export function ConnectorSyncControl({
                                 <td>{syncRun.readCount ?? "—"}</td>
                                 <td>{syncRun.importedCount ?? "—"}</td>
                                 <td>{syncRun.skippedCount ?? "—"}</td>
+                                <td>
+                                    {syncRun.status === "REQUESTED" ? (
+                                        <button
+                                            type="button"
+                                            className="btn sec sm"
+                                            disabled={disabled || busy}
+                                            onClick={() => void run(async () => {
+                                                await cancelSyncRun(source.id, syncRun.id)
+                                                await refresh()
+                                                setMessage("Sincronização cancelada.")
+                                            })}
+                                        >
+                                            Cancelar
+                                        </button>
+                                    ) : "—"}
+                                </td>
                             </tr>
                         ))}
                     </tbody>

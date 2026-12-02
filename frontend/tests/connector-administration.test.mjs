@@ -2,6 +2,7 @@ import { test, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import {
+  cancelSyncRun,
   createAccountingSource,
   issueConnectorCredential,
   listAccountingSources,
@@ -159,6 +160,7 @@ test("connector administration API stays scoped to firm hierarchy and source", a
     "2026-07-01",
     "2026-07-01",
   )
+  await cancelSyncRun("source-1", "run-1")
   await createAccountingSource("firm-1", "client-1", "company-1", "synthetic-source")
   await updateAccountingSourceExternalReference(
     "firm-1",
@@ -197,6 +199,11 @@ test("connector administration API stays scoped to firm hierarchy and source", a
     new Headers(syncRequest.options.headers).get("Idempotency-Key"),
     "00000000-0000-4000-8000-000000000001",
   )
+
+  const syncCancel = writes.find((call) =>
+    String(call.path).endsWith("/accounting-sources/source-1/sync-runs/run-1"),
+  )
+  assert.equal(syncCancel.options.method, "DELETE")
 
   const sourceCreate = writes.find((call) =>
     String(call.path).includes("/accounting-sources") &&
@@ -301,6 +308,12 @@ test("connector sync control exposes only the currently supported initial mode",
   assert.match(section, /type="date"/)
   assert.match(section, /startDate <= endDate/)
   assert.match(section, /Sincronizar agora/)
+  assert.match(section, /Aguardando Connector/)
+  assert.match(section, /cancelSyncRun\(source\.id, syncRun\.id\)/)
+  assert.match(section, /window\.setInterval/)
+  assert.match(section, /window\.clearInterval/)
+  assert.match(section, /syncRun\.status === "REQUESTED"/)
+  assert.match(section, />\s*Cancelar\s*</)
   assert.match(section, /Nesta fase, apenas o modo inicial está suportado/)
   assert.doesNotMatch(section, /mode:\s*"INCREMENTAL"|mode:\s*"RECONCILIATION"/)
   assert.doesNotMatch(section, /localStorage|sessionStorage|console\.(?:log|info|warn|error)/)
