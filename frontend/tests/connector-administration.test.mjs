@@ -283,7 +283,7 @@ test("connector UI never asks for ERP credentials and exposes only safe machine 
   assert.match(section, /Não é CNPJ nem senha/)
   assert.match(section, /não é usuário ou senha do Questor\/Firebird/)
   assert.match(section, /Não instale outro Connector/)
-  assert.match(section, /adicion.*novo perfil/i)
+  assert.match(section, /Adicionar empresa/i)
   assert.match(section, /ConnectorSyncControl/)
   assert.match(section, /key=\{selectedSource\.id\}/)
   assert.doesNotMatch(section, /type="password"/)
