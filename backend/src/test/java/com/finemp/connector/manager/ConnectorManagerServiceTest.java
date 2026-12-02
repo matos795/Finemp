@@ -626,6 +626,130 @@ class ConnectorManagerServiceTest {
     }
 
     @Test
+    void addDedicatedConnectionProfilePreservesRunningStateAndNeverReturnsSecrets() throws Exception {
+        installedRuntime();
+        var templateSource = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var newSource = java.util.UUID.fromString("22222222-2222-2222-2222-222222222222");
+        writeInstalledProfile(templateSource);
+
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+
+        var connectionInstaller = new FakeConnectionProfileInstaller();
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable(),
+                connectionInstaller,
+                new ConnectorManagerCredentialTargetResolver(),
+                ConnectorManagerCredentialUpdater.unavailable());
+
+        String token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        String jdbcUrl = "jdbc:firebirdsql://localhost:3050/synthetic.fdb";
+        String jdbcUser = "synthetic-user";
+        String jdbcPassword = "synthetic-password";
+
+        var result = service.addConnectionProfile(
+                new ConnectorManagerAddConnectionProfileRequest(
+                        newSource,
+                        templateSource,
+                        token,
+                        jdbcUrl,
+                        jdbcUser,
+                        jdbcPassword));
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.message()).isEqualTo(
+                "Empresa adicionada com nova conexão Firebird e runtime em execução.");
+        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
+        assertThat(connectionInstaller.changes).singleElement().satisfies(change -> {
+            assertThat(change.sourceId()).isEqualTo(newSource);
+            assertThat(change.secrets().values()).contains(
+                    token,
+                    jdbcUrl,
+                    jdbcUser,
+                    jdbcPassword);
+            assertThat(change.propertiesContent()).doesNotContain(
+                    token,
+                    jdbcUrl,
+                    jdbcUser,
+                    jdbcPassword);
+            assertThat(change.toString()).doesNotContain(
+                    token,
+                    jdbcUrl,
+                    jdbcUser,
+                    jdbcPassword);
+        });
+        assertThat(result.toString()).doesNotContain(
+                token,
+                jdbcUrl,
+                jdbcUser,
+                jdbcPassword);
+    }
+
+    @Test
+    void dedicatedConnectionFailureReportsRollbackWithoutEchoingPrivateDiagnostics() throws Exception {
+        installedRuntime();
+        var templateSource = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        writeInstalledProfile(templateSource);
+
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+
+        var connectionInstaller = new FakeConnectionProfileInstaller();
+        connectionInstaller.result = new ConnectorManagerProcessInvoker.Result(
+                3,
+                "private JDBC output",
+                "password=synthetic-private");
+
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable(),
+                connectionInstaller,
+                new ConnectorManagerCredentialTargetResolver(),
+                ConnectorManagerCredentialUpdater.unavailable());
+
+        var result = service.addConnectionProfile(
+                new ConnectorManagerAddConnectionProfileRequest(
+                        java.util.UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                        templateSource,
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                        "jdbc:firebirdsql://localhost:3050/synthetic.fdb",
+                        "synthetic-user",
+                        "synthetic-password"));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).contains("preservada ou restaurada");
+        assertThat(result.toString()).doesNotContain(
+                "private JDBC output",
+                "password=synthetic-private",
+                "synthetic-password");
+    }
+
+    @Test
     void updateCredentialUsesOnlyTheConfiguredSourceSecretAndKeepsRuntimeRunning() throws Exception {
         installedRuntime();
         var source = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -792,6 +916,20 @@ class ConnectorManagerServiceTest {
                 String connectorCredential) {
             targets.add(target);
             secrets.add(connectorCredential);
+            return result;
+        }
+    }
+
+    private static final class FakeConnectionProfileInstaller
+            implements ConnectorManagerConnectionProfileInstaller {
+        final List<ConnectorManagerProfileEditor.ConnectionProfileChange> changes = new ArrayList<>();
+        ConnectorManagerProcessInvoker.Result result =
+                new ConnectorManagerProcessInvoker.Result(0, "", "");
+
+        @Override
+        public ConnectorManagerProcessInvoker.Result install(
+                ConnectorManagerProfileEditor.ConnectionProfileChange change) {
+            changes.add(change);
             return result;
         }
     }

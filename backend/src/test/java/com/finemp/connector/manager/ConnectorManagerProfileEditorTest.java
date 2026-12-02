@@ -339,4 +339,135 @@ class ConnectorManagerProfileEditorTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(Files.readString(config)).isEqualTo(original);
     }
+
+    @Test
+    void shouldCreateDedicatedFirebirdReferencesWithoutPersistingConnectionSecrets() throws Exception {
+        var templateSource = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        var newSource = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        var config = directory.resolve("connector-dedicated.properties");
+        Files.writeString(config, """
+                version=1
+                profiles=finemp
+                profile.finemp.source-id=11111111-1111-1111-1111-111111111111
+                profile.finemp.origin=https://app.finemp.com.br
+                profile.finemp.credential-env=FINEMP_CONNECTOR_TOKEN
+                profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL
+                profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
+                profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
+                profile.finemp.identity-table=ESTAB
+                profile.finemp.identity-code-column=CODIGOEMPRESA
+                profile.finemp.identity-cnpj-column=CNPJ
+                profile.finemp.identity-establishment-column=CODIGOESTAB
+                profile.finemp.identity-establishment-value=1
+                profile.finemp.max-records=25000
+                profile.finemp.read-seconds=120
+                profile.finemp.query-seconds=30
+                profile.finemp.http-seconds=20
+                """);
+
+        String token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        String jdbcUrl = "jdbc:firebirdsql://localhost:3050/synthetic.fdb";
+        String jdbcUser = "synthetic-user";
+        String jdbcPassword = "synthetic-password";
+
+        var change = new ConnectorManagerProfileEditor().prepareNewConnection(
+                config,
+                new ConnectorManagerAddConnectionProfileRequest(
+                        newSource,
+                        templateSource,
+                        token,
+                        jdbcUrl,
+                        jdbcUser,
+                        jdbcPassword));
+
+        assertThat(change.sourceId()).isEqualTo(newSource);
+        assertThat(change.secrets()).hasSize(4);
+        assertThat(change.secrets().values()).containsExactlyInAnyOrder(
+                token,
+                jdbcUrl,
+                jdbcUser,
+                jdbcPassword);
+
+        assertThat(change.propertiesContent())
+                .contains(
+                        "profile.p222222222222.source-id=" + newSource,
+                        "profile.p222222222222.origin=https\\://app.finemp.com.br",
+                        "profile.p222222222222.credential-env=FINEMP_CONNECTOR_PROFILE_2222222222222222_TOKEN",
+                        "profile.p222222222222.jdbc-url-env=FINEMP_CONNECTOR_PROFILE_2222222222222222_JDBC_URL",
+                        "profile.p222222222222.jdbc-user-env=FINEMP_CONNECTOR_PROFILE_2222222222222222_JDBC_USER",
+                        "profile.p222222222222.jdbc-password-env=FINEMP_CONNECTOR_PROFILE_2222222222222222_JDBC_PASSWORD",
+                        "profile.p222222222222.identity-table=ESTAB",
+                        "profile.p222222222222.identity-code-column=CODIGOEMPRESA",
+                        "profile.p222222222222.identity-cnpj-column=CNPJ")
+                .doesNotContain(
+                        token,
+                        jdbcUrl,
+                        jdbcUser,
+                        jdbcPassword);
+
+        assertThat(change.toString())
+                .contains("secrets=redacted")
+                .doesNotContain(token, jdbcUrl, jdbcUser, jdbcPassword);
+    }
+
+    @Test
+    void shouldRejectDedicatedConnectionSecretReferenceCollision() throws Exception {
+        var config = directory.resolve("connector-dedicated-collision.properties");
+        Files.writeString(config, """
+                version=1
+                profiles=finemp
+                profile.finemp.source-id=11111111-1111-1111-1111-111111111111
+                profile.finemp.origin=https://app.finemp.com.br
+                profile.finemp.credential-env=FINEMP_CONNECTOR_PROFILE_2222222222222222_JDBC_PASSWORD
+                profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL
+                profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
+                profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
+                profile.finemp.identity-table=ESTAB
+                profile.finemp.identity-code-column=CODIGOEMPRESA
+                profile.finemp.identity-cnpj-column=CNPJ
+                """);
+
+        assertThatThrownBy(() -> new ConnectorManagerProfileEditor().prepareNewConnection(
+                config,
+                new ConnectorManagerAddConnectionProfileRequest(
+                        UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                        UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                        "jdbc:firebirdsql://localhost:3050/synthetic.fdb",
+                        "synthetic-user",
+                        "synthetic-password")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("secret reference");
+    }
+
+
+    @Test
+    void shouldAllowSecretValuesThatCoincideWithOrdinaryConfigurationText() throws Exception {
+        var config = directory.resolve("connector-coincidental-text.properties");
+        Files.writeString(config, """
+                version=1
+                profiles=finemp
+                profile.finemp.source-id=11111111-1111-1111-1111-111111111111
+                profile.finemp.origin=https://app.finemp.com.br
+                profile.finemp.credential-env=FINEMP_CONNECTOR_TOKEN
+                profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL
+                profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
+                profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
+                profile.finemp.identity-table=ESTAB
+                profile.finemp.identity-code-column=CODIGOEMPRESA
+                profile.finemp.identity-cnpj-column=CNPJ
+                """);
+
+        assertThatCode(() -> new ConnectorManagerProfileEditor().prepareNewConnection(
+                config,
+                new ConnectorManagerAddConnectionProfileRequest(
+                        UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                        UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                        "jdbc:firebirdsql://localhost:3050/synthetic.fdb",
+                        "profile",
+                        "11111111")))
+                .doesNotThrowAnyException();
+    }
+
 }

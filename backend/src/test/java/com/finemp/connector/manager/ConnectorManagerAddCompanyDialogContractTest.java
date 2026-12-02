@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 class ConnectorManagerAddCompanyDialogContractTest {
 
     @Test
-    void dialogKeepsOperatorFlowFocusedOnSourceCredentialAndExistingConnection() throws Exception {
+    void dialogSupportsExistingOrDedicatedFirebirdConnectionWithoutRequestingCompanyIdentity() throws Exception {
         String dialog = Files.readString(Path.of(
                 "src/main/java/com/finemp/connector/manager/ConnectorManagerAddCompanyDialog.java"));
         String frame = Files.readString(Path.of(
@@ -18,14 +18,20 @@ class ConnectorManagerAddCompanyDialogContractTest {
         assertThat(dialog)
                 .contains(
                         "ID da fonte FINEMP",
-                        "Usar conexão desta fonte",
+                        "Usar conexão existente",
+                        "Configurar nova conexão Firebird",
+                        "Fonte modelo",
                         "Credencial do Connector",
-                        "Não informe CODIGOEMPRESA, CNPJ ou senha do Questor aqui.",
-                        "Validando e adicionando a empresa")
+                        "Endereço JDBC Firebird",
+                        "Usuário Firebird",
+                        "Senha Firebird",
+                        "cofre DPAPI",
+                        "CODIGOEMPRESA e CNPJ vêm da fonte autenticada no FINEMP",
+                        "service.addProfile(request)",
+                        "service.addConnectionProfile(request)")
                 .doesNotContain(
-                        "JDBC URL:",
-                        "Caminho FDB:",
-                        "Senha Firebird:");
+                        "CNPJ:",
+                        "CODIGOEMPRESA:");
 
         assertThat(frame)
                 .contains(

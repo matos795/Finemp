@@ -64,6 +64,28 @@ class FinempConnectorClientTest {
         String invalidWork=tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(work).replace("\"attemptNumber\":1","\"attemptNumber\":0");
         assertThatThrownBy(()->codec.work(invalidWork.getBytes(StandardCharsets.UTF_8),source)).hasMessage("Connector client: PROTOCOL");
     }
+    @Test void shouldDecodeOptionalSourceIdentityContextWithoutBreakingLegacySession() {
+        UUID companyId=UUID.randomUUID();
+        String legacy=session(source);
+        var legacyDecoded=codec.session(legacy.getBytes(StandardCharsets.UTF_8),source);
+        assertThat(legacyDecoded.companyId()).isNull();
+        assertThat(legacyDecoded.sourceType()).isNull();
+        assertThat(legacyDecoded.externalCompanyReference()).isNull();
+        assertThat(legacyDecoded.expectedCompanyCnpj()).isNull();
+
+        String enriched=legacy.substring(0,legacy.length()-1)
+                + ",\"companyId\":\"" + companyId
+                + "\",\"sourceType\":\"QUESTOR\""
+                + ",\"externalCompanyReference\":\"57\""
+                + ",\"expectedCompanyCnpj\":\"57575757000157\"}";
+        var decoded=codec.session(enriched.getBytes(StandardCharsets.UTF_8),source);
+
+        assertThat(decoded.companyId()).isEqualTo(companyId);
+        assertThat(decoded.sourceType()).isEqualTo(AccountingSourceType.QUESTOR);
+        assertThat(decoded.externalCompanyReference()).isEqualTo("57");
+        assertThat(decoded.expectedCompanyCnpj()).isEqualTo("57575757000157");
+    }
+
     @Test void shouldResolveLostCompleteResponseThroughReceiptWithoutReplayingThePost() {
         var transport=mock(ConnectorHttpsTransport.class);var client=new FinempConnectorClient(transport,source,25000);
         when(transport.exchange(eq("POST"),eq(path("complete")),any())).thenThrow(new ConnectorClientException(ConnectorClientException.Kind.TIMEOUT));

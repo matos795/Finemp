@@ -17,8 +17,8 @@ final class ConnectorLocalProfile implements AutoCloseable {
         validateSecrets(profile,secrets);ConnectorProfileLock lock=null;ConnectorHttpsTransport transport=null;ConnectorAgentCycle cycle=null;
         try {
             lock=ConnectorProfileLock.acquire(directory,profile.sourceId());
-            transport=new ConnectorHttpsTransport(profile.origin(),()->token(profile,secrets),Duration.ofSeconds(profile.httpSeconds()));
-            var provider=new QuestorConnectionProvider(()->connection(profile,secrets));
+            transport=new ConnectorHttpsTransport(profile.origin(),()->connectorToken(profile,secrets),Duration.ofSeconds(profile.httpSeconds()));
+            var provider=new QuestorConnectionProvider(()->connectionProperties(profile,secrets));
             var reader=questorReader(profile,provider);
             var canonicalV2Reader=questorV2Reader(profile,provider);
             cycle=new ConnectorAgentCycle(
@@ -34,7 +34,7 @@ final class ConnectorLocalProfile implements AutoCloseable {
         }
     }
     static void validateSecrets(ConnectorLocalConfiguration.Profile profile,ConnectorSecretSource secrets){
-        if(profile==null||secrets==null)throw invalid();token(profile,secrets);connection(profile,secrets);
+        if(profile==null||secrets==null)throw invalid();connectorToken(profile,secrets);connectionProperties(profile,secrets);
     }
     static VerifiedQuestorSnapshotReader questorReader(ConnectorLocalConfiguration.Profile profile,QuestorConnectionProvider provider){
         var identities=new FirebirdQuestorCompanyIdentityReader(provider,profile.identity(),profile.querySeconds());
@@ -53,10 +53,10 @@ final class ConnectorLocalProfile implements AutoCloseable {
                 profile.maxRecords(),
                 profile.querySeconds());
     }
-    private static String token(ConnectorLocalConfiguration.Profile profile,ConnectorSecretSource secrets){
+    static String connectorToken(ConnectorLocalConfiguration.Profile profile,ConnectorSecretSource secrets){
         String value=secret(secrets,profile.credentialEnv(),43);if(!value.matches("[A-Za-z0-9_-]{43}"))throw invalid();return value;
     }
-    private static QuestorConnectionProperties connection(ConnectorLocalConfiguration.Profile profile,ConnectorSecretSource secrets){
+    static QuestorConnectionProperties connectionProperties(ConnectorLocalConfiguration.Profile profile,ConnectorSecretSource secrets){
         var url=secret(secrets,profile.jdbcUrlEnv(),2048);if(!url.startsWith("jdbc:firebirdsql:"))throw invalid();
         return new QuestorConnectionProperties(url,secret(secrets,profile.jdbcUserEnv(),256),secret(secrets,profile.jdbcPasswordEnv(),4096));
     }
