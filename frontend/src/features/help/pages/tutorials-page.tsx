@@ -1,59 +1,61 @@
-const tutorials = [
-    {
-        title: "Preparar uma empresa para o primeiro lançamento",
-        steps: [
-            "Confirme que existe pelo menos uma conta bancária.",
-            "Abra Plano de contas e aplique/crie as categorias necessárias.",
-            "Abra Lançamentos e registre a receita ou despesa com competência e vencimento.",
-        ],
-    },
-    {
-        title: "Registrar pagamento ou recebimento",
-        steps: [
-            "Abra Pagar e receber ou o lançamento desejado.",
-            "Escolha a ação de baixa.",
-            "Informe os dados solicitados e confirme.",
-            "Confira Painel, Contas e saldos e os relatórios após a operação.",
-        ],
-    },
-    {
-        title: "Estornar uma baixa",
-        steps: [
-            "Abra o lançamento já realizado.",
-            "Use a ação de estorno.",
-            "Confirme que o período está aberto e finalize o comando.",
-            "Confira se o título voltou ao estado anterior e se os saldos foram revertidos.",
-        ],
-    },
-    {
-        title: "Conciliar um extrato",
-        steps: [
-            "Importe ou abra os movimentos em Extratos e conciliação.",
-            "Para um movimento com título existente, escolha Conciliar.",
-            "Para um fato ainda não registrado, escolha Criar lançamento.",
-            "Para um movimento que não deve virar financeiro, use Ignorar.",
-        ],
-    },
-]
+import { useNavigate } from "react-router"
+import { useCompanyAccess } from "../../companies/company-access-context"
+import {
+    canOpenTutorial,
+    findGuidedTutorial,
+    tutorialCatalog,
+} from "../tutorials/tutorial-registry"
 
+/**
+ * Catálogo de tutoriais (Ajuda › Tutoriais guiados). Também é o destino do
+ * botão ▶ nas telas que ainda não têm tutorial guiado (#701).
+ */
 export function TutorialsPage() {
+    const navigate = useNavigate()
+    const { hasPermission } = useCompanyAccess()
+
     return (
         <section className="mbox">
             <h1>Tutoriais guiados</h1>
             <p className="help">
-                Passos curtos para executar os fluxos atualmente disponíveis.
+                Passos curtos para executar os fluxos atualmente disponíveis. Em cada tela, o botão ▶ no topo
+                mostra o tutorial dela: ele só destaca e explica, nunca executa nada por você.
             </p>
             <div style={{ display: "grid", gap: 12 }}>
-                {tutorials.map((tutorial) => (
-                    <article className="card" key={tutorial.title}>
-                        <h2>{tutorial.title}</h2>
-                        <ol>
-                            {tutorial.steps.map((step) => (
-                                <li key={step}>{step}</li>
-                            ))}
-                        </ol>
-                    </article>
-                ))}
+                {tutorialCatalog.map((tutorial) => {
+                    const guides = tutorial.guides.flatMap((guide) => {
+                        const guided = findGuidedTutorial(guide.tutorialId)
+                        return guided && canOpenTutorial(guided, hasPermission) ? [{ guide, guided }] : []
+                    })
+
+                    return (
+                        <article className="card" key={tutorial.title}>
+                            <h2>{tutorial.title}</h2>
+                            <ol>
+                                {tutorial.steps.map((step) => (
+                                    <li key={step}>{step}</li>
+                                ))}
+                            </ol>
+                            {guides.length > 0 ? (
+                                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                                    {guides.map(({ guide, guided }) => (
+                                        <button
+                                            key={guide.tutorialId}
+                                            type="button"
+                                            className="btn sec sm"
+                                            aria-label={`Iniciar tutorial: ${guide.label} (${tutorial.title})`}
+                                            onClick={() =>
+                                                navigate(guided.route, { state: { startTutorial: guided.id } })
+                                            }
+                                        >
+                                            ▶ Iniciar tutorial: {guide.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : null}
+                        </article>
+                    )
+                })}
             </div>
         </section>
     )

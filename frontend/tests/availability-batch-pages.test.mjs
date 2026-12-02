@@ -39,7 +39,7 @@ test("help pages describe only published workflows", () => {
     "utf8",
   )
   const tutorials = readFileSync(
-    new URL("../src/features/help/pages/tutorials-page.tsx", import.meta.url),
+    new URL("../src/features/help/tutorials/tutorial-registry.ts", import.meta.url),
     "utf8",
   )
 
