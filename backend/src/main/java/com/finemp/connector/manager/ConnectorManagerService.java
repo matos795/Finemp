@@ -421,12 +421,6 @@ final class ConnectorManagerService {
         var update = updater.update(request);
         var observedStatus = status();
 
-        if (update.exitCode() == 5) {
-            return new ConnectorManagerUpdateResult(
-                    false,
-                    "Selecione o Connector JAR que veio no mesmo pacote deste Connector Manager.",
-                    observedStatus);
-        }
         if (update.exitCode() != 0) {
             return new ConnectorManagerUpdateResult(
                     false,
@@ -438,7 +432,7 @@ final class ConnectorManagerService {
                 && observedStatus.state() != ConnectorManagerStatus.State.RUNNING) {
             return new ConnectorManagerUpdateResult(
                     false,
-                    "O runtime foi atualizado, mas não voltou a executar. Consulte o status local.",
+                    "O JAR foi atualizado, mas o runtime não voltou a executar. Consulte o status local.",
                     observedStatus);
         }
 
@@ -447,7 +441,7 @@ final class ConnectorManagerService {
                 && observedStatus.state() != ConnectorManagerStatus.State.FAILED) {
             return new ConnectorManagerUpdateResult(
                     false,
-                    "O runtime foi atualizado, mas não foi possível confirmar o estado parado.",
+                    "O JAR foi atualizado, mas não foi possível confirmar o estado parado do runtime.",
                     observedStatus);
         }
 
@@ -667,16 +661,44 @@ final class ConnectorManagerService {
                     observedStatus);
         }
 
-        if (existingStatus.state() == ConnectorManagerStatus.State.RUNNING
-                && observedStatus.state() != ConnectorManagerStatus.State.RUNNING) {
+        if (existingStatus.state() == ConnectorManagerStatus.State.RUNNING) {
+            if (observedStatus.state() != ConnectorManagerStatus.State.RUNNING) {
+                return new ConnectorManagerCredentialUpdateResult(
+                        false,
+                        "A credencial foi atualizada, mas o Connector não voltou a executar. Revise o status local.",
+                        observedStatus);
+            }
             return new ConnectorManagerCredentialUpdateResult(
-                    false,
-                    "A credencial foi atualizada, mas o Connector não voltou a executar. Revise o status local.",
+                    true,
+                    "Credencial atualizada e Connector em execução.",
                     observedStatus);
         }
-        if (existingStatus.state() != ConnectorManagerStatus.State.RUNNING
-                && observedStatus.state() != ConnectorManagerStatus.State.STOPPED
-                && observedStatus.state() != ConnectorManagerStatus.State.FAILED) {
+
+        if (existingStatus.state() == ConnectorManagerStatus.State.FAILED) {
+            var recovery = invoker.invoke(List.of(
+                    powershellExecutable,
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy", "Bypass",
+                    "-File", runtimeRoot.resolve(CONTROL).toString(),
+                    "-Action", ConnectorManagerLifecycleAction.START.scriptValue()));
+            var recoveredStatus = status();
+
+            if (recovery.exitCode() != 0
+                    || recoveredStatus.state() != ConnectorManagerStatus.State.RUNNING) {
+                return new ConnectorManagerCredentialUpdateResult(
+                        false,
+                        "A credencial foi atualizada, mas o Connector não voltou a executar. Use Iniciar e revise o status local.",
+                        recoveredStatus);
+            }
+
+            return new ConnectorManagerCredentialUpdateResult(
+                    true,
+                    "Credencial atualizada e Connector recuperado em execução.",
+                    recoveredStatus);
+        }
+
+        if (observedStatus.state() != ConnectorManagerStatus.State.STOPPED) {
             return new ConnectorManagerCredentialUpdateResult(
                     false,
                     "A credencial foi atualizada, mas não foi possível confirmar o estado parado do Connector.",
@@ -685,9 +707,7 @@ final class ConnectorManagerService {
 
         return new ConnectorManagerCredentialUpdateResult(
                 true,
-                existingStatus.state() == ConnectorManagerStatus.State.RUNNING
-                        ? "Credencial atualizada e Connector em execução."
-                        : "Credencial atualizada. O estado parado foi preservado.",
+                "Credencial atualizada. O estado parado foi preservado.",
                 observedStatus);
     }
 
