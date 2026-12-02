@@ -77,7 +77,15 @@ final class ConnectorManagerRuntimeDiagnosticsReader {
     }
 
     private String sha256(Path path) throws Exception {
-        return HexFormat.of().formatHex(
-                MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));
+        var digest = MessageDigest.getInstance("SHA-256");
+        try (var input = Files.newInputStream(path)) {
+            byte[] buffer = new byte[8192];
+            for (int read; (read = input.read(buffer)) >= 0; ) {
+                if (read > 0) {
+                    digest.update(buffer, 0, read);
+                }
+            }
+        }
+        return HexFormat.of().formatHex(digest.digest());
     }
 }
