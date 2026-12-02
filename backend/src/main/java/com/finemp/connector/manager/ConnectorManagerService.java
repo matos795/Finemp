@@ -421,6 +421,12 @@ final class ConnectorManagerService {
         var update = updater.update(request);
         var observedStatus = status();
 
+        if (update.exitCode() == 5) {
+            return new ConnectorManagerUpdateResult(
+                    false,
+                    "Selecione o Connector JAR que veio no mesmo pacote deste Connector Manager.",
+                    observedStatus);
+        }
         if (update.exitCode() != 0) {
             return new ConnectorManagerUpdateResult(
                     false,
@@ -432,7 +438,7 @@ final class ConnectorManagerService {
                 && observedStatus.state() != ConnectorManagerStatus.State.RUNNING) {
             return new ConnectorManagerUpdateResult(
                     false,
-                    "O JAR foi atualizado, mas o runtime não voltou a executar. Consulte o status local.",
+                    "O runtime foi atualizado, mas não voltou a executar. Consulte o status local.",
                     observedStatus);
         }
 
@@ -441,7 +447,7 @@ final class ConnectorManagerService {
                 && observedStatus.state() != ConnectorManagerStatus.State.FAILED) {
             return new ConnectorManagerUpdateResult(
                     false,
-                    "O JAR foi atualizado, mas não foi possível confirmar o estado parado do runtime.",
+                    "O runtime foi atualizado, mas não foi possível confirmar o estado parado.",
                     observedStatus);
         }
 
