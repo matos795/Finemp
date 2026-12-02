@@ -661,11 +661,16 @@ final class ConnectorManagerService {
                     observedStatus);
         }
 
-        if (existingStatus.state() == ConnectorManagerStatus.State.RUNNING
-                && observedStatus.state() != ConnectorManagerStatus.State.RUNNING) {
+        if (existingStatus.state() == ConnectorManagerStatus.State.RUNNING) {
+            if (observedStatus.state() != ConnectorManagerStatus.State.RUNNING) {
+                return new ConnectorManagerCredentialUpdateResult(
+                        false,
+                        "A credencial foi atualizada, mas o Connector não voltou a executar. Revise o status local.",
+                        observedStatus);
+            }
             return new ConnectorManagerCredentialUpdateResult(
-                    false,
-                    "A credencial foi atualizada, mas o Connector não voltou a executar. Revise o status local.",
+                    true,
+                    "Credencial atualizada e Connector em execução.",
                     observedStatus);
         }
 
