@@ -209,6 +209,42 @@ class BankStatementPersistenceIntegrationTest {
         assertThatThrownBy(()->ignores.ignore(actor.getId(),owner.getId(),UUID.randomUUID(),pending.getId(),0L)).isInstanceOf(com.finemp.finance.period.FinancialPeriodClosedException.class);
         assertThat(ignores.ignore(actor.getId(),owner.getId(),command,statement.getId(),0L)).isEqualTo(result);assertThat(statements.findById(pending.getId()).orElseThrow().getStatus()).isEqualTo(StatementStatus.PENDING);
     }
+    @Test void ignoreReversalReturnsToPendingIdempotentlyWithAuditAndTheSameGuards()throws Exception{
+        var statement=save(owner,bank,value("-1","Synthetic reversal","reversal"));
+        var ignored=ignores.ignore(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),0L);
+        var command=UUID.randomUUID();
+        var result=ignores.reverse(actor.getId(),owner.getId(),command,statement.getId(),ignored.version());
+        assertThat(result.version()).isEqualTo(ignored.version()+1);
+        assertThat(statements.findById(statement.getId()).orElseThrow().getStatus()).isEqualTo(StatementStatus.PENDING);
+        // Mesma chave e mesmo corpo: mesmo recibo; corpo diferente: conflito de idempotência.
+        assertThat(ignores.reverse(actor.getId(),owner.getId(),command,statement.getId(),ignored.version())).isEqualTo(result);
+        assertThatThrownBy(()->ignores.reverse(actor.getId(),owner.getId(),command,statement.getId(),0L)).isInstanceOf(StatementActionConflictException.class);
+        // Já pendente: estado inválido; versão desatualizada: conflito.
+        assertThatThrownBy(()->ignores.reverse(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),result.version())).isInstanceOf(StatementActionConflictException.class);
+        var again=ignores.ignore(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),result.version());
+        assertThatThrownBy(()->ignores.reverse(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),result.version())).isInstanceOf(StatementActionConflictException.class);
+        // Conciliado nunca volta por este comando.
+        var linked=save(owner,bank,value("-3","Synthetic linked reversal","linked-reversal"));jdbc.update("UPDATE financial_bank_statement_items SET status='RECONCILED',linked_entry_id=? WHERE id=?",entry.getId(),linked.getId());
+        assertThatThrownBy(()->ignores.reverse(actor.getId(),owner.getId(),UUID.randomUUID(),linked.getId(),0L)).isInstanceOf(StatementActionConflictException.class);
+        assertThatThrownBy(()->ignores.reverse(actor.getId(),other.getId(),UUID.randomUUID(),statement.getId(),again.version())).isInstanceOf(OrganizationAccessDeniedException.class);
+        var foreign=save(other,foreignBank,value("-1","Synthetic foreign reversal","foreign-reversal"));
+        assertThatThrownBy(()->ignores.reverse(actor.getId(),owner.getId(),UUID.randomUUID(),foreign.getId(),0L)).isInstanceOf(SaasResourceNotFoundException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM access_audit_events WHERE company_id=? AND action='FINANCIAL_STATEMENT_IGNORE_REVERSED'",Long.class,owner.getId())).isEqualTo(1);
+        // Período fechado também bloqueia a reversão.
+        jdbc.update("INSERT INTO financial_periods(id,company_id,period,closed,version,updated_by,updated_at) VALUES(?,?,'2026-07',true,0,?,now())",UUID.randomUUID(),owner.getId(),actor.getId());
+        assertThatThrownBy(()->ignores.reverse(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),again.version())).isInstanceOf(com.finemp.finance.period.FinancialPeriodClosedException.class);
+        jdbc.update("DELETE FROM financial_periods WHERE company_id=?",owner.getId());
+        var route="/api/companies/"+owner.getId()+"/statement-items/"+statement.getId()+"/ignore-reversals";
+        var principal=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(new com.finemp.security.UserAccountPrincipal(actor));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(route).with(principal).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                .header("Idempotency-Key",UUID.randomUUID().toString()).contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"expectedVersion\":"+again.version()+"}"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.version").value(again.version()+1));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(route).with(principal).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                .header("Idempotency-Key",UUID.randomUUID().toString()).contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"expectedVersion\":"+(again.version()+1)+"}"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isConflict())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value("INVALID_STATE"));
+    }
     @Test void ignoreRejectsAlreadyReconciledAndForeignItems(){
         var statement=save(owner,bank,value("-1","Synthetic linked","linked-ignore"));jdbc.update("UPDATE financial_bank_statement_items SET status='RECONCILED',linked_entry_id=? WHERE id=?",entry.getId(),statement.getId());
         assertThatThrownBy(()->ignores.ignore(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),0L)).isInstanceOf(StatementActionConflictException.class);

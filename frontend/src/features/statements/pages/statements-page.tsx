@@ -199,9 +199,10 @@ function StatementsCompanyPage() {
     const counts =
         useStatementItemCounts(companyId, bankId, period)
 
+    // Conciliar/ignorar tira o item de "Pendentes"; voltar para pendente tira de "Ignorados" (#670).
     function handleStatementResolved() {
         if (
-            status === "PENDING" &&
+            (status === "PENDING" || status === "IGNORED") &&
             page > 0 &&
             items.data?.items.length === 1
         ) {

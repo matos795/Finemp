@@ -187,6 +187,28 @@ export async function ignoreStatementItem(
     )
 }
 
+/**
+ * `POST …/statement-items/{statementId}/ignore-reversals` (#670): volta para
+ * pendente um movimento ignorado, com a versão atual. Não toca em conciliações.
+ */
+export async function restoreIgnoredStatementItem(
+    companyId: string,
+    statementId: string,
+    expectedVersion: number,
+    idempotencyKey: string,
+): Promise<StatementIgnoreReceipt> {
+    return apiRequest<StatementIgnoreReceipt>(
+        `/api/companies/${encodeURIComponent(companyId)}/statement-items/${encodeURIComponent(statementId)}/ignore-reversals`,
+        {
+            method: "POST",
+            headers: {
+                "Idempotency-Key": idempotencyKey,
+            },
+            body: JSON.stringify({ expectedVersion }),
+        },
+    )
+}
+
 export async function reconcileStatementItem(
     companyId: string,
     statementId: string,
