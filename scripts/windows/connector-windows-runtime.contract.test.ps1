@@ -311,7 +311,8 @@ $updaterRequired = @(
     'Test-SameFile $jarBackup $currentJar',
     'Test-SameFile $runnerBackup $currentRunner',
     'Test-SameFile $controlBackup $currentControl',
-    '$rollbackConfirmed = $true',
+    '$swapStarted = $true',
+    '$rollbackConfirmed = -not $swapStarted',
     'Backups locais foram preservados'
 )
 foreach ($needle in $updaterRequired) {
