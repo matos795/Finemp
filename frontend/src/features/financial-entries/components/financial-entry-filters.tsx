@@ -65,7 +65,7 @@ export function FinancialEntryFilters({
     const groups = categories.filter((category) => category.kind === "GROUP")
 
     return (
-        <div className="filters">
+        <div className="filters" data-tutorial-id="financial-entries-filters">
             <div className="f">
                 <label htmlFor="fDe">De</label>
                 <input
@@ -221,6 +221,7 @@ export function FinancialEntryFilters({
             <button
                 type="button"
                 className="btn sec sm"
+                data-tutorial-id="financial-entries-export"
                 disabled={exporting}
                 title="Todos os lançamentos do filtro atual, para abrir no Excel"
                 onClick={() => {

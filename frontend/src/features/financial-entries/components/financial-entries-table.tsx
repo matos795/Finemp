@@ -159,6 +159,7 @@ export function FinancialEntriesTable({
                                             <button
                                                 type="button"
                                                 className={isIncome ? "btn ent sm" : "btn sai sm"}
+                                                data-tutorial-id="financial-entry-settle"
                                                 onClick={() => onSettle(entry)}
                                             >
                                                 {settlementCopy(values.direction).action}
@@ -171,6 +172,7 @@ export function FinancialEntriesTable({
                                                 type="button"
                                                 className="btn sec sm"
                                                 title="Voltar para em aberto"
+                                                data-tutorial-id="financial-entry-reverse"
                                                 disabled={reversingId !== null}
                                                 onClick={() => onReverse(entry)}
                                             >

@@ -89,6 +89,7 @@ export function IgnoreStatementButton({
         <button
             type="button"
             className="btn sec sm"
+            data-tutorial-id="statement-ignore"
             disabled={!canIgnore || !companyId || ignore.isPending}
             title={canIgnore ? undefined : "Sem permissão para alterar extratos"}
             onClick={() => ignore.mutate()}

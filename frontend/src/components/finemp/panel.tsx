@@ -15,6 +15,8 @@ interface PanelProps {
     help?: ReactNode
     children?: ReactNode
     className?: string
+    /** Âncora estável para o tutorial guiado (#701). */
+    tutorialId?: string
 }
 
 const POPOVER_MAX_WIDTH = 460
@@ -132,9 +134,10 @@ export function Panel({
     help,
     children,
     className,
+    tutorialId,
 }: PanelProps) {
     return (
-        <div className={className ? `panel ${className}` : "panel"}>
+        <div className={className ? `panel ${className}` : "panel"} data-tutorial-id={tutorialId}>
             {title && (
                 <h2>
                     {title}

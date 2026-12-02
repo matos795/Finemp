@@ -41,7 +41,7 @@ test("the action bar has no disabled 'em breve' buttons anymore", () => {
   const bar = read("components/layout/page-actions.tsx")
   assert.doesNotMatch(bar, /em breve/i)
   assert.doesNotMatch(bar, /\bdisabled\b/)
-  assert.match(bar, /to="\/help\/tutorials"/)
+  assert.match(bar, /navigate\("\/help\/tutorials"\)/)
   assert.match(bar, /<HeaderAlerts \/>/)
   const alerts = read("components/layout/header-alerts.tsx")
   assert.match(alerts, /getOpenTitlesAging\(companyId!, direction, asOf, "ALL"\)/)

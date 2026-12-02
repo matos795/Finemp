@@ -36,7 +36,7 @@ export function StatementItemsTable({
     dimmed,
 }: StatementItemsTableProps) {
     return (
-        <div className="tblwrap">
+        <div className="tblwrap" data-tutorial-id="statement-items">
             <table style={dimmed ? { opacity: 0.6 } : undefined}>
                 <thead>
                     <tr>
@@ -94,6 +94,7 @@ export function StatementItemsTable({
                                                 <button
                                                     type="button"
                                                     className="btn sec sm"
+                                                    data-tutorial-id="statement-create-entry"
                                                     disabled={!canManage}
                                                     title={canManage ? undefined : "Sem permissão para alterar extratos"}
                                                     onClick={() => onCreateEntry(item)}

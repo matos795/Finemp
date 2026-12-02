@@ -112,3 +112,20 @@
   .fin .file-upload-action{margin-left:50px}
   .fin .file-upload-copy{min-width:calc(100% - 50px)}
 }
+
+/* Tutorial guiado por tela (#701), como o #tourMask/#tourBox do protótipo homologado. */
+.fin .tour-mask{position:fixed;z-index:150;border-radius:10px;box-shadow:0 0 0 3px var(--gold),0 0 0 9999px rgba(0,8,30,.62);pointer-events:none;transition:all .35s ease}
+.fin .tour-box{position:fixed;z-index:151;background:var(--pn);border:1px solid var(--gold);border-radius:12px;padding:14px 16px;box-shadow:0 18px 40px rgba(0,0,0,.5);transition:top .3s,left .3s;color:var(--tx)}
+.fin .tour-box .tb-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.fin .tour-box .tb-n{font-size:11px;color:var(--mut);letter-spacing:.06em;text-transform:uppercase}
+.fin .tour-box .tb-x{background:none;border:0;color:var(--mut);font-size:16px;cursor:pointer;padding:2px 6px;border-radius:6px}
+.fin .tour-box .tb-x:hover,.fin .tour-box .tb-x:focus-visible{color:var(--gold)}
+.fin .tour-box .tb-t{display:block;color:var(--gold);font:700 17px Barlow,sans-serif;margin-bottom:4px}
+.fin .tour-box .tb-x2{font-size:14px;line-height:1.5}
+.fin .tour-box .tb-x2 .help{margin:8px 0 0}
+.fin .tour-box .tb-bar{height:3px;background:rgba(255,255,255,.1);border-radius:2px;margin:10px 0}
+.fin .tour-box .tb-bar div{height:100%;background:var(--gold);border-radius:2px;transition:width .3s}
+.fin .tour-box .tb-ctl{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+@media (max-width:620px){.fin .tour-box{left:8px!important;right:8px;top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom,0px));width:auto!important;transform:none!important}}
+@media (prefers-reduced-motion:reduce){.fin .tour-mask,.fin .tour-box,.fin .tour-box .tb-bar div{transition:none}}
+@media print{.fin .tour-mask,.fin .tour-box{display:none!important}}

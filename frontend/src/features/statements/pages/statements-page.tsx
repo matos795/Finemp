@@ -213,6 +213,7 @@ function StatementsCompanyPage() {
     return (
         <>
             <Panel
+                tutorialId="statement-import"
                 title="Importar extrato bancário"
                 help={
                     <>
@@ -320,7 +321,7 @@ function StatementsCompanyPage() {
             {bankId && (
                 <>
                     <div className="tools">
-                        <div className="tabs">
+                        <div className="tabs" data-tutorial-id="statement-status">
                             {statusPills.map((pill) => {
                                 const count = counts[pill.countKey]
 

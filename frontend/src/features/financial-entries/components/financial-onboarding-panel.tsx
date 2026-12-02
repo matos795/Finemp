@@ -135,7 +135,7 @@ export function FinancialOnboardingPanel({
     }
 
     return (
-        <div aria-live="polite">
+        <div aria-live="polite" data-tutorial-id="financial-entries-onboarding">
             {visibleNotice ? (
                 <div
                     className={visibleNotice.tone === "error" ? "alert e" : "alert i"}

@@ -208,6 +208,7 @@ function FinancialEntriesCompanyPage() {
                     <button
                         type="button"
                         className="btn ent"
+                        data-tutorial-id="financial-entries-new-income"
                         disabled={!catalogsReady}
                         title={catalogsReady ? undefined : "Complete os passos indicados na tela antes de lançar."}
                         onClick={() => setDialog({ companyId: companyId!, mode: "create", direction: "INCOME" })}
@@ -217,6 +218,7 @@ function FinancialEntriesCompanyPage() {
                     <button
                         type="button"
                         className="btn sai"
+                        data-tutorial-id="financial-entries-new-expense"
                         disabled={!catalogsReady}
                         title={catalogsReady ? undefined : "Complete os passos indicados na tela antes de lançar."}
                         onClick={() => setDialog({ companyId: companyId!, mode: "create", direction: "EXPENSE" })}
@@ -265,6 +267,7 @@ function FinancialEntriesCompanyPage() {
                     >
                         <div
                             className="tblwrap"
+                            data-tutorial-id="financial-entries-table"
                             style={entries.isPlaceholderData ? { opacity: 0.6 } : undefined}
                         >
                             <FinancialEntriesTable
