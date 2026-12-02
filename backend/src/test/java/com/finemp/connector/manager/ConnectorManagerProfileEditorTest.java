@@ -440,4 +440,34 @@ class ConnectorManagerProfileEditorTest {
                 .hasMessageContaining("secret reference");
     }
 
+
+    @Test
+    void shouldAllowSecretValuesThatCoincideWithOrdinaryConfigurationText() throws Exception {
+        var config = directory.resolve("connector-coincidental-text.properties");
+        Files.writeString(config, """
+                version=1
+                profiles=finemp
+                profile.finemp.source-id=11111111-1111-1111-1111-111111111111
+                profile.finemp.origin=https://app.finemp.com.br
+                profile.finemp.credential-env=FINEMP_CONNECTOR_TOKEN
+                profile.finemp.jdbc-url-env=FINEMP_CONNECTOR_JDBC_URL
+                profile.finemp.jdbc-user-env=FINEMP_CONNECTOR_JDBC_USER
+                profile.finemp.jdbc-password-env=FINEMP_CONNECTOR_JDBC_PASSWORD
+                profile.finemp.identity-table=ESTAB
+                profile.finemp.identity-code-column=CODIGOEMPRESA
+                profile.finemp.identity-cnpj-column=CNPJ
+                """);
+
+        assertThatCode(() -> new ConnectorManagerProfileEditor().prepareNewConnection(
+                config,
+                new ConnectorManagerAddConnectionProfileRequest(
+                        UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                        UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                        "jdbc:firebirdsql://localhost:3050/synthetic.fdb",
+                        "profile",
+                        "11111111")))
+                .doesNotThrowAnyException();
+    }
+
 }
