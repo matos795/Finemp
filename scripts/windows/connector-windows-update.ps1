@@ -65,8 +65,16 @@ if (-not (Test-Path -LiteralPath $runnerSource -PathType Leaf) -or
 }
 $runnerSource = Resolve-FullPath $runnerSource
 $controlSource = Resolve-FullPath $controlSource
+$packageRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $distributionRoot))
 
 $newJar = Resolve-FullPath $ConnectorJarPath
+$newJarParent = [System.IO.Path]::GetFullPath((Split-Path -Parent $newJar))
+if (-not [string]::Equals(
+        $newJarParent,
+        $packageRoot,
+        [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "Selecione o Connector JAR da mesma distribuição aberta no Connector Manager."
+}
 $runtimeConfigPath = Join-Path $RuntimeRoot "connector-windows-runtime.json"
 if (-not (Test-Path -LiteralPath $runtimeConfigPath -PathType Leaf)) {
     throw "Runtime do FINEMP Connector não encontrado."
