@@ -43,7 +43,7 @@ export interface MonthlyCashFlowStatement {
     variation: CashFlowRow
     openingBalance: CashFlowRow | null
     closingBalance: CashFlowRow | null
-    balanceUnavailableReason: "MODE" | "PERMISSION" | null
+    balanceUnavailableReason: "MODE" | "PERMISSION" | "CENTER" | null
 }
 
 export interface MonthlyCashFlowQuery {
@@ -52,4 +52,6 @@ export interface MonthlyCashFlowQuery {
     toMonth: number
     mode: CashFlowMode
     view: CashFlowView
+    /** Centro de resultado: inclui os subcentros (#674). */
+    resultCenterId?: string
 }

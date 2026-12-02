@@ -12,6 +12,7 @@ import { monthLabels } from "../../reports/lib/calendar-labels"
 import { OperationalDreEffectsDialog } from "../components/operational-dre-effects-dialog"
 import { monthOf } from "../hooks/use-operational-dre"
 import { useOperationalDreStatement } from "../hooks/use-operational-dre-statement"
+import { useResultCenterFilter } from "../../reports/hooks/use-result-center-filter"
 import {
     dreCsvFilename,
     dreColumnLabel,
@@ -29,8 +30,6 @@ import type {
     DreRow,
     DreView,
 } from "../types/dre-statement.types"
-
-const PENDING_TITLE = "Aguardando dado da API"
 
 const errorMessages = {
     400: "Confira o ano e o período.",
@@ -92,10 +91,12 @@ export function OperationalDrePage() {
     const [firstMonth, setFirstMonth] = useState(0)
     const [lastMonth, setLastMonth] = useState(11)
     const [open, setOpen] = useState<Partial<Record<OperationalDreLine, boolean>>>({})
+    const { center, setCenter, centers } = useResultCenterFilter(companyId)
     const [effectsTarget, setEffectsTarget] = useState<{
         month: string
         line: OperationalDreLine
         title: string
+        resultCenterId?: string
     } | null>(null)
 
     const statement = useOperationalDreStatement(companyId, {
@@ -103,6 +104,7 @@ export function OperationalDrePage() {
         fromMonth: firstMonth + 1,
         toMonth: lastMonth + 1,
         view,
+        resultCenterId: center || undefined,
     })
 
     const data = statement.data
@@ -120,7 +122,8 @@ export function OperationalDrePage() {
     }
 
     function exportCsv() {
-        if (!data) return
+        // Nunca exporta a DRE anterior enquanto a dos filtros atuais carrega.
+        if (!data || statement.isPlaceholderData) return
 
         downloadCsv(dreCsvFilename(data), dreStatementCsv(data))
         toast("DRE exportada.")
@@ -151,10 +154,20 @@ export function OperationalDrePage() {
                     <label htmlFor="drCR">Centro de resultado</label>
                     <select
                         id="drCR"
-                        disabled
-                        title={PENDING_TITLE}
+                        value={center}
+                        disabled={centers.isPending || centers.isError}
+                        title={centers.isError ? "Não foi possível carregar os centros de resultado." : "Inclui os subcentros"}
+                        onChange={(event) => setCenter(event.target.value)}
                     >
-                        <option>Todos</option>
+                        <option value="">Todos</option>
+                        {(centers.data ?? []).map((option) => (
+                            <option
+                                key={option.id}
+                                value={option.id}
+                            >
+                                {option.code} {option.name}
+                            </option>
+                        ))}
                     </select>
                 </div>
 
@@ -240,7 +253,7 @@ export function OperationalDrePage() {
                 <button
                     type="button"
                     className="btn sec sm"
-                    disabled={!data}
+                    disabled={!data || statement.isPlaceholderData}
                     title="Linhas, categorias, subtotais e margens do período, para abrir no Excel"
                     onClick={exportCsv}
                 >
@@ -354,7 +367,7 @@ export function OperationalDrePage() {
                                                                 key={column.firstMonth}
                                                                 className={amountClass(value)}
                                                             >
-                                                                {data.view === "MONTH" ? (
+                                                                {data.view === "MONTH" && !statement.isPlaceholderData ? (
                                                                     <a
                                                                         href="#"
                                                                         style={{ color: "inherit", textDecoration: "none" }}
@@ -365,6 +378,7 @@ export function OperationalDrePage() {
                                                                                 month: monthOf(data.year, column.firstMonth - 1),
                                                                                 line: item.line,
                                                                                 title: `${label} · ${monthLabels[column.firstMonth - 1]}/${data.year}`,
+                                                                                resultCenterId: center || undefined,
                                                                             })
                                                                         }}
                                                                     >
@@ -452,6 +466,7 @@ export function OperationalDrePage() {
                     month={effectsTarget.month}
                     line={effectsTarget.line}
                     title={effectsTarget.title}
+                    resultCenterId={effectsTarget.resultCenterId}
                     onClose={() => setEffectsTarget(null)}
                 />
             ) : null}

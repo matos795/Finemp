@@ -102,7 +102,7 @@ export interface DreEffectsPage extends PartialCoverage {
   totalPages: number
 }
 export interface SnapshotQuery { month: string; asOf: string; scope: AgingScope }
-export interface EffectsQuery { month: string; line?: DreLine; page: number; size: number }
+export interface EffectsQuery { month: string; line?: DreLine; page: number; size: number; resultCenterId?: string }
 
 function reportPath(companyId: string, resource: string, query: URLSearchParams): string {
   return `/api/companies/${encodeURIComponent(companyId)}/financial-reports/${resource}?${query}`
@@ -124,5 +124,6 @@ export function getOperationalDre(companyId: string, month: string, signal?: Abo
 export function getOperationalDreEffects(companyId: string, query: EffectsQuery, signal?: AbortSignal): Promise<DreEffectsPage> {
   const params = new URLSearchParams({ month: query.month, page: String(query.page), size: String(query.size) })
   if (query.line !== undefined) params.set("line", query.line)
+  if (query.resultCenterId) params.set("resultCenterId", query.resultCenterId)
   return apiRequest<DreEffectsPage>(reportPath(companyId, "operational-dre/effects", params), { signal, cache: "no-store" })
 }

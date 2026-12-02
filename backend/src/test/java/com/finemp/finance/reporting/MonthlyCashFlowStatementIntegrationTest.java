@@ -38,6 +38,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class MonthlyCashFlowStatementIntegrationTest {
     @Autowired MonthlyCashFlowStatementService statements;
+    @Autowired CashTitlesReadService titles;
     @Autowired BankAccountRepository banks;
     @Autowired FinancialCategoryRepository categories;
     @Autowired FinancialEntryRepository entries;
@@ -92,6 +93,8 @@ class MonthlyCashFlowStatementIntegrationTest {
     void clean() {
         for(var company:List.of(owner,other)) {
             jdbc.update("DELETE FROM financial_entries WHERE company_id=?",company.getId());
+            jdbc.update("DELETE FROM operational_result_centers WHERE company_id=? AND parent_id IS NOT NULL",company.getId());
+            jdbc.update("DELETE FROM operational_result_centers WHERE company_id=?",company.getId());
             jdbc.update("DELETE FROM financial_categories WHERE company_id=? AND parent_id IS NOT NULL",company.getId());
             jdbc.update("DELETE FROM financial_categories WHERE company_id=?",company.getId());
             jdbc.update("DELETE FROM financial_bank_accounts WHERE company_id=?",company.getId());
@@ -187,6 +190,47 @@ class MonthlyCashFlowStatementIntegrationTest {
                 .isInstanceOf(OrganizationAccessDeniedException.class);
         assertThatThrownBy(()->statements.report(allowed.getId(),other.getId(),2026,1,4,Mode.REALIZED,View.MONTH))
                 .isInstanceOf(OrganizationAccessDeniedException.class);
+    }
+
+    @Test
+    void resultCenterFilterKeepsTheSubtreeHasNoBalanceAndAppliesToTheCategoryDrillDown() throws Exception {
+        var root=center(owner,null,"1","GROUP");var child=center(owner,root,"1.1","ANALYTICAL");var sibling=center(owner,null,"10","ANALYTICAL");
+        var foreign=center(other,null,"1","ANALYTICAL");
+        jdbc.update("UPDATE financial_entries SET result_center_id=? WHERE company_id=? AND nominal_amount=100.00",child,owner.getId());
+        jdbc.update("UPDATE financial_entries SET result_center_id=? WHERE company_id=? AND nominal_amount=40.00 AND due_date=DATE '2026-01-05'",sibling,owner.getId());
+
+        var byRoot=statements.report(allowed.getId(),owner.getId(),2026,1,4,Mode.REALIZED,View.MONTH,root);
+        assertValues(activity(byRoot,CashActivity.OPERATING).income(),"110.00","0.00","0.00","0.00");
+        assertValues(activity(byRoot,CashActivity.OPERATING).expense(),"0.00","0.00","0.00","0.00");
+        assertValues(activity(byRoot,CashActivity.INVESTING).expense(),"0.00","0.00","0.00","0.00");
+        // Contas bancárias não pertencem a centro: sem saldo, com o motivo.
+        assertThat(byRoot.openingBalance()).isNull();
+        assertThat(byRoot.balanceUnavailableReason()).isEqualTo(BalanceUnavailableReason.CENTER);
+        var bySibling=statements.report(allowed.getId(),owner.getId(),2026,1,4,Mode.REALIZED,View.MONTH,sibling);
+        assertValues(activity(bySibling,CashActivity.OPERATING).expense(),"40.00","0.00","0.00","0.00");
+        assertValues(activity(bySibling,CashActivity.OPERATING).income(),"0.00","0.00","0.00","0.00");
+
+        var categories=titles.byCategory(allowed.getId(),owner.getId(),"2026-01",FinancialDirection.INCOME,CashTitlesReadService.State.REALIZED,null,root,0,20);
+        assertThat(categories.items()).hasSize(1);
+        assertThat(categories.items().getFirst().amount()).isEqualByComparingTo("110.00");
+        assertThat(titles.list(allowed.getId(),owner.getId(),"2026-01",FinancialDirection.EXPENSE,CashTitlesReadService.State.REALIZED,null,null,root,0,20).totalItems()).isZero();
+
+        assertThatThrownBy(()->statements.report(allowed.getId(),owner.getId(),2026,1,4,Mode.REALIZED,View.MONTH,foreign))
+                .isInstanceOf(com.finemp.administration.SaasResourceNotFoundException.class);
+        mvc.perform(get("/api/companies/"+owner.getId()+"/financial-reports/monthly-cash-flow").param("year","2026").param("resultCenterId",foreign.toString()).with(as(allowed)))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/companies/"+owner.getId()+"/financial-reports/monthly-cash-flow").param("year","2026").param("fromMonth","1").param("toMonth","4").param("resultCenterId",root.toString()).with(as(allowed)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.balanceUnavailableReason").value("CENTER"))
+                .andExpect(jsonPath("$.activities[0].income.values[0]").value("110.00"));
+        mvc.perform(get("/api/companies/"+owner.getId()+"/financial-reports/monthly-cash-totals/by-category").param("month","2026-01").param("direction","INCOME").param("state","REALIZED").param("resultCenterId",foreign.toString()).with(as(allowed)))
+                .andExpect(status().isNotFound());
+    }
+
+    private UUID center(Company company,UUID parent,String code,String type) {
+        var id=UUID.randomUUID();
+        jdbc.update("INSERT INTO operational_result_centers(id,company_id,parent_id,code,name,search_name,sort_key,active,version,type) VALUES(?,?,?,?,?,?,?,true,0,?)",
+                id,company.getId(),parent,code,"Synthetic center "+code,"synthetic center "+code,code.replace(".","/"),type);
+        return id;
     }
 
     @Test

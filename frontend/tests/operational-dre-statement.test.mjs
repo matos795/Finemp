@@ -93,8 +93,8 @@ test("the screen reads the server statement, enables views, open/close and expor
   assert.match(page, /month: monthOf\(data\.year, column\.firstMonth - 1\)/)
   assert.doesNotMatch(page, /monthOf\(year,/)
   assert.match(page, /data\[item\.group\]/)
-  // Só o filtro de centro continua aguardando a API (bloco próprio).
-  assert.equal([...page.matchAll(/title=\{PENDING_TITLE\}/g)].length, 1)
+  // Nenhum controle "Aguardando dado da API": o filtro de centro foi ligado em #674.
+  assert.doesNotMatch(page, /PENDING_TITLE|Aguardando dado da API/)
   assert.doesNotMatch(page, /reduce\(|parseFloat|Number\(value/)
   for (const match of page.matchAll(/<button\b[\s\S]*?>/g)) {
     assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])

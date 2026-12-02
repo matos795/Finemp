@@ -27,9 +27,10 @@ public class MonthlyCashFlowStatementController {
             @RequestParam(defaultValue="1") int fromMonth,
             @RequestParam(defaultValue="12") int toMonth,
             @RequestParam(defaultValue="REALIZED") MonthlyCashFlowStatementService.Mode mode,
-            @RequestParam(defaultValue="MONTH") MonthlyCashFlowStatementService.View view) {
+            @RequestParam(defaultValue="MONTH") MonthlyCashFlowStatementService.View view,
+            @RequestParam(required=false) UUID resultCenterId) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(statements.report(actor.getUserAccountId(),companyId,year,fromMonth,toMonth,mode,view));
+                .body(statements.report(actor.getUserAccountId(),companyId,year,fromMonth,toMonth,mode,view,resultCenterId));
     }
 }

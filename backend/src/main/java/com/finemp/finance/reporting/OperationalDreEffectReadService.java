@@ -19,8 +19,13 @@ import org.springframework.transaction.annotation.*;
 public class OperationalDreEffectReadService {
     private final CompanyPermissionAuthorizationService permissions;
     private final NamedParameterJdbcTemplate jdbc;
-    public OperationalDreEffectReadService(CompanyPermissionAuthorizationService permissions,NamedParameterJdbcTemplate jdbc){this.permissions=permissions;this.jdbc=jdbc;}
+    private final ResultCenterSubtreeFilter centers;
+    public OperationalDreEffectReadService(CompanyPermissionAuthorizationService permissions,NamedParameterJdbcTemplate jdbc,ResultCenterSubtreeFilter centers){this.permissions=permissions;this.jdbc=jdbc;this.centers=centers;}
     public Result list(UUID actor,UUID company,String month,OperationalDreLine line,int page,int size){
+        return list(actor,company,month,line,null,page,size);
+    }
+    /** Com centro (#674): os mesmos efeitos da DRE filtrada pelo centro e subcentros. */
+    public Result list(UUID actor,UUID company,String month,OperationalDreLine line,UUID resultCenterId,int page,int size){
         if(actor==null || company==null || !permissions.hasFreshPermission(actor,company,CompanyPermission.FINANCIAL_ENTRY_VIEW) && !permissions.hasFreshPermission(actor,company,CompanyPermission.FINANCIAL_ENTRY_MANAGE))throw new OrganizationAccessDeniedException();
         YearMonth period;
         try{if(month==null || !month.matches("[0-9]{4}-(0[1-9]|1[0-2])") || page<0 || size<1 || size>100)throw invalid();period=YearMonth.parse(month);if(period.getYear()<1)throw invalid();}catch(DateTimeException ex){throw invalid();}
@@ -36,6 +41,7 @@ public class OperationalDreEffectReadService {
                 LEFT JOIN financial_categories c ON c.company_id=e.company_id AND c.id=e.category_id
                 LEFT JOIN financial_categories p ON p.company_id=e.company_id AND p.id=c.parent_id
                 WHERE e.company_id=:company AND (e.competence=:month OR e.payment_date BETWEEN :from AND :to)
+            """+centers.condition(company,resultCenterId,args,"e.result_center_id")+"""
             ), effects AS (
                 SELECT id,description,category_id,competence,payment_date,effective_line AS line,
                     'COMPETENCE' AS source,nominal AS amount

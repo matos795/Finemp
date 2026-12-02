@@ -65,8 +65,8 @@ test("the screen shows server rows, enables every view and mode, and sums nothin
   for (const row of ["data\\.openingBalance", "data\\.closingBalance", "data\\.freeCashFlow", "data\\.variation", "rows\\?\\.net"]) {
     assert.match(page, new RegExp(row))
   }
-  // Só o filtro de centro continua aguardando a API (bloco próprio).
-  assert.equal([...page.matchAll(/title=\{PENDING_TITLE\}/g)].length, 1)
+  // Nenhum controle "Aguardando dado da API": o filtro de centro foi ligado em #674.
+  assert.doesNotMatch(page, /PENDING_TITLE|Aguardando dado da API/)
   assert.doesNotMatch(page, /reduce\(|parseFloat|Number\(row|Number\(value/)
   for (const match of page.matchAll(/<button\b[\s\S]*?>/g)) {
     assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])

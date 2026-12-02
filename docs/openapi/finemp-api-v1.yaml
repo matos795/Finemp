@@ -1605,6 +1605,7 @@ paths:
         Apresentação. Cada linha abre por categoria de origem do efeito. Cobertura parcial:
         FINANCIAL_ENTRIES; não é a DRE contábil do Questor.
       parameters:
+        - {name: resultCenterId, in: query, required: false, schema: {type: string, format: uuid}, description: Centro de resultado; inclui os subcentros pelo prefixo do código. Centro de outra empresa retorna 404.}
         - {name: year, in: query, required: true, schema: {type: integer, minimum: 1, maximum: 9999}}
         - {name: fromMonth, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 12, default: 1}}
         - {name: toMonth, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 12, default: 12}}
@@ -1683,6 +1684,7 @@ paths:
         reconstrução histórica. Contagem e página são consistentes nesta
         requisição, sem token de snapshot entre requisições de resumo e detalhe.
       parameters:
+        - {name: resultCenterId, in: query, required: false, schema: {type: string, format: uuid}, description: Centro de resultado; inclui os subcentros pelo prefixo do código. Centro de outra empresa retorna 404.}
         - name: month
           in: query
           required: true
@@ -1829,6 +1831,7 @@ paths:
         Ordenação pela chave do catálogo e UUID. Usa soma exata de amount no
         PostgreSQL e no-store; não reconstrói classificação histórica.
       parameters:
+        - {name: resultCenterId, in: query, required: false, schema: {type: string, format: uuid}, description: Centro de resultado; inclui os subcentros pelo prefixo do código. Centro de outra empresa retorna 404.}
         - name: month
           in: query
           required: true
@@ -1897,6 +1900,7 @@ paths:
         categoryId é opcional e cumulativo; categoria externa/desconhecida
         produz lista vazia sem revelar existência.
       parameters:
+        - {name: resultCenterId, in: query, required: false, schema: {type: string, format: uuid}, description: Centro de resultado; inclui os subcentros pelo prefixo do código. Centro de outra empresa retorna 404.}
         - name: categoryId
           in: query
           schema: {type: string, format: uuid}
@@ -1972,6 +1976,7 @@ paths:
         REALIZED e para quem também tem BANK_ACCOUNT_VIEW ou BANK_ACCOUNT_MANAGE; caso
         contrário vêm null com balanceUnavailableReason MODE ou PERMISSION.
       parameters:
+        - {name: resultCenterId, in: query, required: false, schema: {type: string, format: uuid}, description: Centro de resultado; inclui os subcentros pelo prefixo do código. Centro de outra empresa retorna 404.}
         - {name: year, in: query, required: true, schema: {type: integer, minimum: 1, maximum: 9999}}
         - {name: fromMonth, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 12, default: 1}}
         - {name: toMonth, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 12, default: 12}}
@@ -2012,7 +2017,7 @@ paths:
                   variation: {$ref: '#/components/schemas/CashFlowStatementRow'}
                   openingBalance: {allOf: [{$ref: '#/components/schemas/CashFlowStatementRow'}], nullable: true}
                   closingBalance: {allOf: [{$ref: '#/components/schemas/CashFlowStatementRow'}], nullable: true}
-                  balanceUnavailableReason: {type: string, enum: [MODE, PERMISSION], nullable: true}
+                  balanceUnavailableReason: {type: string, enum: [MODE, PERMISSION, CENTER], nullable: true, description: CENTER — contas bancárias não pertencem a centro, então não há saldo por centro.}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}

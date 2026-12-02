@@ -38,6 +38,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class OperationalDreStatementIntegrationTest {
     @Autowired OperationalDreStatementService statements;
+    @Autowired OperationalDreEffectReadService effects;
     @Autowired BankAccountRepository banks;
     @Autowired FinancialCategoryRepository categories;
     @Autowired FinancialEntryRepository entries;
@@ -84,6 +85,8 @@ class OperationalDreStatementIntegrationTest {
     void clean() {
         for(var company:List.of(owner,other)) {
             jdbc.update("DELETE FROM financial_entries WHERE company_id=?",company.getId());
+            jdbc.update("DELETE FROM operational_result_centers WHERE company_id=? AND parent_id IS NOT NULL",company.getId());
+            jdbc.update("DELETE FROM operational_result_centers WHERE company_id=?",company.getId());
             jdbc.update("DELETE FROM financial_categories WHERE company_id=? AND parent_id IS NOT NULL",company.getId());
             jdbc.update("DELETE FROM financial_categories WHERE company_id=?",company.getId());
             jdbc.update("DELETE FROM financial_bank_accounts WHERE company_id=?",company.getId());
@@ -160,6 +163,41 @@ class OperationalDreStatementIntegrationTest {
         var year=statements.report(allowed.getId(),owner.getId(),2026,1,12,View.YEAR);
         assertValues(year.subtotals().netResult(),"1085.00");
         assertThat(year.subtotals().netResult().average()).isEqualByComparingTo("90.42");
+    }
+
+    @Test
+    void resultCenterFilterAppliesToTheStatementAndTheEffects() throws Exception {
+        var root=center(owner,null,"1","GROUP");var child=center(owner,root,"1.1","ANALYTICAL");var sibling=center(owner,null,"10","ANALYTICAL");
+        var foreign=center(other,null,"1","ANALYTICAL");
+        jdbc.update("UPDATE financial_entries SET result_center_id=? WHERE company_id=? AND nominal_amount=1000.00",child,owner.getId());
+        jdbc.update("UPDATE financial_entries SET result_center_id=? WHERE company_id=? AND nominal_amount=100.00",sibling,owner.getId());
+
+        var byRoot=statements.report(allowed.getId(),owner.getId(),2026,1,4,View.MONTH,root);
+        assertValues(line(byRoot,OperationalDreLine.REC).row(),"1000.00","0.00","0.00","0.00");
+        assertValues(line(byRoot,OperationalDreLine.DADM).row(),"0.00","0.00","0.00","0.00");
+        assertValues(line(byRoot,OperationalDreLine.DFIN).row(),"0.00","-10.00","0.00","0.00");
+        assertValues(line(byRoot,OperationalDreLine.CUS).row(),"0.00","0.00","0.00","0.00");
+        var bySibling=statements.report(allowed.getId(),owner.getId(),2026,1,4,View.MONTH,sibling);
+        assertValues(line(bySibling,OperationalDreLine.DFIN).row(),"0.00","-5.00","0.00","0.00");
+
+        var february=effects.list(allowed.getId(),owner.getId(),"2026-02",OperationalDreLine.DFIN,root,0,20);
+        assertThat(february.items()).hasSize(1);
+        assertThat(february.items().getFirst().amount()).isEqualByComparingTo("-10.00");
+
+        assertThatThrownBy(()->statements.report(allowed.getId(),owner.getId(),2026,1,4,View.MONTH,foreign))
+                .isInstanceOf(com.finemp.administration.SaasResourceNotFoundException.class);
+        var route="/api/companies/"+owner.getId()+"/financial-reports/operational-dre";
+        mvc.perform(get(route+"/statement").param("year","2026").param("resultCenterId",foreign.toString()).with(as(allowed)))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(route+"/effects").param("month","2026-02").param("resultCenterId",root.toString()).with(as(allowed)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(1));
+    }
+
+    private UUID center(Company company,UUID parent,String code,String type) {
+        var id=UUID.randomUUID();
+        jdbc.update("INSERT INTO operational_result_centers(id,company_id,parent_id,code,name,search_name,sort_key,active,version,type) VALUES(?,?,?,?,?,?,?,true,0,?)",
+                id,company.getId(),parent,code,"Synthetic center "+code,"synthetic center "+code,code.replace(".","/"),type);
+        return id;
     }
 
     @Test

@@ -48,13 +48,20 @@ public class OperationalDreStatementService {
 
     private final CompanyPermissionAuthorizationService permissions;
     private final NamedParameterJdbcTemplate jdbc;
+    private final ResultCenterSubtreeFilter centers;
 
-    public OperationalDreStatementService(CompanyPermissionAuthorizationService permissions,NamedParameterJdbcTemplate jdbc) {
+    public OperationalDreStatementService(CompanyPermissionAuthorizationService permissions,NamedParameterJdbcTemplate jdbc,ResultCenterSubtreeFilter centers) {
         this.permissions=permissions;
         this.jdbc=jdbc;
+        this.centers=centers;
     }
 
     public Report report(UUID actor,UUID company,int year,int fromMonth,int toMonth,View view) {
+        return report(actor,company,year,fromMonth,toMonth,view,null);
+    }
+
+    /** Com centro (#674): só efeitos de lançamentos do centro e dos subcentros. */
+    public Report report(UUID actor,UUID company,int year,int fromMonth,int toMonth,View view,UUID resultCenterId) {
         if(actor==null || company==null
                 || !permissions.hasFreshPermission(actor,company,CompanyPermission.FINANCIAL_ENTRY_VIEW)
                 && !permissions.hasFreshPermission(actor,company,CompanyPermission.FINANCIAL_ENTRY_MANAGE))
@@ -62,7 +69,7 @@ public class OperationalDreStatementService {
         if(year<1 || year>9999 || fromMonth<1 || toMonth>12 || fromMonth>toMonth || view==null)
             throw new IllegalArgumentException("Período da DRE operacional inválido.");
 
-        var effects=effects(company,year,fromMonth,toMonth);
+        var effects=effects(company,year,fromMonth,toMonth,resultCenterId);
         var columns=columns(fromMonth,toMonth,view);
         int monthCount=toMonth-fromMonth+1;
 
@@ -159,7 +166,7 @@ public class OperationalDreStatementService {
     }
 
     /** Efeitos F06 do ano que caem no período, com a linha efetiva da categoria. */
-    private List<Effect> effects(UUID company,int year,int fromMonth,int toMonth) {
+    private List<Effect> effects(UUID company,int year,int fromMonth,int toMonth,UUID resultCenterId) {
         var first=YearMonth.of(year,fromMonth);
         var last=YearMonth.of(year,toMonth);
         var params=new MapSqlParameterSource()
@@ -175,7 +182,7 @@ public class OperationalDreStatementService {
             LEFT JOIN financial_categories p ON p.company_id=e.company_id AND p.id=c.parent_id
             WHERE e.company_id=:company
               AND (e.competence BETWEEN :firstCompetence AND :lastCompetence OR e.payment_date BETWEEN :from AND :to)
-            """;
+            """+centers.condition(company,resultCenterId,params,"e.result_center_id");
         var result=new ArrayList<Effect>();
         jdbc.query(sql,params,rs->{
             for(var effect:OperationalDreEntryEffects.calculate(values(rs),OperationalDreLine.valueOf(rs.getString("effective_dre")))) {
