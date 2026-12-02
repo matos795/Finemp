@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import com.finemp.accounting.sync.execution.SyncRetryPolicy;
 import org.junit.jupiter.api.Test;
 
 class ConnectorPresenceResponseTest {
@@ -40,6 +41,19 @@ class ConnectorPresenceResponseTest {
         assertThat(response.lastSeenAt()).isEqualTo(offline.lastSeenAt());
         assertThat(response.lastActivity()).isEqualTo(ConnectorPresenceActivity.SYNC);
         assertThat(response.protocolVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldDeriveOnlineWindowFromConfiguredHeartbeatAndMaximumPollCadence() {
+        assertThat(ConnectorPresenceService.onlineWindow(
+                new SyncRetryPolicy(3, 300, 30, 300)))
+                .isEqualTo(Duration.ofSeconds(160));
+        assertThat(ConnectorPresenceService.onlineWindow(
+                new SyncRetryPolicy(3, 600, 30, 300)))
+                .isEqualTo(Duration.ofSeconds(260));
+        assertThat(ConnectorPresenceService.onlineWindow(
+                new SyncRetryPolicy(3, 3600, 30, 300)))
+                .isEqualTo(Duration.ofSeconds(1260));
     }
 
     @Test
