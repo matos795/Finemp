@@ -216,7 +216,7 @@ final class ConnectorManagerProfileEditor {
         }
     }
 
-    private String profileName(UUID sourceId) {
+    private static String profileName(UUID sourceId) {
         return "p" + sourceId.toString().replace("-", "").substring(0, 12);
     }
 
@@ -277,10 +277,34 @@ final class ConnectorManagerProfileEditor {
                     entry.getKey() == null
                             || !entry.getKey().matches("FINEMP_CONNECTOR_[A-Z0-9_]{1,100}")
                             || entry.getValue() == null
-                            || entry.getValue().isBlank()
-                            || propertiesContent.contains(entry.getValue()))) {
-                throw new IllegalArgumentException("Secrets must never be written to connector.properties.");
+                            || entry.getValue().isBlank())) {
+                throw new IllegalArgumentException("Invalid connection profile secrets.");
             }
+
+            var parsed = new Properties();
+            try (var reader = new java.io.StringReader(propertiesContent)) {
+                parsed.load(reader);
+            } catch (IOException invalid) {
+                throw new IllegalArgumentException("Invalid connection profile properties.", invalid);
+            }
+
+            String prefix = "profile." + profileName(sourceId) + ".";
+            var references = java.util.Set.of(
+                    requiredReference(parsed, prefix + "credential-env"),
+                    requiredReference(parsed, prefix + "jdbc-url-env"),
+                    requiredReference(parsed, prefix + "jdbc-user-env"),
+                    requiredReference(parsed, prefix + "jdbc-password-env"));
+            if (references.size() != 4 || !secrets.keySet().equals(references)) {
+                throw new IllegalArgumentException("Connection profile must serialize only generated secret references.");
+            }
+        }
+
+        private static String requiredReference(Properties properties, String key) {
+            String value = properties.getProperty(key);
+            if (value == null || !value.matches("FINEMP_CONNECTOR_[A-Z0-9_]{1,100}")) {
+                throw new IllegalArgumentException("Missing connection profile secret reference.");
+            }
+            return value;
         }
 
         @Override
