@@ -115,7 +115,7 @@ interface ConnectorManagerConnectionProfileInstaller {
     }
 
     private static String quotedArgument(String value) {
-        return psLiteral(""" + value.replace(""", """") + """);
+        return psLiteral("\"" + value.replace("\"", "\"\"") + "\"");
     }
 
     private static String psLiteral(String value) {
