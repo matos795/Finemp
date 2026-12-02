@@ -38,6 +38,15 @@ import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { currentUserQueryKey } from "../../auth/hooks/use-current-user"
 import { describeFinancialEntryError } from "../lib/financial-entry-errors"
 import {
+    EntriesExportTooLargeError,
+    ENTRIES_EXPORT_LIMIT,
+    financialEntriesCsv,
+    financialEntriesCsvFilename,
+    loadFinancialEntriesForExport,
+} from "../lib/financial-entries-export"
+import { downloadCsv } from "../../../lib/export/download-csv"
+import { todayIso } from "../../../lib/formatters/local-date"
+import {
     financialOnboarding,
     type CatalogLoad,
 } from "../lib/financial-onboarding"
@@ -97,6 +106,28 @@ function FinancialEntriesCompanyPage() {
     const [dialog, setDialog] = useState<DialogState | null>(null)
     const queryClient = useQueryClient()
     const showToast = useToast()
+    const [exporting, setExporting] = useState(false)
+
+    async function exportFilter() {
+        if (!companyId) return
+
+        setExporting(true)
+
+        try {
+            const rows = await loadFinancialEntriesForExport(companyId, filter)
+            downloadCsv(financialEntriesCsvFilename(filter, todayIso()), financialEntriesCsv(rows))
+            showToast(`${rows.length} lançamento(s) exportado(s).`)
+        } catch (error) {
+            showToast(
+                error instanceof EntriesExportTooLargeError
+                    ? `O filtro tem ${error.total} lançamentos; exporte até ${ENTRIES_EXPORT_LIMIT} por vez (refine o período).`
+                    : "Não foi possível exportar os lançamentos. Tente novamente.",
+                true,
+            )
+        } finally {
+            setExporting(false)
+        }
+    }
     const reverse = useReverseFinancialEntrySettlement(companyId ?? "")
     const reversingId = reverse.isPending ? reverse.variables?.id ?? null : null
 
@@ -201,6 +232,8 @@ function FinancialEntriesCompanyPage() {
                 bankAccounts={bankList}
                 categories={categoryList}
                 resultCenters={centerList}
+                onExport={() => void exportFilter()}
+                exporting={exporting || !companyId}
             />
 
             {companyId ? (
