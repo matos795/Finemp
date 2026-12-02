@@ -1,9 +1,10 @@
+import { Link } from "react-router"
+import { HeaderAlerts } from "./header-alerts"
+
 /**
- * Ações da barra do protótipo homologado (.barra-acoes).
- *
- * No protótipo, "+ Entrada", "+ Saída" e "Transferência" só aparecem em
- * Lançamentos, tela ainda não ligada. Tutorial e alertas dependem de
- * conteúdo ainda não portado e ficam inativos (D5).
+ * Ações da barra do protótipo homologado (.barra-acoes): o espaço das ações
+ * da tela atual, suporte no WhatsApp, Tutoriais (Ajuda › Tutoriais) e
+ * Alertas de títulos vencidos (#672).
  */
 export function PageActions({
     onSlotChange,
@@ -39,12 +40,11 @@ export function PageActions({
                 </svg>
             </a>
 
-            <button
-                type="button"
+            <Link
                 className="icobtn"
-                disabled
-                title="Tutorial desta tela (em breve)"
-                aria-label="Assistir ao tutorial desta tela"
+                to="/help/tutorials"
+                title="Tutoriais do FINEMP"
+                aria-label="Abrir os tutoriais do FINEMP"
             >
                 <svg
                     width="20"
@@ -65,30 +65,9 @@ export function PageActions({
                         fill="currentColor"
                     />
                 </svg>
-            </button>
+            </Link>
 
-            <button
-                type="button"
-                className="icobtn"
-                disabled
-                title="Alertas (em breve)"
-                aria-label="Alertas"
-            >
-                <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 20 20"
-                    aria-hidden="true"
-                >
-                    <path
-                        d="M10 2.5a5 5 0 00-5 5v3.2L3.6 13.5h12.8L15 10.7V7.5a5 5 0 00-5-5zM8 15.5a2 2 0 004 0"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinejoin="round"
-                    />
-                </svg>
-            </button>
+            <HeaderAlerts />
         </div>
     )
 }
