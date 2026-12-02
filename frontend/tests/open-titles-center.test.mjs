@@ -36,6 +36,8 @@ test("the screen filters by center and shows the server overdue percentage", () 
   assert.match(page, /resultCenterId: center \|\| undefined/)
   assert.match(page, /useOpenTitlesAging\(companyId, direction, asOf, scope, center \|\| undefined\)/)
   assert.match(page, /data\.overduePercent\.replace\("\.", ","\)/)
+  // Trocar de empresa não leva o centro da empresa anterior para a nova.
+  assert.match(page, /const center = centerChoice\.companyId === companyId \? centerChoice\.id : ""/)
   assert.doesNotMatch(page, /id="ttCR"\s+disabled\s/)
   for (const match of page.matchAll(/<button\b[\s\S]*?>/g)) {
     assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])

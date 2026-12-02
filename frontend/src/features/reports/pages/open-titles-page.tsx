@@ -106,7 +106,9 @@ export function OpenTitlesPage({
     const [asOf, setAsOf] = useState(todayIso)
     const [scope, setScope] = useState<AgingScope>("ALL")
     const [band, setBand] = useState<AgingBandCode | "">("")
-    const [center, setCenter] = useState("")
+    // A seleção pertence à empresa em que foi feita: em outra empresa vale "Todos".
+    const [centerChoice, setCenterChoice] = useState<{ companyId: string | undefined, id: string }>({ companyId: undefined, id: "" })
+    const center = centerChoice.companyId === companyId ? centerChoice.id : ""
     const [grouped, setGrouped] = useState(true)
     const [exporting, setExporting] = useState(false)
     const toast = useToast()
@@ -240,7 +242,7 @@ export function OpenTitlesPage({
                         value={center}
                         disabled={centers.isPending || centers.isError}
                         title={centers.isError ? "Não foi possível carregar os centros de resultado." : "Inclui os subcentros"}
-                        onChange={(event) => setCenter(event.target.value)}
+                        onChange={(event) => setCenterChoice({ companyId, id: event.target.value })}
                     >
                         <option value="">Todos</option>
                         {(centers.data ?? []).map((option) => (
