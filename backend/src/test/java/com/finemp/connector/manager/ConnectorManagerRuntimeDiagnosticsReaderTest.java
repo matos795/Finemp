@@ -84,7 +84,8 @@ class ConnectorManagerRuntimeDiagnosticsReaderTest {
         try {
             Files.createSymbolicLink(logs, externalLogs);
         } catch (Exception unsupported) {
-            Assumptions.abort("Symbolic links are unavailable in this test environment.");
+            Assumptions.assumeTrue(false, "Symbolic links are unavailable in this test environment.");
+            return;
         }
 
         Files.writeString(runtime.resolve("connector-windows-runtime.json"), """
