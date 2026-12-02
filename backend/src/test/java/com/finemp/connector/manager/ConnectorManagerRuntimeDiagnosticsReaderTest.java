@@ -19,6 +19,9 @@ class ConnectorManagerRuntimeDiagnosticsReaderTest {
         Path java = Files.writeString(directory.resolve("java.exe"), "synthetic-java");
         Path jar = Files.writeString(runtime.resolve("finemp-connector.jar"), "synthetic-connector");
         Path logs = Files.createDirectories(runtime.resolve("logs"));
+        Files.writeString(
+                logs.resolve("connector-20261202.log"),
+                "[2026-12-02T10:00:00] runtime-exit code=3\nprivate=ignored\n");
         Files.writeString(runtime.resolve("connector-windows-runtime.json"), """
                 {
                   "version": 1,
@@ -42,6 +45,11 @@ class ConnectorManagerRuntimeDiagnosticsReaderTest {
         assertThat(diagnostics.connectorJarPath()).isEqualTo(jar.toAbsolutePath().normalize());
         assertThat(diagnostics.logDirectory()).isEqualTo(logs.toAbsolutePath().normalize());
         assertThat(diagnostics.connectorJarSha256()).isEqualTo(sha256(jar));
+        assertThat(diagnostics.logSummary()).satisfies(summary -> {
+            assertThat(summary.available()).isTrue();
+            assertThat(summary.state()).isEqualTo(ConnectorManagerLogSummary.State.EXITED);
+            assertThat(summary.exitCode()).isEqualTo(3);
+        });
         assertThat(diagnostics.toString())
                 .doesNotContain(java.toString(), jar.toString(), logs.toString());
     }
