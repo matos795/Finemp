@@ -47,13 +47,13 @@ class ConnectorPresenceResponseTest {
     void shouldDeriveOnlineWindowFromConfiguredHeartbeatAndMaximumPollCadence() {
         assertThat(ConnectorPresenceService.onlineWindow(
                 new SyncRetryPolicy(3, 300, 30, 300)))
-                .isEqualTo(Duration.ofSeconds(160));
+                .isEqualTo(Duration.ofSeconds(190));
         assertThat(ConnectorPresenceService.onlineWindow(
                 new SyncRetryPolicy(3, 600, 30, 300)))
-                .isEqualTo(Duration.ofSeconds(260));
+                .isEqualTo(Duration.ofSeconds(290));
         assertThat(ConnectorPresenceService.onlineWindow(
                 new SyncRetryPolicy(3, 3600, 30, 300)))
-                .isEqualTo(Duration.ofSeconds(1260));
+                .isEqualTo(Duration.ofSeconds(1290));
     }
 
     @Test
