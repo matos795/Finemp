@@ -22,7 +22,8 @@ class ConnectorManagerUpdateCredentialDialogContractTest {
                         "Fonte configurada",
                         "Nova credencial do Connector",
                         "Conexão Firebird, código Questor e demais fontes não são alterados.",
-                        "service.updateCredential(request)")
+                        "service.updateCredential(request)",
+                        "source.setSelectedIndex(-1)")
                 .doesNotContain(
                         "JDBC URL:",
                         "Caminho FDB:",
