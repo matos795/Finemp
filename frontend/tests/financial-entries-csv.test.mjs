@@ -102,9 +102,11 @@ test("the export button is a real handler, not a disabled placeholder", () => {
   const filters = read("features/financial-entries/components/financial-entry-filters.tsx")
   assert.match(filters, /Exportar filtro \(\.csv\)/)
   assert.doesNotMatch(filters, /Exportar filtro \(\.xlsx\)/)
-  assert.match(filters, /onClick=\{onExport\}/)
+  // A busca digitada vale mesmo antes da espera (debounce) terminar.
+  assert.match(filters, /const current = \{ \.\.\.filter, search: searchText \}/)
+  assert.match(filters, /onExport\(current\)/)
   const page = read("features/financial-entries/pages/financial-entries-page.tsx")
-  assert.match(page, /loadFinancialEntriesForExport\(/)
+  assert.match(page, /loadFinancialEntriesForExport\(companyId, current\)/)
   assert.match(page, /downloadCsv\(/)
   for (const source of [filters]) {
     for (const match of source.matchAll(/<button\b[\s\S]*?>/g)) {

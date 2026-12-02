@@ -108,14 +108,14 @@ function FinancialEntriesCompanyPage() {
     const showToast = useToast()
     const [exporting, setExporting] = useState(false)
 
-    async function exportFilter() {
+    async function exportFilter(current: FinancialEntryFilter) {
         if (!companyId) return
 
         setExporting(true)
 
         try {
-            const rows = await loadFinancialEntriesForExport(companyId, filter)
-            downloadCsv(financialEntriesCsvFilename(filter, todayIso()), financialEntriesCsv(rows))
+            const rows = await loadFinancialEntriesForExport(companyId, current)
+            downloadCsv(financialEntriesCsvFilename(current, todayIso()), financialEntriesCsv(rows))
             showToast(`${rows.length} lançamento(s) exportado(s).`)
         } catch (error) {
             showToast(
@@ -232,7 +232,7 @@ function FinancialEntriesCompanyPage() {
                 bankAccounts={bankList}
                 categories={categoryList}
                 resultCenters={centerList}
-                onExport={() => void exportFilter()}
+                onExport={(current) => void exportFilter(current)}
                 exporting={exporting || !companyId}
             />
 
