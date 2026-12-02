@@ -307,7 +307,12 @@ $updaterRequired = @(
     'Clear-ProcessSecrets $secretNames',
     'System.Diagnostics.ProcessStartInfo',
     'RedirectStandardError = $true',
-    '$versionOutput = $javaStdout + $javaStderr'
+    '$versionOutput = $javaStdout + $javaStderr',
+    'Test-SameFile $jarBackup $currentJar',
+    'Test-SameFile $runnerBackup $currentRunner',
+    'Test-SameFile $controlBackup $currentControl',
+    '$rollbackConfirmed = $true',
+    'Backups locais foram preservados'
 )
 foreach ($needle in $updaterRequired) {
     if (-not $updater.Contains($needle)) {
@@ -323,6 +328,9 @@ if ($updater -match '(?i)FINEMP_CONNECTOR_[A-Z0-9_]+\s*=|password\s*=') {
 
 if ($updater -match '(?i)Copy-Item.*(?:connector\.properties|connector-secrets|logs)') {
     throw "Updater must preserve installed configuration, DPAPI secrets and logs."
+}
+if ($updater -notmatch '(?s)if \(\$rollbackConfirmed\).*Remove-Item -LiteralPath \$jarBackup') {
+    throw "Updater must delete backups only after rollback is confirmed."
 }
 $jarSwap = $updater.IndexOf('Copy-Item -LiteralPath $newJar -Destination $currentJar -Force', [System.StringComparison]::Ordinal)
 $runnerSwap = $updater.IndexOf('Copy-Item -LiteralPath $runnerSource -Destination $currentRunner -Force', [System.StringComparison]::Ordinal)
