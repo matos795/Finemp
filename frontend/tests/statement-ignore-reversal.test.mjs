@@ -33,6 +33,9 @@ test("ignored items get a working restore button; reconciled ones no longer show
   assert.match(table, /item\.status === "IGNORED" \? \(\s*<RestoreStatementButton/)
   assert.doesNotMatch(table, /ainda não existe na API/)
   assert.doesNotMatch(table, />\s*Desfazer\s*</)
+  // Restaurar o último item ignorado da página volta para a página anterior.
+  const page = read("features/statements/pages/statements-page.tsx")
+  assert.match(page, /\(status === "PENDING" \|\| status === "IGNORED"\) &&/)
   const button = read("features/statements/components/restore-statement-button.tsx")
   assert.match(button, /restoreIgnoredStatementItem\(/)
   assert.match(button, /keyForVersion\.current\.key/)
