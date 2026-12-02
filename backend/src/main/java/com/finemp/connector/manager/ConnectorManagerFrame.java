@@ -379,7 +379,7 @@ final class ConnectorManagerFrame extends JFrame {
                 ? "Limite de 8 fontes configuradas atingido."
                 : count == 0
                         ? "Configure a primeira fonte durante a instalação."
-                        : "Adicionar outra empresa reutilizando uma conexão local existente.");
+                        : "Adicionar outra empresa usando uma conexão existente ou uma nova conexão Firebird local.");
     }
 
     private void applyStatus(ConnectorManagerStatus status) {
