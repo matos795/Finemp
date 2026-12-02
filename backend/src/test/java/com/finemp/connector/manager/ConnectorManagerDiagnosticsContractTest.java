@@ -40,8 +40,10 @@ class ConnectorManagerDiagnosticsContractTest {
                 .contains(
                         "connector-windows-runtime.json",
                         "MessageDigest.getInstance(\"SHA-256\")",
-                        "!jar.startsWith(runtimeRoot)",
-                        "!logs.startsWith(runtimeRoot)",
+                        "insideRuntimeRoot(jar)",
+                        "insideRuntimeRoot(logs)",
+                        "path.toRealPath()",
+                        "runtimeRoot.toRealPath()",
                         "new ConnectorManagerLogSummaryReader(logs).read()")
                 .doesNotContain(
                         "connectorPropertiesPath",
