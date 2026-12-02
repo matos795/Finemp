@@ -5,6 +5,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$StagedSecretPath,
 
+    [string]$ProbeSourceId,
+
     [string]$TaskName = "FINEMP Connector",
 
     [string]$RuntimeRoot = "$env:ProgramData\FINEMP\Connector"
@@ -108,7 +110,8 @@ $existingSecrets = Import-Clixml -LiteralPath $secretsPath
 $newSecrets = Import-Clixml -LiteralPath $stagedSecret
 if ($existingSecrets -isnot [System.Collections.IDictionary] -or
     $newSecrets -isnot [System.Collections.IDictionary] -or
-    $newSecrets.Count -ne 1) {
+    $newSecrets.Count -lt 1 -or
+    $newSecrets.Count -gt 8) {
     throw "Pacote local de secrets inválido."
 }
 
@@ -156,6 +159,36 @@ try {
 
     $validationStdout = $null
     $validationStderr = $null
+
+    if (-not [string]::IsNullOrWhiteSpace($ProbeSourceId)) {
+        $probeGuid = [Guid]::Empty
+        if (-not [Guid]::TryParse($ProbeSourceId, [ref]$probeGuid) -or
+            $probeGuid.ToString() -ne $ProbeSourceId.ToLowerInvariant()) {
+            throw "ID da fonte para validação é inválido."
+        }
+
+        $probe = New-Object System.Diagnostics.ProcessStartInfo
+        $probe.FileName = $java
+        $probe.Arguments = '-jar "' + $jar + '" --probe "' + $candidate + '" "' + $ProbeSourceId + '"'
+        $probe.UseShellExecute = $false
+        $probe.RedirectStandardOutput = $true
+        $probe.RedirectStandardError = $true
+        $probe.CreateNoWindow = $true
+
+        $probeProcess = New-Object System.Diagnostics.Process
+        $probeProcess.StartInfo = $probe
+        [void]$probeProcess.Start()
+        $probeStdout = $probeProcess.StandardOutput.ReadToEnd()
+        $probeStderr = $probeProcess.StandardError.ReadToEnd()
+        $probeProcess.WaitForExit()
+
+        if ($probeProcess.ExitCode -ne 0) {
+            throw "A nova conexão Firebird não passou na validação segura de origem."
+        }
+
+        $probeStdout = $null
+        $probeStderr = $null
+    }
 } finally {
     Clear-ProcessSecrets $secretNames
 }
