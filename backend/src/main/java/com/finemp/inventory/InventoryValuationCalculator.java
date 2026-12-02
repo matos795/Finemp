@@ -34,11 +34,13 @@ public final class InventoryValuationCalculator {
 
         ordered.sort(Comparator
                 .comparing((IndexedMovement item) -> item.movement().date())
-                .thenComparingInt(item -> priority(item.movement().quantity()))
+                .thenComparing(
+                        item -> item.movement().quantity(),
+                        Comparator.reverseOrder())
                 .thenComparingInt(IndexedMovement::index));
 
         BigDecimal quantity = BigDecimal.ZERO;
-        BigDecimal inventoryValue = BigDecimal.ZERO;
+        BigDecimal averageUnitCost = BigDecimal.ZERO;
         BigDecimal minimumQuantity = BigDecimal.ZERO;
 
         for (var indexed : ordered) {
@@ -46,31 +48,30 @@ public final class InventoryValuationCalculator {
             var delta = movement.quantity();
 
             if (delta.signum() > 0) {
-                inventoryValue = inventoryValue.add(
-                        delta.multiply(movement.unitCost(), MC),
-                        MC);
-                quantity = quantity.add(delta);
-            } else if (delta.signum() < 0) {
-                var average = quantity.signum() > 0
-                        ? inventoryValue.divide(quantity, MC)
-                        : BigDecimal.ZERO;
-                inventoryValue = inventoryValue.add(
-                        delta.abs().multiply(average, MC).negate(),
-                        MC);
-                quantity = quantity.add(delta);
-                if (quantity.signum() == 0) {
-                    inventoryValue = BigDecimal.ZERO;
-                }
+                var priorNonNegativeQuantity = quantity.max(BigDecimal.ZERO);
+                var receiptUnitCost = movement.unitCost() == null
+                        || movement.unitCost().signum() == 0
+                        ? averageUnitCost
+                        : movement.unitCost();
+                var valuationBase = priorNonNegativeQuantity.add(delta);
+
+                averageUnitCost = valuationBase.signum() == 0
+                        ? BigDecimal.ZERO
+                        : priorNonNegativeQuantity
+                                .multiply(averageUnitCost, MC)
+                                .add(delta.multiply(receiptUnitCost, MC), MC)
+                                .divide(valuationBase, MC);
             }
+
+            quantity = quantity.add(delta);
 
             if (quantity.compareTo(minimumQuantity) < 0) {
                 minimumQuantity = quantity;
             }
         }
 
-        BigDecimal averageUnitCost = quantity.signum() > 0
-                ? inventoryValue.divide(quantity, MC)
-                : BigDecimal.ZERO;
+        BigDecimal inventoryValue = quantity.max(BigDecimal.ZERO)
+                .multiply(averageUnitCost, MC);
 
         return new Result(
                 quantity,
@@ -79,18 +80,13 @@ public final class InventoryValuationCalculator {
                 minimumQuantity);
     }
 
-    private static int priority(BigDecimal quantity) {
-        return quantity.signum() >= 0 ? 0 : 1;
-    }
-
     private static void validate(Movement movement) {
         if (movement == null
                 || movement.date() == null
                 || movement.quantity() == null
                 || movement.quantity().scale() > 3
-                || movement.quantity().signum() > 0
-                    && (movement.unitCost() == null
-                        || movement.unitCost().signum() < 0)) {
+                || movement.unitCost() != null
+                    && movement.unitCost().signum() < 0) {
             throw invalid();
         }
     }
