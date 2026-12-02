@@ -1,6 +1,7 @@
 package com.finemp.connector.manager;
 
 import java.awt.BorderLayout;
+import java.awt.Desktop;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import javax.swing.BorderFactory;
@@ -22,6 +23,9 @@ final class ConnectorManagerFrame extends JFrame {
     private final JLabel lastRunValue = new JLabel("—");
     private final JLabel lastResultValue = new JLabel("—");
     private final JLabel sourcesValue = new JLabel("—");
+    private final JLabel javaPathValue = new JLabel("—");
+    private final JLabel jarHashValue = new JLabel("—");
+    private final JLabel logsPathValue = new JLabel("—");
     private final JLabel message = new JLabel(" ");
     private final JButton refresh = new JButton("Atualizar status");
     private final JButton validate = new JButton("Validar configuração");
@@ -30,11 +34,14 @@ final class ConnectorManagerFrame extends JFrame {
     private final JButton start = new JButton("Iniciar");
     private final JButton stop = new JButton("Parar");
     private final JButton restart = new JButton("Reiniciar");
+    private final JButton openLogs = new JButton("Abrir logs");
+    private final JButton uninstall = new JButton("Desinstalar runtime");
     private final JButton addCompany = new JButton("Adicionar empresa");
     private final JButton updateCredential = new JButton("Atualizar credencial");
     private final JButton sourcesDetails = new JButton("Ver fontes");
     private ConnectorManagerStatus lastStatus;
     private ConnectorManagerConfiguredSources lastSources = ConnectorManagerConfiguredSources.unavailable();
+    private ConnectorManagerRuntimeDiagnostics lastDiagnostics = ConnectorManagerRuntimeDiagnostics.unavailable();
     private boolean lifecycleInFlight;
 
     ConnectorManagerFrame(ConnectorManagerService service) {
@@ -42,7 +49,7 @@ final class ConnectorManagerFrame extends JFrame {
         this.service = service;
 
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
-        setSize(720, 410);
+        setSize(860, 520);
         setLocationByPlatform(true);
         setLayout(new BorderLayout(12, 12));
 
@@ -73,6 +80,10 @@ final class ConnectorManagerFrame extends JFrame {
         sourcesRow.add(sourcesDetails);
         status.add(sourcesRow);
         status.add(row("Diretório", new JLabel(service.runtimeRoot().toString())));
+        status.add(row("Java 21", javaPathValue));
+        jarHashValue.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
+        status.add(row("SHA-256 do Connector", jarHashValue));
+        status.add(row("Logs", logsPathValue));
         add(status, BorderLayout.CENTER);
 
         addCompany.addActionListener(event -> showAddCompanyDialog());
@@ -93,7 +104,26 @@ final class ConnectorManagerFrame extends JFrame {
                 runLifecycle(ConnectorManagerLifecycleAction.RESTART);
             }
         });
-        add(new ConnectorManagerFooter(refresh, validate, install, update, start, stop, restart, message), BorderLayout.SOUTH);
+        openLogs.addActionListener(event -> openLogs());
+        uninstall.addActionListener(event -> {
+            if (confirmLifecycle(
+                    "<html>Desinstalar o runtime do FINEMP Connector?<br><br>"
+                            + "A tarefa agendada será removida, mas configuração, secrets DPAPI e logs locais "
+                            + "serão preservados para rollback/auditoria.</html>")) {
+                runLifecycle(ConnectorManagerLifecycleAction.UNINSTALL);
+            }
+        });
+        add(new ConnectorManagerFooter(
+                refresh,
+                validate,
+                install,
+                update,
+                start,
+                stop,
+                restart,
+                openLogs,
+                uninstall,
+                message), BorderLayout.SOUTH);
 
         applyControlAvailability();
         refreshStatus();
@@ -113,7 +143,10 @@ final class ConnectorManagerFrame extends JFrame {
         new SwingWorker<RefreshSnapshot, Void>() {
             @Override
             protected RefreshSnapshot doInBackground() {
-                return new RefreshSnapshot(service.status(), service.configuredSources());
+                return new RefreshSnapshot(
+                        service.status(),
+                        service.configuredSources(),
+                        service.runtimeDiagnostics());
             }
 
             @Override
@@ -122,6 +155,7 @@ final class ConnectorManagerFrame extends JFrame {
                     var snapshot = get();
                     applyStatus(snapshot.status());
                     applyConfiguredSources(snapshot.sources());
+                    applyDiagnostics(snapshot.diagnostics());
                     message.setText(switch (lastStatus.state()) {
                         case STATUS_UNAVAILABLE -> "Abra o Manager como administrador para consultar o runtime.";
                         case INSTALLATION_INCOMPLETE -> "A instalação não foi concluída. Revise os arquivos e tente novamente.";
@@ -130,8 +164,10 @@ final class ConnectorManagerFrame extends JFrame {
                 } catch (Exception unavailable) {
                     lastStatus = null;
                     lastSources = ConnectorManagerConfiguredSources.unavailable();
+                    lastDiagnostics = ConnectorManagerRuntimeDiagnostics.unavailable();
                     stateValue.setText("Indisponível");
                     applyConfiguredSources(lastSources);
+                    applyDiagnostics(lastDiagnostics);
                     message.setText("Não foi possível consultar o runtime local.");
                 } finally {
                     busy(false, null);
@@ -150,6 +186,7 @@ final class ConnectorManagerFrame extends JFrame {
             case START -> "Iniciando o Connector…";
             case STOP -> "Parando o Connector…";
             case RESTART -> "Reiniciando o Connector…";
+            case UNINSTALL -> "Desinstalando o runtime…";
         });
 
         new SwingWorker<ConnectorManagerLifecycleResult, Void>() {
@@ -163,6 +200,7 @@ final class ConnectorManagerFrame extends JFrame {
                 try {
                     var result = get();
                     applyStatus(result.status());
+                    applyConfiguredSources(lastSources);
                     message.setText(result.message());
                 } catch (Exception unavailable) {
                     lastStatus = null;
@@ -366,20 +404,25 @@ final class ConnectorManagerFrame extends JFrame {
         }
 
         int count = lastSources.sources().size();
+        boolean sourceManagement = runtimeAllowsSourceManagement();
         sourcesValue.setText(count >= 8
                 ? count + " fontes (limite)"
                 : count == 1 ? "1 fonte" : count + " fontes");
         sourcesDetails.setEnabled(count > 0 && !lifecycleInFlight);
-        updateCredential.setEnabled(count > 0 && !lifecycleInFlight);
-        updateCredential.setToolTipText(count > 0
-                ? "Substituir a credencial FINEMP de uma fonte após usar Rotacionar no SaaS."
-                : "Nenhuma fonte configurada.");
-        addCompany.setEnabled(count > 0 && count < 8 && !lifecycleInFlight);
+        updateCredential.setEnabled(count > 0 && sourceManagement && !lifecycleInFlight);
+        updateCredential.setToolTipText(count == 0
+                ? "Nenhuma fonte configurada."
+                : sourceManagement
+                        ? "Substituir a credencial FINEMP de uma fonte após usar Rotacionar no SaaS."
+                        : "Instale ou recupere o runtime antes de atualizar credenciais.");
+        addCompany.setEnabled(count > 0 && count < 8 && sourceManagement && !lifecycleInFlight);
         addCompany.setToolTipText(count >= 8
                 ? "Limite de 8 fontes configuradas atingido."
                 : count == 0
                         ? "Configure a primeira fonte durante a instalação."
-                        : "Adicionar outra empresa usando uma conexão existente ou uma nova conexão Firebird local.");
+                        : sourceManagement
+                                ? "Adicionar outra empresa usando uma conexão existente ou uma nova conexão Firebird local."
+                                : "Instale ou recupere o runtime antes de adicionar outra empresa.");
     }
 
     private void applyStatus(ConnectorManagerStatus status) {
@@ -396,6 +439,7 @@ final class ConnectorManagerFrame extends JFrame {
         lastRunValue.setText(status.lastRunTime() == null ? "—" : status.lastRunTime());
         lastResultValue.setText(status.lastTaskResult() == null ? "—" : status.lastTaskResult().toString());
         applyControlAvailability();
+        applyConfiguredSources(lastSources);
     }
 
     private void applyControlAvailability() {
@@ -407,38 +451,104 @@ final class ConnectorManagerFrame extends JFrame {
         start.setVisible(controls.controlsVisible());
         stop.setVisible(controls.controlsVisible());
         restart.setVisible(controls.controlsVisible());
+        uninstall.setVisible(controls.controlsVisible());
         start.setEnabled(controls.startEnabled());
         stop.setEnabled(controls.stopEnabled());
         restart.setEnabled(controls.restartEnabled());
+        uninstall.setEnabled(controls.uninstallEnabled());
+        validate.setEnabled(lastStatus != null
+                && lastStatus.state() != ConnectorManagerStatus.State.NOT_INSTALLED
+                && lastStatus.state() != ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE);
+        openLogs.setEnabled(lastDiagnostics.available() && !lifecycleInFlight);
     }
 
     private void busy(boolean busy, String text) {
         refresh.setEnabled(!busy);
         validate.setEnabled(!busy);
+        boolean sourceManagement = runtimeAllowsSourceManagement();
         sourcesDetails.setEnabled(!busy && lastSources.available() && !lastSources.sources().isEmpty());
-        updateCredential.setEnabled(!busy && lastSources.available() && !lastSources.sources().isEmpty());
+        updateCredential.setEnabled(
+                !busy && sourceManagement && lastSources.available() && !lastSources.sources().isEmpty());
         addCompany.setEnabled(
                 !busy
+                        && sourceManagement
                         && lastSources.available()
                         && !lastSources.sources().isEmpty()
                         && lastSources.sources().size() < 8);
+        openLogs.setEnabled(!busy && lastDiagnostics.available());
         var controls = ConnectorManagerControlAvailability.forStatus(lastStatus);
         install.setEnabled(!busy && controls.installEnabled());
         update.setEnabled(!busy && controls.updateEnabled());
+        validate.setEnabled(!busy
+                && lastStatus != null
+                && lastStatus.state() != ConnectorManagerStatus.State.NOT_INSTALLED
+                && lastStatus.state() != ConnectorManagerStatus.State.INSTALLATION_INCOMPLETE);
+        uninstall.setEnabled(!busy && controls.uninstallEnabled());
         if (busy) {
             start.setEnabled(false);
             stop.setEnabled(false);
             restart.setEnabled(false);
+            uninstall.setEnabled(false);
         } else {
             applyControlAvailability();
+            applyConfiguredSources(lastSources);
         }
         if (text != null) {
             message.setText(text);
         }
     }
 
+    private void applyDiagnostics(ConnectorManagerRuntimeDiagnostics diagnostics) {
+        lastDiagnostics = diagnostics == null
+                ? ConnectorManagerRuntimeDiagnostics.unavailable()
+                : diagnostics;
+        if (!lastDiagnostics.available()) {
+            javaPathValue.setText("—");
+            jarHashValue.setText("—");
+            jarHashValue.setToolTipText(null);
+            logsPathValue.setText("—");
+            openLogs.setEnabled(false);
+            return;
+        }
+
+        javaPathValue.setText(lastDiagnostics.javaExePath().toString());
+        jarHashValue.setText(lastDiagnostics.connectorJarSha256());
+        jarHashValue.setToolTipText(lastDiagnostics.connectorJarSha256());
+        logsPathValue.setText(lastDiagnostics.logDirectory().toString());
+        openLogs.setEnabled(!lifecycleInFlight);
+    }
+
+    private void openLogs() {
+        if (!lastDiagnostics.available()) {
+            message.setText("O diretório local de logs não está disponível.");
+            return;
+        }
+        try {
+            if (!Desktop.isDesktopSupported()
+                    || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                message.setText("Este Windows não permite abrir a pasta de logs automaticamente.");
+                return;
+            }
+            Desktop.getDesktop().open(lastDiagnostics.logDirectory().toFile());
+            message.setText("Pasta de logs aberta.");
+        } catch (Exception unavailable) {
+            message.setText("Não foi possível abrir a pasta de logs.");
+        }
+    }
+
+    private boolean runtimeAllowsSourceManagement() {
+        if (lastStatus == null) {
+            return false;
+        }
+        return switch (lastStatus.state()) {
+            case RUNNING, STOPPED, FAILED -> true;
+            case NOT_INSTALLED, INSTALLATION_INCOMPLETE, STATUS_UNAVAILABLE, UNKNOWN -> false;
+        };
+    }
+
     private record RefreshSnapshot(
             ConnectorManagerStatus status,
-            ConnectorManagerConfiguredSources sources) {
+            ConnectorManagerConfiguredSources sources,
+            ConnectorManagerRuntimeDiagnostics diagnostics) {
     }
 }
