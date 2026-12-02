@@ -4,6 +4,7 @@ import {
     type ReactNode,
 } from "react"
 import { QueryError } from "../../../components/finemp/query-error"
+import { formatExactCurrency } from "../../../lib/formatters/decimal"
 import { todayIso } from "../../../lib/formatters/local-date"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { CashAmountCell } from "../components/cash-amount-cell"
@@ -12,12 +13,23 @@ import {
     type CategoryCellTarget,
 } from "../components/monthly-cash-category-rows"
 import { MonthlyCashTitlesDialog } from "../components/monthly-cash-titles-dialog"
-import { useMonthlyCashTotals } from "../hooks/use-cash-totals"
+import { useMonthlyCashFlowStatement } from "../hooks/use-cash-totals"
 import { monthLabels } from "../lib/calendar-labels"
+import {
+    canDrillCategories,
+    cashFlowBalanceNote,
+    cashFlowColumnLabel,
+    cashFlowModeNote,
+} from "../lib/monthly-cash-flow"
 import type {
-    CashActivity,
+    CashFlowActivity,
+    CashFlowActivityRows,
+    CashFlowMode,
+    CashFlowRow,
+    CashFlowView,
+} from "../types/cash-flow-statement.types"
+import type {
     CashDirection,
-    CashState,
     MonthlyCashDetailFilter,
 } from "../types/cash-totals.types"
 
@@ -25,7 +37,7 @@ const PENDING_TITLE = "Aguardando dado da API"
 
 /** Rótulos do protótipo (NOMES do renderMensal). */
 const activities: {
-    activity: CashActivity
+    activity: CashFlowActivity
     names: [string, string, string]
 }[] = [
     {
@@ -45,45 +57,42 @@ const activities: {
 const directions: CashDirection[] = ["INCOME", "EXPENSE"]
 
 const errorMessages = {
-    400: "Confira o ano.",
+    400: "Confira o ano e o período.",
     403: "Você não tem acesso ao fluxo de caixa desta empresa.",
     404: "O fluxo mensal não está disponível neste ambiente.",
 }
 
-/** Colunas Total e Média mensal: ainda sem dado por atividade na API. */
-const PENDING_COLUMNS = 2
+type LinesBy = "CATEGORY" | "COST"
 
-function amountKey(state: CashState, direction: CashDirection) {
-    if (state === "REALIZED") {
-        return direction === "INCOME" ? "realIncome" : "realExpense"
-    }
+/** Células com os valores do servidor: colunas, total e média (— quando não se aplica). */
+function ValueCells({ row }: { row: CashFlowRow | null | undefined }) {
+    if (!row) return null
 
-    return direction === "INCOME" ? "openIncome" : "openExpense"
-}
-
-function PendingCells({ count }: { count: number }) {
     return (
         <>
-            {Array.from({ length: count }, (_, index) => (
-                <td
+            {row.values.map((value, index) => (
+                <CashAmountCell
                     key={index}
-                    className="n"
-                    title={PENDING_TITLE}
-                >
-                    —
-                </td>
+                    value={value}
+                />
             ))}
+            <CashAmountCell value={row.total} />
+            {row.average === null ? <td className="n med">—</td> : <CashAmountCell value={row.average} />}
         </>
     )
 }
 
+function costRows(rows: CashFlowActivityRows, direction: CashDirection) {
+    return direction === "INCOME"
+        ? ([["Fixos", rows.incomeFixed], ["Variáveis", rows.incomeVariable]] as const)
+        : ([["Fixos", rows.expenseFixed], ["Variáveis", rows.expenseVariable]] as const)
+}
+
 /**
- * Fluxo de caixa › Fluxo mensal. Recebimentos e pagamentos por atividade
- * (operacional, investimento e financiamento), categorias e títulos vêm
- * da API. Saldos, linhas de caixa líquido, total e média por atividade,
- * visão "realizado + em aberto", fixo × variável, indicadores e gráficos
- * dependem de dados que a API ainda não entrega e não são calculados
- * aqui (PA4).
+ * Fluxo de caixa › Fluxo mensal. Entradas, saídas, líquidos por atividade,
+ * fluxo livre, variação, saldos (F01), total e média vêm prontos do
+ * demonstrativo do servidor (#664); categorias e títulos, das consultas
+ * de detalhe. Nada é somado no navegador.
  */
 export function MonthlyCashFlowPage() {
     const { selectedCompany } =
@@ -96,7 +105,9 @@ export function MonthlyCashFlowPage() {
     const currentMonth = Number(today.slice(5, 7))
 
     const [year, setYear] = useState(currentYear)
-    const [state, setState] = useState<CashState>("REALIZED")
+    const [mode, setMode] = useState<CashFlowMode>("REALIZED")
+    const [view, setView] = useState<CashFlowView>("MONTH")
+    const [linesBy, setLinesBy] = useState<LinesBy>("CATEGORY")
     const [firstMonth, setFirstMonth] = useState(0)
     const [lastMonth, setLastMonth] = useState(11)
     const [open, setOpen] = useState<Record<string, boolean>>({})
@@ -105,17 +116,20 @@ export function MonthlyCashFlowPage() {
         title: string
     } | null>(null)
 
-    const totals =
-        useMonthlyCashTotals(companyId, year)
+    const statement = useMonthlyCashFlowStatement(companyId, {
+        year,
+        fromMonth: firstMonth + 1,
+        toMonth: lastMonth + 1,
+        mode,
+        view,
+    })
 
+    const data = statement.data
     const years = Array.from({ length: 6 }, (_, index) => currentYear + 1 - index)
-
-    const monthIndexes = Array.from(
-        { length: lastMonth - firstMonth + 1 },
-        (_, index) => firstMonth + index,
-    )
-
-    const columns = monthIndexes.length
+    const columns = data?.columns ?? []
+    // O detalhe por categoria usa o modo e a visão da tela, não os do dado anterior.
+    const drill = canDrillCategories(view, mode)
+    const expandable = linesBy === "COST" || drill
 
     function toggle(key: string) {
         setOpen((previous) => ({ ...previous, [key]: !previous[key] }))
@@ -133,28 +147,24 @@ export function MonthlyCashFlowPage() {
         setOpen(next)
     }
 
-    function activityValue(
-        activity: CashActivity,
-        direction: CashDirection,
-        monthIndex: number,
-    ) {
-        return totals.data?.activityMonths.find(
-            (row) => row.activity === activity && row.month === monthIndex + 1,
-        )?.[amountKey(state, direction)]
+    function activityRows(activity: CashFlowActivity) {
+        return data?.activities.find((row) => row.activity === activity)
     }
 
     function openTitles(
-        activity: CashActivity,
+        activity: CashFlowActivity,
         direction: CashDirection,
         target: CategoryCellTarget,
     ) {
+        if (mode === "ALL") return
+
         const month = `${String(year).padStart(4, "0")}-${String(target.monthIndex + 1).padStart(2, "0")}`
 
         setTitlesTarget({
             filter: {
                 month,
                 direction,
-                state,
+                state: mode,
                 activity,
                 categoryId: target.categoryId,
             },
@@ -162,16 +172,33 @@ export function MonthlyCashFlowPage() {
         })
     }
 
-    const pendingRow = (label: ReactNode) => (
+    const balanceNote = data ? cashFlowBalanceNote(data) : ""
+
+    const totalRow = (label: ReactNode, row: CashFlowRow | null | undefined, title?: string) => (
         <tr className="tot">
-            <td>{label}</td>
-            <PendingCells count={columns + PENDING_COLUMNS} />
+            <td title={title}>{label}</td>
+            {row ? (
+                <ValueCells row={row} />
+            ) : (
+                Array.from({ length: columns.length + 2 }, (_, index) => (
+                    <td
+                        key={index}
+                        className="n"
+                        title={title}
+                    >
+                        —
+                    </td>
+                ))
+            )}
         </tr>
     )
 
-    const note = state === "REALIZED"
-        ? "Somente o que já foi pago ou recebido, pela data do pagamento."
-        : "Somente títulos em aberto, pelo vencimento."
+    const cards: [string, string, CashFlowRow | undefined][] = [
+        [`Caixa operacional ${year}`, "gerado pela operação", activityRows("OPERATING")?.net],
+        ["Investimentos", "compra e venda de bens", activityRows("INVESTING")?.net],
+        ["Fluxo de caixa livre", "operacional + investimento", data?.freeCashFlow],
+        ["Financiamentos e sócios", "empréstimos, aportes, lucros", activityRows("FINANCING")?.net],
+    ]
 
     return (
         <>
@@ -208,28 +235,20 @@ export function MonthlyCashFlowPage() {
                 <div className="f">
                     <label>Valores</label>
                     <div className="tabs">
-                        <button
-                            type="button"
-                            className="pill"
-                            disabled
-                            title={PENDING_TITLE}
-                        >
-                            Realizado + em aberto
-                        </button>
-                        <button
-                            type="button"
-                            className={state === "REALIZED" ? "pill on" : "pill"}
-                            onClick={() => setState("REALIZED")}
-                        >
-                            Só realizado
-                        </button>
-                        <button
-                            type="button"
-                            className={state === "OPEN" ? "pill on" : "pill"}
-                            onClick={() => setState("OPEN")}
-                        >
-                            Só em aberto
-                        </button>
+                        {([
+                            ["ALL", "Realizado + em aberto"],
+                            ["REALIZED", "Só realizado"],
+                            ["OPEN", "Só em aberto"],
+                        ] as const).map(([value, label]) => (
+                            <button
+                                key={value}
+                                type="button"
+                                className={mode === value ? "pill on" : "pill"}
+                                onClick={() => setMode(value)}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </div>
                 </div>
 
@@ -238,15 +257,15 @@ export function MonthlyCashFlowPage() {
                     <div className="tabs">
                         <button
                             type="button"
-                            className="pill on"
+                            className={linesBy === "CATEGORY" ? "pill on" : "pill"}
+                            onClick={() => setLinesBy("CATEGORY")}
                         >
                             Grupo e categoria
                         </button>
                         <button
                             type="button"
-                            className="pill"
-                            disabled
-                            title={PENDING_TITLE}
+                            className={linesBy === "COST" ? "pill on" : "pill"}
+                            onClick={() => setLinesBy("COST")}
                         >
                             Fixo e variável
                         </button>
@@ -256,28 +275,20 @@ export function MonthlyCashFlowPage() {
                 <div className="f">
                     <label>Visão</label>
                     <div className="tabs">
-                        <button
-                            type="button"
-                            className="pill on"
-                        >
-                            Mensal
-                        </button>
-                        <button
-                            type="button"
-                            className="pill"
-                            disabled
-                            title={PENDING_TITLE}
-                        >
-                            Trimestral
-                        </button>
-                        <button
-                            type="button"
-                            className="pill"
-                            disabled
-                            title={PENDING_TITLE}
-                        >
-                            Anual
-                        </button>
+                        {([
+                            ["MONTH", "Mensal"],
+                            ["QUARTER", "Trimestral"],
+                            ["YEAR", "Anual"],
+                        ] as const).map(([value, label]) => (
+                            <button
+                                key={value}
+                                type="button"
+                                className={view === value ? "pill on" : "pill"}
+                                onClick={() => setView(value)}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </div>
                 </div>
 
@@ -327,6 +338,7 @@ export function MonthlyCashFlowPage() {
                 <button
                     type="button"
                     className="btn sec sm"
+                    disabled={!expandable}
                     onClick={() => setAll(true)}
                 >
                     Abrir tudo
@@ -334,6 +346,7 @@ export function MonthlyCashFlowPage() {
                 <button
                     type="button"
                     className="btn sec sm"
+                    disabled={!expandable}
                     onClick={() => setAll(false)}
                 >
                     Fechar tudo
@@ -348,21 +361,15 @@ export function MonthlyCashFlowPage() {
             </div>
 
             <div className="cards">
-                {[
-                    ["Caixa operacional", "gerado pela operação"],
-                    ["Investimentos", "compra e venda de bens"],
-                    ["Fluxo de caixa livre", "operacional + investimento"],
-                    ["Financiamentos e sócios", "empréstimos, aportes, lucros"],
-                ].map(([label, sub]) => (
+                {cards.map(([label, sub, row]) => (
                     <div
                         key={label}
                         className="card"
-                        title={PENDING_TITLE}
                     >
-                        <div className="lb">
-                            {label === "Caixa operacional" ? `${label} ${year}` : label}
+                        <div className="lb">{label}</div>
+                        <div className={row && row.total.startsWith("-") ? "vl neg" : "vl"}>
+                            {row ? formatExactCurrency(row.total) : "—"}
                         </div>
-                        <div className="vl">—</div>
                         <div className="sub">{sub}</div>
                     </div>
                 ))}
@@ -371,126 +378,136 @@ export function MonthlyCashFlowPage() {
             <div className="panel">
                 <h2>Fluxo de caixa {year} – operacional, investimento e financiamento</h2>
                 <p className="help">
-                    {note} A atividade de cada categoria é definida em Cadastros ›
-                    Plano de contas. Clique em ▸ para ver as categorias e em um
-                    valor para ver os títulos. Saldos, caixa líquido por
-                    atividade, total, média e a visão realizado + em aberto
-                    serão exibidos quando estiverem disponíveis na API.
+                    {cashFlowModeNote(mode)} A atividade de cada categoria é definida em Cadastros ›
+                    Plano de contas. Clique em ▸ para abrir as linhas
+                    {drill && linesBy === "CATEGORY" ? " e em um valor para ver os títulos" : ""}.
+                    {linesBy === "CATEGORY" && !drill
+                        ? " Categorias e títulos aparecem na visão mensal, em \"Só realizado\" ou \"Só em aberto\"."
+                        : ""}
+                    {balanceNote ? ` ${balanceNote}` : ""}
                 </p>
 
-                {totals.isError ? (
+                {statement.isError ? (
                     <QueryError
-                        error={totals.error}
+                        error={statement.error}
                         messages={errorMessages}
                         fallback="Não foi possível carregar o fluxo mensal."
-                        onRetry={() => totals.refetch()}
+                        onRetry={() => statement.refetch()}
                     />
+                ) : !data ? (
+                    <div className="empty">Carregando…</div>
                 ) : (
                     <div
                         className="mtx"
                         tabIndex={0}
-                        style={totals.isPlaceholderData ? { opacity: 0.6 } : undefined}
+                        style={statement.isPlaceholderData ? { opacity: 0.6 } : undefined}
                     >
                         <table>
                             <thead>
                                 <tr>
                                     <th>Fluxo de caixa</th>
-                                    {monthIndexes.map((index) => (
+                                    {columns.map((column) => (
                                         <th
-                                            key={index}
+                                            key={column.firstMonth}
                                             className="n"
                                         >
-                                            {monthLabels[index]}
-                                            {year === currentYear && index + 1 === currentMonth ? " •" : ""}
+                                            {cashFlowColumnLabel(column, data.view)}
+                                            {data.view === "MONTH" && year === currentYear && column.firstMonth === currentMonth ? " •" : ""}
                                         </th>
                                     ))}
-                                    <th
-                                        className="n"
-                                        title={PENDING_TITLE}
-                                    >
-                                        {columns < 12 ? "Total do período" : "Total"}
+                                    <th className="n">
+                                        {data.fromMonth === 1 && data.toMonth === 12 ? "Total" : "Total do período"}
                                     </th>
-                                    <th
-                                        className="n med"
-                                        title={PENDING_TITLE}
-                                    >
-                                        Média mensal
-                                    </th>
+                                    <th className="n med">Média mensal</th>
                                 </tr>
                             </thead>
 
                             <tbody>
-                                {pendingRow("Saldo inicial")}
+                                {totalRow("Saldo inicial", data.openingBalance, balanceNote || undefined)}
 
-                                {activities.map(({ activity, names }) => (
-                                    <Fragment key={activity}>
-                                        {pendingRow(
-                                            <span
-                                                style={{ color: "var(--gold)" }}
-                                                title="Entradas menos saídas desta atividade"
-                                            >
-                                                {names[0]}
-                                            </span>,
-                                        )}
+                                {activities.map(({ activity, names }) => {
+                                    const rows = activityRows(activity)
 
-                                        {directions.map((direction, directionIndex) => {
-                                            const key = `${activity}|${direction}`
+                                    return (
+                                        <Fragment key={activity}>
+                                            {totalRow(
+                                                <span
+                                                    style={{ color: "var(--gold)" }}
+                                                    title="Entradas menos saídas desta atividade"
+                                                >
+                                                    {names[0]}
+                                                </span>,
+                                                rows?.net,
+                                            )}
 
-                                            return (
-                                                <Fragment key={direction}>
-                                                    <tr className="grp">
-                                                        <td>
-                                                            <span
-                                                                className="tog"
-                                                                role="button"
-                                                                tabIndex={0}
-                                                                onClick={() => toggle(key)}
-                                                                onKeyDown={(event) => {
-                                                                    if (event.key === "Enter" || event.key === " ") {
-                                                                        event.preventDefault()
-                                                                        toggle(key)
-                                                                    }
-                                                                }}
-                                                            >
-                                                                {open[key] ? "▾" : "▸"}
-                                                            </span>
-                                                            {names[1 + directionIndex]}
-                                                        </td>
-                                                        {monthIndexes.map((index) => (
-                                                            <CashAmountCell
-                                                                key={index}
-                                                                value={activityValue(activity, direction, index)}
+                                            {directions.map((direction, directionIndex) => {
+                                                const key = `${activity}|${direction}`
+                                                const row = direction === "INCOME" ? rows?.income : rows?.expense
+
+                                                return (
+                                                    <Fragment key={direction}>
+                                                        <tr className="grp">
+                                                            <td>
+                                                                {expandable ? (
+                                                                    <span
+                                                                        className="tog"
+                                                                        role="button"
+                                                                        tabIndex={0}
+                                                                        onClick={() => toggle(key)}
+                                                                        onKeyDown={(event) => {
+                                                                            if (event.key === "Enter" || event.key === " ") {
+                                                                                event.preventDefault()
+                                                                                toggle(key)
+                                                                            }
+                                                                        }}
+                                                                    >
+                                                                        {open[key] ? "▾" : "▸"}
+                                                                    </span>
+                                                                ) : null}
+                                                                {names[1 + directionIndex]}
+                                                            </td>
+                                                            <ValueCells row={row} />
+                                                        </tr>
+
+                                                        {open[key] && linesBy === "COST" && rows
+                                                            ? costRows(rows, direction).map(([label, costRow]) => (
+                                                                <tr
+                                                                    key={label}
+                                                                    className="sub"
+                                                                >
+                                                                    <td style={{ paddingLeft: 52 }}>{label}</td>
+                                                                    <ValueCells row={costRow} />
+                                                                </tr>
+                                                            ))
+                                                            : null}
+
+                                                        {open[key] && linesBy === "CATEGORY" && drill && mode !== "ALL" && data.view === "MONTH" ? (
+                                                            <MonthlyCashCategoryRows
+                                                                companyId={companyId}
+                                                                year={year}
+                                                                direction={direction}
+                                                                state={mode}
+                                                                activity={activity}
+                                                                monthIndexes={columns.map((column) => column.firstMonth - 1)}
+                                                                pendingColumns={2}
+                                                                onOpenTitles={(target) =>
+                                                                    openTitles(activity, direction, target)
+                                                                }
                                                             />
-                                                        ))}
-                                                        <PendingCells count={PENDING_COLUMNS} />
-                                                    </tr>
+                                                        ) : null}
+                                                    </Fragment>
+                                                )
+                                            })}
 
-                                                    {open[key] ? (
-                                                        <MonthlyCashCategoryRows
-                                                            companyId={companyId}
-                                                            year={year}
-                                                            direction={direction}
-                                                            state={state}
-                                                            activity={activity}
-                                                            monthIndexes={monthIndexes}
-                                                            pendingColumns={PENDING_COLUMNS}
-                                                            onOpenTitles={(target) =>
-                                                                openTitles(activity, direction, target)
-                                                            }
-                                                        />
-                                                    ) : null}
-                                                </Fragment>
-                                            )
-                                        })}
+                                            {activity === "INVESTING"
+                                                ? totalRow("= Fluxo de caixa livre (operacional + investimento)", data.freeCashFlow)
+                                                : null}
+                                        </Fragment>
+                                    )
+                                })}
 
-                                        {activity === "INVESTING"
-                                            ? pendingRow("= Fluxo de caixa livre (operacional + investimento)")
-                                            : null}
-                                    </Fragment>
-                                ))}
-
-                                {pendingRow("= Variação do caixa")}
-                                {pendingRow("Saldo final")}
+                                {totalRow("= Variação do caixa", data.variation)}
+                                {totalRow("Saldo final", data.closingBalance, balanceNote || undefined)}
                             </tbody>
                         </table>
                     </div>

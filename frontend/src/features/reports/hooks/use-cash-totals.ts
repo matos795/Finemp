@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query"
 import {
     getDailyCashTotals,
+    getMonthlyCashFlowStatement,
     getMonthlyCashTotals,
     listMonthlyCashCategoryTotals,
     listMonthlyCashTitles,
@@ -16,6 +17,7 @@ import type {
     MonthlyCashCategoryTotal,
     MonthlyCashDetailFilter,
 } from "../types/cash-totals.types"
+import type { MonthlyCashFlowQuery } from "../types/cash-flow-statement.types"
 
 export function useMonthlyCashTotals(
     companyId: string | undefined,
@@ -25,6 +27,21 @@ export function useMonthlyCashTotals(
         queryKey: ["companies", companyId, "financial-reports", "monthly-cash-totals", year],
         queryFn: () => getMonthlyCashTotals(companyId!, year),
         enabled: Boolean(companyId) && Number.isInteger(year),
+        placeholderData: (previousData, previousQuery) =>
+            previousQuery?.queryKey[1] === companyId
+                ? keepPreviousData(previousData)
+                : undefined,
+    })
+}
+
+export function useMonthlyCashFlowStatement(
+    companyId: string | undefined,
+    query: MonthlyCashFlowQuery,
+) {
+    return useQuery({
+        queryKey: ["companies", companyId, "financial-reports", "monthly-cash-flow", query] as const,
+        queryFn: () => getMonthlyCashFlowStatement(companyId!, query),
+        enabled: Boolean(companyId),
         placeholderData: (previousData, previousQuery) =>
             previousQuery?.queryKey[1] === companyId
                 ? keepPreviousData(previousData)
