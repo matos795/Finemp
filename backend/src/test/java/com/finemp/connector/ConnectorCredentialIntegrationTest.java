@@ -58,6 +58,28 @@ class ConnectorCredentialIntegrationTest {
         companyGrantId = companyGrants.saveAndFlush(new CompanyAccessGrant(actor, company, CompanyAccessRole.CUSTOM, CostCenterScope.ALL,
                 Set.of(CompanyPermission.QUESTOR_SYNC))).getId();
     }
+    @Test void shouldRejectConnectorCredentialForFileImportSourceBeforePersistence() {
+        var company = companies.findById(companyId).orElseThrow();
+        var fileSource = sources.saveAndFlush(
+                new AccountingSource(company, AccountingSourceType.FILE_IMPORT, null, true));
+        assertThatThrownBy(() -> service.issue(
+                actor.getId(),
+                firmId,
+                new CreateConnectorCredentialRequest(fileSource.getId(), "Synthetic File Import Connector")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Questor");
+
+        assertThat(credentials.existsByAccountingSourceIdAndRevokedAtIsNull(fileSource.getId())).isFalse();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM connector_credential_events e "
+                        + "JOIN connector_credentials c ON c.id = e.credential_id "
+                        + "WHERE c.accounting_source_id = ?",
+                Long.class,
+                fileSource.getId())).isZero();
+        assertThat(sources.findById(fileSource.getId()).orElseThrow().getConnectionMode())
+                .isEqualTo(AccountingConnectionMode.UPLOAD);
+    }
+
     @Test void shouldPersistOnlyTheHashAndReserveTheExplicitSourceRouteWithAtomicAudit() {
         var issued = issue();
         assertThat(verifier.authenticate(issued.secret())).get().extracting(ConnectorIdentity::accountingSourceId).isEqualTo(sourceId);
@@ -139,6 +161,22 @@ class ConnectorCredentialIntegrationTest {
         assertThatThrownBy(() -> service.issue(actor.getId(), firmId, new CreateConnectorCredentialRequest(otherSource.getId(), "Synthetic")))
                 .isInstanceOf(SaasResourceNotFoundException.class);
     }
+    @Test void shouldHideFileImportTypeForSourceFromAnotherFirm() {
+        var otherFirm = firms.saveAndFlush(new AccountingFirm("Other Synthetic File Firm", true));
+        var otherClient = clients.saveAndFlush(new Client(otherFirm, "Other Synthetic File Client", true));
+        var otherCompany = companies.saveAndFlush(new Company(otherClient, "Other Synthetic File Company", "46464646000146"));
+        var otherSource = sources.saveAndFlush(new AccountingSource(otherCompany, AccountingSourceType.FILE_IMPORT, null, true));
+        companyGrants.saveAndFlush(new CompanyAccessGrant(actor, otherCompany, CompanyAccessRole.CUSTOM, CostCenterScope.ALL,
+                Set.of(CompanyPermission.QUESTOR_SYNC)));
+
+        assertThatThrownBy(() -> service.issue(
+                actor.getId(),
+                firmId,
+                new CreateConnectorCredentialRequest(otherSource.getId(), "Synthetic")))
+                .isInstanceOf(SaasResourceNotFoundException.class);
+        assertThat(credentials.existsByAccountingSourceIdAndRevokedAtIsNull(otherSource.getId())).isFalse();
+    }
+
     @Test void shouldRefuseRouteChangesWhileAnActiveRunExists() {
         runs.saveAndFlush(new SyncRun(sources.getReferenceById(sourceId), actor.getId(), UUID.randomUUID(), SyncRunMode.INITIAL,
                 LocalDate.of(2026,7,1), LocalDate.of(2026,7,31), Instant.now()));
