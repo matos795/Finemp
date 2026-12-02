@@ -15,5 +15,7 @@ public record ContractRequest(
         int billingDay,
         @NotBlank String monthlyAmount,
         boolean active,
-        Long expectedVersion) {
+        Long expectedVersion,
+        Integer billingPeriodMonths,
+        Boolean dueNextMonth) {
 }

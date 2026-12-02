@@ -190,6 +190,8 @@ class ContractServiceTest {
                 10,
                 "100.00",
                 true,
-                version);
+                version,
+                null,
+                null);
     }
 }

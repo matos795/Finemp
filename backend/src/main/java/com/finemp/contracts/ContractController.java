@@ -16,13 +16,13 @@ import org.springframework.web.bind.annotation.*;
 public class ContractController {
 
     private final ContractService service;
-    private final MonthlyContractBillingPreviewService billingPreviewService;
+    private final BillingOccurrenceService billingOccurrences;
 
     public ContractController(
             ContractService service,
-            MonthlyContractBillingPreviewService billingPreviewService) {
+            BillingOccurrenceService billingOccurrences) {
         this.service = service;
-        this.billingPreviewService = billingPreviewService;
+        this.billingOccurrences = billingOccurrences;
     }
 
     @GetMapping
@@ -43,31 +43,49 @@ public class ContractController {
                 size);
     }
 
-    @GetMapping("/billing-preview")
-    public ResponseEntity<MonthlyContractBillingPreviewService.Report> billingPreview(
+    @GetMapping("/billing-occurrences")
+    public ResponseEntity<BillingOccurrenceService.Report> billingOccurrences(
             @AuthenticationPrincipal UserAccountPrincipal actor,
             @PathVariable UUID companyId,
-            @RequestParam String month,
+            @RequestParam String competence,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
 
-        YearMonth competence;
-        try {
-            competence = YearMonth.parse(month);
-        } catch (java.time.format.DateTimeParseException exception) {
-            throw new IllegalArgumentException("Competência de faturamento inválida.", exception);
-        }
-
-        var report = billingPreviewService.report(
+        var report = billingOccurrences.report(
                 actor.getUserAccountId(),
                 companyId,
-                competence,
+                competence(competence),
                 page,
                 size);
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(report);
+    }
+
+    @PostMapping("/billing-occurrences/generations")
+    public BillingOccurrenceService.Generation generateBillingOccurrences(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @RequestBody BillingGenerationRequest request) {
+
+        if (request == null || request.targetCompetence() == null) {
+            throw new IllegalArgumentException("Competência de faturamento inválida.");
+        }
+        return billingOccurrences.generate(
+                actor.getUserAccountId(),
+                companyId,
+                competence(request.targetCompetence()));
+    }
+
+    public record BillingGenerationRequest(String targetCompetence) { }
+
+    private static YearMonth competence(String value) {
+        try {
+            return YearMonth.parse(value);
+        } catch (java.time.format.DateTimeParseException exception) {
+            throw new IllegalArgumentException("Competência de faturamento inválida.", exception);
+        }
     }
 
     @GetMapping("/partners")

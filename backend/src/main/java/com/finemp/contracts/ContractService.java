@@ -169,7 +169,9 @@ public class ContractService {
                     request.endDate(),
                     request.billingDay(),
                     new BigDecimal(request.monthlyAmount()),
-                    request.active());
+                    request.active(),
+                    request.billingPeriodMonths() == null ? 1 : request.billingPeriodMonths(),
+                    Boolean.TRUE.equals(request.dueNextMonth()));
         } catch (NumberFormatException exception) {
             throw invalid();
         }

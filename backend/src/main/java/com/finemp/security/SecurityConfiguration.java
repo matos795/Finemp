@@ -236,6 +236,7 @@ public class SecurityConfiguration {
                                                 .requestMatchers(
                                                                 "/api/companies/{companyId}/contracts",
                                                                 "/api/companies/{companyId}/contracts/partners",
+                                                                "/api/companies/{companyId}/contracts/billing-occurrences/generations",
                                                                 "/api/companies/{companyId}/contracts/{contractId}")
                                                 .authenticated()
 
