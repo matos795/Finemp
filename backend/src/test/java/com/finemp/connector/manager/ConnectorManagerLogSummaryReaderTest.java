@@ -31,6 +31,8 @@ class ConnectorManagerLogSummaryReaderTest {
         assertThat(summary.observedAt()).isEqualTo("2026-12-02T10:30:00");
         assertThat(summary.exitCode()).isEqualTo(3);
         assertThat(summary.logFileName()).isEqualTo(latest.getFileName().toString());
+        assertThat(summary.displayText())
+                .isEqualTo("Runtime encerrou com código 3 em 02/12/2026 10:30:00");
         assertThat(summary.toString()).doesNotContain(
                 "synthetic-private",
                 "private-host",
