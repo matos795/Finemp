@@ -32,11 +32,7 @@ class ConnectorManagerConnectionProfileInstallerTest {
                 "FINEMP_CONNECTOR_PROFILE_TEST_JDBC_URL", "jdbc:firebirdsql://localhost/synthetic.fdb",
                 "FINEMP_CONNECTOR_PROFILE_TEST_JDBC_USER", "synthetic-user",
                 "FINEMP_CONNECTOR_PROFILE_TEST_JDBC_PASSWORD", "synthetic-password");
-        var result = installer.install(
-                new ConnectorManagerProfileEditor.ConnectionProfileChange(
-                        "version=1\nprofiles=one,two\n",
-                        sourceId,
-                        secrets));
+        var result = installer.install(connectionChange(sourceId, secrets));
 
         assertThat(result.exitCode()).isZero();
         assertThat(stager.secrets).containsExactly(secrets);
@@ -64,18 +60,34 @@ class ConnectorManagerConnectionProfileInstallerTest {
                 stager,
                 elevated);
 
-        var result = installer.install(
-                new ConnectorManagerProfileEditor.ConnectionProfileChange(
-                        "version=1\nprofiles=one,two\n",
-                        UUID.fromString("22222222-2222-2222-2222-222222222222"),
-                        Map.of(
-                                "FINEMP_CONNECTOR_PROFILE_TEST_TOKEN", "A".repeat(43),
-                                "FINEMP_CONNECTOR_PROFILE_TEST_JDBC_URL", "jdbc:firebirdsql://localhost/synthetic.fdb",
-                                "FINEMP_CONNECTOR_PROFILE_TEST_JDBC_USER", "synthetic-user",
-                                "FINEMP_CONNECTOR_PROFILE_TEST_JDBC_PASSWORD", "synthetic-password")));
+        UUID sourceId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        var secrets = Map.of(
+                "FINEMP_CONNECTOR_PROFILE_TEST_TOKEN", "A".repeat(43),
+                "FINEMP_CONNECTOR_PROFILE_TEST_JDBC_URL", "jdbc:firebirdsql://localhost/synthetic.fdb",
+                "FINEMP_CONNECTOR_PROFILE_TEST_JDBC_USER", "synthetic-user",
+                "FINEMP_CONNECTOR_PROFILE_TEST_JDBC_PASSWORD", "synthetic-password");
+
+        var result = installer.install(connectionChange(sourceId, secrets));
 
         assertThat(result.exitCode()).isEqualTo(3);
         assertThat(elevated.commands).isEmpty();
+    }
+
+    private static ConnectorManagerProfileEditor.ConnectionProfileChange connectionChange(
+            UUID sourceId,
+            Map<String, String> secrets) {
+        return new ConnectorManagerProfileEditor.ConnectionProfileChange(
+                """
+                version=1
+                profiles=one,p222222222222
+                profile.p222222222222.source-id=22222222-2222-2222-2222-222222222222
+                profile.p222222222222.credential-env=FINEMP_CONNECTOR_PROFILE_TEST_TOKEN
+                profile.p222222222222.jdbc-url-env=FINEMP_CONNECTOR_PROFILE_TEST_JDBC_URL
+                profile.p222222222222.jdbc-user-env=FINEMP_CONNECTOR_PROFILE_TEST_JDBC_USER
+                profile.p222222222222.jdbc-password-env=FINEMP_CONNECTOR_PROFILE_TEST_JDBC_PASSWORD
+                """,
+                sourceId,
+                secrets);
     }
 
     private static final class FakeBundleStager implements ConnectorManagerSecretBundleStager {
