@@ -66,6 +66,7 @@ public class ConnectorPresenceService {
         }
         return retryPolicy.leaseDuration()
                 .dividedBy(3)
-                .plusSeconds(ConnectorLocalConfiguration.MAX_POLL_SECONDS);
+                .plusSeconds(ConnectorLocalConfiguration.MAX_POLL_SECONDS)
+                .plusSeconds(ConnectorPresenceStore.WRITE_THROTTLE_SECONDS);
     }
 }
