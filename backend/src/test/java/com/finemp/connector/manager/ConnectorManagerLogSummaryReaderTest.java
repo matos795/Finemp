@@ -73,6 +73,20 @@ class ConnectorManagerLogSummaryReaderTest {
     }
 
     @Test
+    void neverTreatsMarkerShapedTextFromATruncatedPrivateLineAsARuntimeMarker() throws Exception {
+        String markerLike = "[2026-12-02T10:30:00] runtime-failed\n";
+        String fromBracket = markerLike
+                + "x".repeat(ConnectorManagerLogSummaryReader.MAX_TAIL_BYTES - markerLike.length());
+        Files.writeString(
+                directory.resolve("connector-20261202.log"),
+                "private=" + fromBracket);
+
+        var summary = new ConnectorManagerLogSummaryReader(directory).read();
+
+        assertThat(summary.available()).isFalse();
+    }
+
+    @Test
     void ignoresFilesOutsideTheRuntimeLogNamingContract() throws Exception {
         Files.writeString(directory.resolve("private.log"), "[2026-12-02T12:00:00] runtime-failed\n");
         Files.writeString(directory.resolve("connector-current.log"), "[2026-12-02T12:01:00] runtime-failed\n");
