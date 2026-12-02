@@ -28,6 +28,75 @@ class ConnectorRuntimeTest {
         assertThat(ConnectorMain.execute(new String[]{"--password","synthetic-private"},source,new PrintStream(output),new PrintStream(error))).isEqualTo(2);
         assertThat(error.toString()).doesNotContain("synthetic-private");verifyNoInteractions(source);
     }
+    @Test void shouldProbeOnlyTheSelectedSourceThroughTheDedicatedLocalCommand() throws Exception {
+        UUID sourceId=UUID.fromString("53535353-5353-4353-8353-535353535353");
+        Path config=directory.resolve("probe.properties");
+        Files.writeString(config, """
+                version=1
+                profiles=test
+                profile.test.source-id=53535353-5353-4353-8353-535353535353
+                profile.test.origin=https://connector.invalid
+                profile.test.credential-env=FINEMP_CONNECTOR_TEST_TOKEN
+                profile.test.jdbc-url-env=FINEMP_CONNECTOR_TEST_URL
+                profile.test.jdbc-user-env=FINEMP_CONNECTOR_TEST_USER
+                profile.test.jdbc-password-env=FINEMP_CONNECTOR_TEST_PASSWORD
+                profile.test.identity-table=SYN_COMPANIES
+                profile.test.identity-code-column=COMPANY_CODE
+                profile.test.identity-cnpj-column=TAX_ID
+                """);
+        var secrets=mock(ConnectorSecretSource.class);
+        var output=new ByteArrayOutputStream();var error=new ByteArrayOutputStream();
+        var called=new java.util.concurrent.atomic.AtomicBoolean();
+
+        int code=ConnectorMain.execute(
+                new String[]{"--probe",config.toString(),sourceId.toString()},
+                secrets,
+                new PrintStream(output),
+                new PrintStream(error),
+                (profile,source)->{
+                    assertThat(profile.sourceId()).isEqualTo(sourceId);
+                    assertThat(source).isSameAs(secrets);
+                    called.set(true);
+                });
+
+        assertThat(code).isZero();
+        assertThat(called).isTrue();
+        assertThat(output.toString()).contains("modo somente leitura").doesNotContain(sourceId.toString());
+        assertThat(error.toString()).isEmpty();
+        verifyNoInteractions(secrets);
+    }
+
+    @Test void shouldCollapseProbeFailureToAConstantDiagnosticWithoutPrivateCause() throws Exception {
+        Path config=directory.resolve("probe-failure.properties");
+        Files.writeString(config, """
+                version=1
+                profiles=test
+                profile.test.source-id=53535353-5353-4353-8353-535353535353
+                profile.test.origin=https://connector.invalid
+                profile.test.credential-env=FINEMP_CONNECTOR_TEST_TOKEN
+                profile.test.jdbc-url-env=FINEMP_CONNECTOR_TEST_URL
+                profile.test.jdbc-user-env=FINEMP_CONNECTOR_TEST_USER
+                profile.test.jdbc-password-env=FINEMP_CONNECTOR_TEST_PASSWORD
+                profile.test.identity-table=SYN_COMPANIES
+                profile.test.identity-code-column=COMPANY_CODE
+                profile.test.identity-cnpj-column=TAX_ID
+                """);
+        var output=new ByteArrayOutputStream();var error=new ByteArrayOutputStream();
+
+        int code=ConnectorMain.execute(
+                new String[]{"--probe",config.toString(),"53535353-5353-4353-8353-535353535353"},
+                key->"synthetic-private-value",
+                new PrintStream(output),
+                new PrintStream(error),
+                (profile,secrets)->{throw new IllegalStateException("synthetic private JDBC diagnostic");});
+
+        assertThat(code).isEqualTo(3);
+        assertThat(output.toString()).isEmpty();
+        assertThat(error.toString())
+                .contains("nova conexão Questor não pôde ser validada")
+                .doesNotContain("synthetic private JDBC diagnostic","synthetic-private-value");
+    }
+
     @Test void shouldComposeAnIdleProfileWithoutOpeningJdbcOrHttpAndReleaseItsLockOnClose(){
         var profile=profile();var secrets=secrets();
         try(var runtime=ConnectorRuntime.open(new ConnectorLocalConfiguration(5,List.of(profile)),secrets::get,directory)){
