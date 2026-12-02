@@ -6,6 +6,7 @@ import {
 import type { StatementItem } from "../types/statement.types"
 import { StatementCandidatesCells } from "./statement-candidates-cell"
 import { IgnoreStatementButton } from "./ignore-statement-button"
+import { RestoreStatementButton } from "./restore-statement-button"
 
 interface StatementItemsTableProps {
     companyId: string | undefined
@@ -21,8 +22,9 @@ interface StatementItemsTableProps {
 /**
  * Tabela de movimentos do extrato (ext do protótipo homologado).
  * Pendentes mostram sugestões do servidor e permitem conciliar, criar
- * lançamento a partir do movimento ou ignorá-lo. Desfazer continua
- * indisponível enquanto o contrato de desconciliação não existir.
+ * lançamento a partir do movimento ou ignorá-lo; ignorados podem voltar a
+ * pendente (#670). Desfazer conciliação não aparece: depende de decidir o
+ * estorno da baixa feita na conciliação (PONTO ABERTO).
  */
 export function StatementItemsTable({
     companyId,
@@ -118,20 +120,14 @@ export function StatementItemsTable({
                                         </td>
 
                                         <td style={{ whiteSpace: "nowrap" }}>
-                                            <button
-                                                type="button"
-                                                className="btn sec sm"
-                                                disabled
-                                                title={
-                                                    item.status === "RECONCILED"
-                                                        ? "Desconciliar ainda não existe na API"
-                                                        : "Voltar para pendente ainda não existe na API"
-                                                }
-                                            >
-                                                {item.status === "RECONCILED"
-                                                    ? "Desfazer"
-                                                    : "Voltar para pendente"}
-                                            </button>
+                                            {item.status === "IGNORED" ? (
+                                                <RestoreStatementButton
+                                                    companyId={companyId}
+                                                    item={item}
+                                                    canManage={canManage}
+                                                    onRestored={onResolved}
+                                                />
+                                            ) : null}
                                         </td>
                                     </>
                                 )}

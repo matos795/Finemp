@@ -7,7 +7,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-@RestControllerAdvice(assignableTypes=StatementIgnoreController.class)
+@RestControllerAdvice(assignableTypes={StatementIgnoreController.class,StatementIgnoreReversalController.class})
 public class StatementIgnoreExceptionHandler {
     @ExceptionHandler({IllegalArgumentException.class,MissingRequestHeaderException.class,MethodArgumentTypeMismatchException.class}) ResponseEntity<?> invalid(){return result(HttpStatus.BAD_REQUEST,"INVALID_STATEMENT_ACTION");}
     @ExceptionHandler(OrganizationAccessDeniedException.class) ResponseEntity<?> denied(){return result(HttpStatus.FORBIDDEN,"STATEMENT_ACTION_ACCESS_DENIED");}

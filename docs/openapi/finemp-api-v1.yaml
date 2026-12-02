@@ -2296,6 +2296,50 @@ paths:
         '413': {description: Corpo excede limite do filtro financeiro.}
         '415': {description: Tipo ou codificação não suportada.}
         '429': {description: Limite de comandos simultâneos atingido.}
+  /api/companies/{companyId}/statement-items/{statementId}/ignore-reversals:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+      - {name: statementId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Financial bank accounts]
+      operationId: reverseStatementIgnore
+      summary: Volta para pendente um movimento ignorado (#670).
+      description: >-
+        Condicional a FINEMP_FINANCE_STATEMENT_ACTIONS_ENABLED; exige FINANCIAL_ENTRY_MANAGE.
+        IGNORED → PENDING com lock, versão esperada, período aberto, recibo idempotente por
+        Idempotency-Key e evento de auditoria FINANCIAL_STATEMENT_IGNORE_REVERSED. Não altera
+        conciliações, lançamentos, baixas ou saldos.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedVersion]
+              properties:
+                expectedVersion: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200':
+          description: Recibo do comando (mesmo recibo para a mesma chave e corpo).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [companyId, itemId, commandId, version, auditEventId]
+                properties:
+                  companyId: {type: string, format: uuid}
+                  itemId: {type: string, format: uuid}
+                  commandId: {type: string, format: uuid}
+                  version: {type: integer, format: int64}
+                  auditEventId: {type: string, format: uuid}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Movimento inexistente nesta empresa.}
+        '409': {description: 'STALE_VERSION, INVALID_STATE (não está ignorado), IDEMPOTENCY_MISMATCH ou FINANCIAL_PERIOD_CLOSED.'}
   /api/companies/{companyId}/statement-items/{statementId}/candidates:
     parameters:
       - $ref: '#/components/parameters/CompanyId'
