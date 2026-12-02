@@ -1,0 +1,80 @@
+package com.finemp.connector.manager;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ConnectorManagerLogSummaryReaderTest {
+
+    @TempDir Path directory;
+
+    @Test
+    void readsOnlyKnownMarkersFromTheNewestRuntimeLog() throws Exception {
+        Files.writeString(directory.resolve("connector-20261201.log"), """
+                [2026-12-01T09:00:00] runtime-failed
+                """);
+        Path latest = Files.writeString(directory.resolve("connector-20261202.log"), """
+                [2026-12-02T10:00:00] runtime-start
+                token=synthetic-private
+                jdbc:firebirdsql://private-host/private.fdb
+                arbitrary connector output
+                [2026-12-02T10:30:00] runtime-exit code=3
+                """);
+
+        var summary = new ConnectorManagerLogSummaryReader(directory).read();
+
+        assertThat(summary.available()).isTrue();
+        assertThat(summary.state()).isEqualTo(ConnectorManagerLogSummary.State.EXITED);
+        assertThat(summary.observedAt()).isEqualTo("2026-12-02T10:30:00");
+        assertThat(summary.exitCode()).isEqualTo(3);
+        assertThat(summary.logFileName()).isEqualTo(latest.getFileName().toString());
+        assertThat(summary.toString()).doesNotContain(
+                "synthetic-private",
+                "private-host",
+                "private.fdb",
+                directory.toString());
+    }
+
+    @Test
+    void recognizesWrapperFailureAndIgnoresUnexpectedOrMisleadingLines() throws Exception {
+        Files.writeString(directory.resolve("connector-20261202.log"), """
+                runtime-failed
+                [2026-12-02T10:00:00] runtime-start token=private
+                [2026-12-02T10:01:00] runtime-failed
+                [2026-12-02T10:02:00] runtime-exit code=not-a-number
+                """);
+
+        var summary = new ConnectorManagerLogSummaryReader(directory).read();
+
+        assertThat(summary.available()).isTrue();
+        assertThat(summary.state()).isEqualTo(ConnectorManagerLogSummary.State.RUNTIME_FAILED);
+        assertThat(summary.observedAt()).isEqualTo("2026-12-02T10:01:00");
+        assertThat(summary.exitCode()).isNull();
+    }
+
+    @Test
+    void boundsTheTailReadAndNeverReturnsArbitraryLogContent() throws Exception {
+        String privatePrefix = "private-secret-value\n".repeat(10_000);
+        Files.writeString(
+                directory.resolve("connector-20261202.log"),
+                privatePrefix + "[2026-12-02T11:00:00] runtime-start\n");
+
+        var summary = new ConnectorManagerLogSummaryReader(directory).read();
+
+        assertThat(summary.available()).isTrue();
+        assertThat(summary.state()).isEqualTo(ConnectorManagerLogSummary.State.STARTED);
+        assertThat(summary.observedAt()).isEqualTo("2026-12-02T11:00:00");
+        assertThat(summary.toString()).doesNotContain("private-secret-value");
+    }
+
+    @Test
+    void ignoresFilesOutsideTheRuntimeLogNamingContract() throws Exception {
+        Files.writeString(directory.resolve("private.log"), "[2026-12-02T12:00:00] runtime-failed\n");
+        Files.writeString(directory.resolve("connector-current.log"), "[2026-12-02T12:01:00] runtime-failed\n");
+
+        assertThat(new ConnectorManagerLogSummaryReader(directory).read().available()).isFalse();
+    }
+}
