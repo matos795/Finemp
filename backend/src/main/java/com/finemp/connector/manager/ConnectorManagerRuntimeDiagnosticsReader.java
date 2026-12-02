@@ -45,8 +45,8 @@ final class ConnectorManagerRuntimeDiagnosticsReader {
                     || !Files.isRegularFile(java)
                     || !Files.isRegularFile(jar)
                     || !Files.isDirectory(logs)
-                    || !jar.startsWith(runtimeRoot)
-                    || !logs.startsWith(runtimeRoot)) {
+                    || !insideRuntimeRoot(jar)
+                    || !insideRuntimeRoot(logs)) {
                 return ConnectorManagerRuntimeDiagnostics.unavailable();
             }
 
@@ -55,7 +55,8 @@ final class ConnectorManagerRuntimeDiagnosticsReader {
                     java,
                     jar,
                     logs,
-                    sha256(jar));
+                    sha256(jar),
+                    new ConnectorManagerLogSummaryReader(logs).read());
         } catch (Exception unavailable) {
             return ConnectorManagerRuntimeDiagnostics.unavailable();
         }
@@ -74,6 +75,12 @@ final class ConnectorManagerRuntimeDiagnosticsReader {
         } catch (RuntimeException invalid) {
             return null;
         }
+    }
+
+    private boolean insideRuntimeRoot(Path path) throws Exception {
+        Path realRoot = runtimeRoot.toRealPath();
+        Path realPath = path.toRealPath();
+        return realPath.startsWith(realRoot);
     }
 
     private String sha256(Path path) throws Exception {

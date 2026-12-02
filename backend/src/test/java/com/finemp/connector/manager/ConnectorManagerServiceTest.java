@@ -790,6 +790,39 @@ class ConnectorManagerServiceTest {
     }
 
     @Test
+    void updateRuntimeExplainsWhenJarComesFromAnotherDistribution() throws Exception {
+        installedRuntime();
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 0\n",
+                ""));
+        var updater = new ConnectorManagerUpdater() {
+            @Override
+            public ConnectorManagerProcessInvoker.Result update(ConnectorManagerUpdateRequest request) {
+                return new ConnectorManagerProcessInvoker.Result(5, "", "");
+            }
+        };
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                updater);
+
+        Path jar = Files.writeString(directory.resolve("new-connector.jar"), "synthetic");
+        var result = service.updateRuntime(new ConnectorManagerUpdateRequest(jar));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.message()).contains("mesmo pacote deste Connector Manager");
+        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
+    }
+
+    @Test
     void updateCredentialUsesOnlyTheConfiguredSourceSecretAndKeepsRuntimeRunning() throws Exception {
         installedRuntime();
         var source = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");

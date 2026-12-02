@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,6 +20,9 @@ class ConnectorManagerRuntimeDiagnosticsReaderTest {
         Path java = Files.writeString(directory.resolve("java.exe"), "synthetic-java");
         Path jar = Files.writeString(runtime.resolve("finemp-connector.jar"), "synthetic-connector");
         Path logs = Files.createDirectories(runtime.resolve("logs"));
+        Files.writeString(
+                logs.resolve("connector-20261202.log"),
+                "[2026-12-02T10:00:00] runtime-exit code=3\nprivate=ignored\n");
         Files.writeString(runtime.resolve("connector-windows-runtime.json"), """
                 {
                   "version": 1,
@@ -42,6 +46,11 @@ class ConnectorManagerRuntimeDiagnosticsReaderTest {
         assertThat(diagnostics.connectorJarPath()).isEqualTo(jar.toAbsolutePath().normalize());
         assertThat(diagnostics.logDirectory()).isEqualTo(logs.toAbsolutePath().normalize());
         assertThat(diagnostics.connectorJarSha256()).isEqualTo(sha256(jar));
+        assertThat(diagnostics.logSummary()).satisfies(summary -> {
+            assertThat(summary.available()).isTrue();
+            assertThat(summary.state()).isEqualTo(ConnectorManagerLogSummary.State.EXITED);
+            assertThat(summary.exitCode()).isEqualTo(3);
+        });
         assertThat(diagnostics.toString())
                 .doesNotContain(java.toString(), jar.toString(), logs.toString());
     }
@@ -61,6 +70,32 @@ class ConnectorManagerRuntimeDiagnosticsReaderTest {
                   "logDirectory": "%s"
                 }
                 """.formatted(json(java), json(externalJar), json(externalLogs)));
+
+        assertThat(new ConnectorManagerRuntimeDiagnosticsReader(runtime).read().available()).isFalse();
+    }
+
+    @Test
+    void refusesLogDirectorySymlinkThatEscapesTheProtectedRuntimeRoot() throws Exception {
+        Path runtime = Files.createDirectories(directory.resolve("runtime"));
+        Path java = Files.writeString(directory.resolve("java.exe"), "synthetic-java");
+        Path jar = Files.writeString(runtime.resolve("finemp-connector.jar"), "synthetic-connector");
+        Path externalLogs = Files.createDirectories(directory.resolve("external-logs"));
+        Path logs = runtime.resolve("logs");
+        try {
+            Files.createSymbolicLink(logs, externalLogs);
+        } catch (Exception unsupported) {
+            Assumptions.assumeTrue(false, "Symbolic links are unavailable in this test environment.");
+            return;
+        }
+
+        Files.writeString(runtime.resolve("connector-windows-runtime.json"), """
+                {
+                  "version": 1,
+                  "javaExePath": "%s",
+                  "connectorJarPath": "%s",
+                  "logDirectory": "%s"
+                }
+                """.formatted(json(java), json(jar), json(logs)));
 
         assertThat(new ConnectorManagerRuntimeDiagnosticsReader(runtime).read().available()).isFalse();
     }

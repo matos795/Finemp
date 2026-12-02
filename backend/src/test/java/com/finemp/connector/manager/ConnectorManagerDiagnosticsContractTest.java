@@ -22,6 +22,8 @@ class ConnectorManagerDiagnosticsContractTest {
                         "SHA-256 do Connector",
                         "Java 21",
                         "Abrir logs",
+                        "Último log",
+                        "lastDiagnostics.logSummary().displayText()",
                         "Desinstalar runtime",
                         "Desktop.getDesktop().open(lastDiagnostics.logDirectory().toFile())",
                         "ConnectorManagerLifecycleAction.UNINSTALL",
@@ -38,8 +40,11 @@ class ConnectorManagerDiagnosticsContractTest {
                 .contains(
                         "connector-windows-runtime.json",
                         "MessageDigest.getInstance(\"SHA-256\")",
-                        "!jar.startsWith(runtimeRoot)",
-                        "!logs.startsWith(runtimeRoot)")
+                        "insideRuntimeRoot(jar)",
+                        "insideRuntimeRoot(logs)",
+                        "path.toRealPath()",
+                        "runtimeRoot.toRealPath()",
+                        "new ConnectorManagerLogSummaryReader(logs).read()")
                 .doesNotContain(
                         "connectorPropertiesPath",
                         "secretsPath");
