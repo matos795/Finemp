@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class ConnectorManagerFooterTest {
 
     @Test
-    void defaultManagerWidthKeepsLifecycleControlsAndFeedbackInsideDedicatedRows() {
+    void defaultManagerWidthKeepsLifecycleMaintenanceAndFeedbackInsideDedicatedRows() {
         var refresh = new JButton("Atualizar status");
         var validate = new JButton("Validar configuração");
         var install = new JButton("Instalar runtime");
@@ -18,9 +18,21 @@ class ConnectorManagerFooterTest {
         var start = new JButton("Iniciar");
         var stop = new JButton("Parar");
         var restart = new JButton("Reiniciar");
+        var openLogs = new JButton("Abrir logs");
+        var uninstall = new JButton("Desinstalar runtime");
         var message = new JLabel("Mensagem de resultado da operação");
 
-        var footer = new ConnectorManagerFooter(refresh, validate, install, update, start, stop, restart, message);
+        var footer = new ConnectorManagerFooter(
+                refresh,
+                validate,
+                install,
+                update,
+                start,
+                stop,
+                restart,
+                openLogs,
+                uninstall,
+                message);
         var preferred = footer.getPreferredSize();
         footer.setSize(588, preferred.height);
         footer.doLayout();
@@ -37,10 +49,13 @@ class ConnectorManagerFooterTest {
         assertThat(update.getParent()).isSameAs(install.getParent());
         assertThat(refresh.getParent()).isNotSameAs(start.getParent());
         assertThat(restart.getParent()).isSameAs(start.getParent());
-        assertThat(message.getParent()).isNotSameAs(restart.getParent());
+        assertThat(openLogs.getParent()).isSameAs(uninstall.getParent());
+        assertThat(openLogs.getParent()).isNotSameAs(start.getParent());
+        assertThat(message.getParent()).isNotSameAs(uninstall.getParent());
         assertThat(restart.getX() + restart.getWidth()).isLessThanOrEqualTo(restart.getParent().getWidth());
+        assertThat(uninstall.getX() + uninstall.getWidth()).isLessThanOrEqualTo(uninstall.getParent().getWidth());
         assertThat(message.getY() + message.getHeight()).isLessThanOrEqualTo(message.getParent().getHeight());
         assertThat(footer.getPreferredSize().height)
-                .isGreaterThan(refresh.getParent().getPreferredSize().height * 2);
+                .isGreaterThan(refresh.getParent().getPreferredSize().height * 3);
     }
 }
