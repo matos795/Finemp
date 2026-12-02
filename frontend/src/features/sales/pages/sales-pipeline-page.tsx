@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { Modal } from "../../../components/finemp/modal"
 import { parseMoneyInput } from "../../../lib/formatters/money-input"
 import { Pager } from "../../../components/finemp/pager"
@@ -14,9 +15,11 @@ import {
     getOpportunity,
     listOpportunities,
     listSalesPartnerOptions,
+    moveOpportunityStage,
     updateOpportunity,
 } from "../api/sales-api"
 import type {
+    Opportunity,
     OpportunityStatus,
     OpportunitySummary,
     OpportunityValues,
@@ -30,7 +33,7 @@ const statusLabel: Record<OpportunityStatus, string> = {
 }
 
 const statusBadge: Record<OpportunityStatus, string> = {
-    OPEN: "b-warn",
+    OPEN: "b-gold",
     WON: "b-ok",
     LOST: "b-bad",
 }
@@ -44,6 +47,11 @@ function validMoney(value: string) {
 }
 
 type DialogState = { opportunity?: OpportunitySummary } | null
+type PendingStatus = { opportunity: OpportunitySummary; next: "WON" | "LOST" } | null
+
+function formatInstant(value: string | null) {
+    return value ? formatIsoDate(value.slice(0, 10)) : "—"
+}
 
 export function SalesPipelinePage() {
     const { selectedCompany } = useCompanyAccess()
@@ -59,9 +67,12 @@ function CompanyPipeline() {
 
     const [search, setSearch] = useState("")
     const [status, setStatus] = useState<OpportunityStatus | "">("OPEN")
+    const [stageText, setStageText] = useState("")
     const [stage, setStage] = useState("")
     const [filterSearch, setFilterSearch] = useState("")
     const [dialog, setDialog] = useState<DialogState>(null)
+    const [detailOf, setDetailOf] = useState<OpportunitySummary | null>(null)
+    const [pendingStatus, setPendingStatus] = useState<PendingStatus>(null)
     const [page, setPage] = useCompanyPage(
         companyId,
         JSON.stringify({ filterSearch, status, stage }),
@@ -71,6 +82,19 @@ function CompanyPipeline() {
         const timer = window.setTimeout(() => setFilterSearch(search.trim()), 350)
         return () => window.clearTimeout(timer)
     }, [search])
+
+    // A etapa é comparada por nome inteiro no servidor: só filtra quando a digitação para.
+    useEffect(() => {
+        const timer = window.setTimeout(() => setStage(stageText.trim()), 350)
+        return () => window.clearTimeout(timer)
+    }, [stageText])
+
+    async function refreshOpportunities() {
+        await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["sales-opportunities", companyId] }),
+            queryClient.invalidateQueries({ queryKey: ["sales-opportunity", companyId] }),
+        ])
+    }
 
     const opportunities = useQuery({
         queryKey: ["sales-opportunities", companyId, filterSearch, status, stage, page] as const,
@@ -95,10 +119,14 @@ function CompanyPipeline() {
             next: OpportunityStatus
         }) => changeOpportunityStatus(companyId!, opportunity, next),
         onSuccess: async () => {
-            await queryClient.invalidateQueries({
-                queryKey: ["sales-opportunities", companyId],
-            })
+            setPendingStatus(null)
+            await refreshOpportunities()
             toast("Situação da oportunidade atualizada.")
+        },
+        onError: async () => {
+            setPendingStatus(null)
+            // Recarrega para a próxima tentativa usar a versão atual.
+            await refreshOpportunities()
         },
     })
 
@@ -130,8 +158,8 @@ function CompanyPipeline() {
                         id="salesStage"
                         maxLength={80}
                         placeholder="Todas"
-                        value={stage}
-                        onChange={(event) => setStage(event.target.value)}
+                        value={stageText}
+                        onChange={(event) => setStageText(event.target.value)}
                     />
                 </div>
 
@@ -188,7 +216,7 @@ function CompanyPipeline() {
                                     <th className="n">Mensal</th>
                                     <th className="n">Prob.</th>
                                     <th>Situação</th>
-                                    {canManage ? <th>Ações</th> : null}
+                                    <th>Ações</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -212,9 +240,17 @@ function CompanyPipeline() {
                                                 {statusLabel[opportunity.status]}
                                             </span>
                                         </td>
-                                        {canManage ? (
-                                            <td>
-                                                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                        <td>
+                                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                                <button
+                                                    className="btn sec sm"
+                                                    type="button"
+                                                    onClick={() => setDetailOf(opportunity)}
+                                                >
+                                                    Detalhes
+                                                </button>
+                                                {canManage ? (
+                                                <>
                                                     <button
                                                         className="btn sec sm"
                                                         type="button"
@@ -228,10 +264,7 @@ function CompanyPipeline() {
                                                             type="button"
                                                             disabled={transition.isPending}
                                                             onClick={() =>
-                                                                transition.mutate({
-                                                                    opportunity,
-                                                                    next: "WON",
-                                                                })
+                                                                setPendingStatus({ opportunity, next: "WON" })
                                                             }
                                                         >
                                                             Ganhar
@@ -243,10 +276,7 @@ function CompanyPipeline() {
                                                             type="button"
                                                             disabled={transition.isPending}
                                                             onClick={() =>
-                                                                transition.mutate({
-                                                                    opportunity,
-                                                                    next: "LOST",
-                                                                })
+                                                                setPendingStatus({ opportunity, next: "LOST" })
                                                             }
                                                         >
                                                             Perder
@@ -267,9 +297,10 @@ function CompanyPipeline() {
                                                             Reabrir
                                                         </button>
                                                     ) : null}
-                                                </div>
-                                            </td>
-                                        ) : null}
+                                                </>
+                                                ) : null}
+                                            </div>
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -293,8 +324,8 @@ function CompanyPipeline() {
 
             {transition.isError ? (
                 <div className="alert e">
-                    Não foi possível alterar a situação. Atualize a lista se outro
-                    usuário tiver modificado a oportunidade.
+                    Não foi possível alterar a situação: a oportunidade pode ter sido
+                    modificada por outro usuário. A lista foi recarregada; confira e tente de novo.
                 </div>
             ) : null}
 
@@ -307,14 +338,36 @@ function CompanyPipeline() {
                     opportunity={dialog.opportunity}
                     onClose={() => setDialog(null)}
                     onSaved={async () => {
-                        await queryClient.invalidateQueries({
-                            queryKey: ["sales-opportunities", companyId],
-                        })
+                        await refreshOpportunities()
                         toast(dialog.opportunity
                             ? "Oportunidade atualizada."
                             : "Oportunidade criada.")
                         setDialog(null)
                     }}
+                />
+            ) : null}
+
+            {detailOf && companyId ? (
+                <OpportunityDetail
+                    companyId={companyId}
+                    opportunity={detailOf}
+                    canManage={canManage}
+                    onClose={() => setDetailOf(null)}
+                    onMoved={async () => {
+                        await refreshOpportunities()
+                        toast("Etapa da oportunidade atualizada.")
+                    }}
+                />
+            ) : null}
+
+            {pendingStatus ? (
+                <ConfirmDialog
+                    title={pendingStatus.next === "WON" ? "Marcar como ganha" : "Marcar como perdida"}
+                    message={`Confirmar “${pendingStatus.opportunity.title}” como ${pendingStatus.next === "WON" ? "ganha" : "perdida"}? Ela sai do funil aberto e pode ser reaberta depois.`}
+                    confirmLabel={pendingStatus.next === "WON" ? "Marcar ganha" : "Marcar perdida"}
+                    busy={transition.isPending}
+                    onConfirm={() => transition.mutate(pendingStatus)}
+                    onCancel={() => setPendingStatus(null)}
                 />
             ) : null}
         </>
@@ -349,7 +402,7 @@ function OpportunityDialog({
     const [error, setError] = useState("")
 
     const detail = useQuery({
-        queryKey: ["sales-opportunity", companyId, opportunity?.id] as const,
+        queryKey: ["sales-opportunity", companyId, opportunity?.id, opportunity?.version] as const,
         queryFn: () => getOpportunity(companyId, opportunity!.id),
         enabled: Boolean(opportunity),
         retry: false,
@@ -609,6 +662,157 @@ function OpportunityDialog({
                         {save.isPending ? "Salvando…" : "Salvar"}
                     </button>
                 </div>
+        </Modal>
+    )
+}
+
+function OpportunityDetail({
+    companyId,
+    opportunity,
+    canManage,
+    onClose,
+    onMoved,
+}: {
+    companyId: string
+    opportunity: OpportunitySummary
+    canManage: boolean
+    onClose: () => void
+    onMoved: () => Promise<void>
+}) {
+    const [nextStage, setNextStage] = useState("")
+    const [error, setError] = useState("")
+    const detail = useQuery({
+        queryKey: ["sales-opportunity", companyId, opportunity.id, "detail"] as const,
+        queryFn: () => getOpportunity(companyId, opportunity.id),
+        retry: false,
+    })
+
+    const move = useMutation({
+        mutationFn: (current: Opportunity) => {
+            setError("")
+            const stage = nextStage.trim()
+            if (!stage || stage === current.stage) throw new Error("VALIDATION")
+            return moveOpportunityStage(companyId, current, stage)
+        },
+        onSuccess: async () => {
+            setNextStage("")
+            await onMoved()
+            await detail.refetch()
+        },
+        onError: async (caught) => {
+            const status =
+                typeof caught === "object" && caught !== null && "status" in caught
+                    ? Number((caught as { status: unknown }).status)
+                    : null
+            if (caught instanceof Error && caught.message === "VALIDATION") {
+                setError("Informe uma etapa diferente da atual.")
+            } else if (status === 409) {
+                setError("A oportunidade mudou ou não está aberta. Os dados foram recarregados.")
+                await detail.refetch()
+            } else if (status === 403) {
+                setError("Seu acesso não permite alterar o CRM.")
+            } else {
+                setError("Não foi possível mudar a etapa.")
+            }
+        },
+    })
+
+    const data = detail.data
+
+    return (
+        <Modal onClose={move.isPending ? undefined : onClose} labelledBy="opportunityDetailTitle">
+            <h2 id="opportunityDetailTitle">{opportunity.title}</h2>
+
+            {detail.isPending ? <div className="empty">Carregando oportunidade…</div> : null}
+            {detail.isError ? (
+                <div className="alert e">Não foi possível carregar a oportunidade.</div>
+            ) : null}
+
+            {data ? (
+                <>
+                    <div className="tblwrap">
+                        <table>
+                            <tbody>
+                                <tr><th>Cliente</th><td>{data.businessPartnerName ?? "—"}</td></tr>
+                                <tr><th>Etapa atual</th><td>{data.stage}</td></tr>
+                                <tr>
+                                    <th>Situação</th>
+                                    <td>
+                                        <span className={`badge ${statusBadge[data.status]}`}>
+                                            {statusLabel[data.status]}
+                                        </span>
+                                        {data.wonAt ? ` em ${formatInstant(data.wonAt)}` : ""}
+                                        {data.lostAt ? ` em ${formatInstant(data.lostAt)}` : ""}
+                                    </td>
+                                </tr>
+                                <tr><th>Responsável</th><td>{data.responsible}</td></tr>
+                                <tr><th>Valor mensal</th><td>{formatExactCurrency(data.monthlyAmount)}</td></tr>
+                                <tr><th>Probabilidade</th><td>{data.probability}%</td></tr>
+                                <tr>
+                                    <th>Fechamento previsto</th>
+                                    <td>{data.expectedCloseOn ? formatIsoDate(data.expectedCloseOn) : "—"}</td>
+                                </tr>
+                                <tr><th>Observações</th><td>{data.notes ?? "—"}</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3>Histórico de etapas</h3>
+                    {data.stageHistory.length === 0 ? (
+                        <div className="empty">Sem mudanças de etapa registradas.</div>
+                    ) : (
+                        <div className="tblwrap">
+                            <table>
+                                <thead>
+                                    <tr><th>Data</th><th>Etapa</th></tr>
+                                </thead>
+                                <tbody>
+                                    {data.stageHistory.map((item, index) => (
+                                        <tr key={`${item.recordedAt}-${index}`}>
+                                            <td>{formatInstant(item.recordedAt)}</td>
+                                            <td>{item.stage}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+
+                    {canManage && data.status === "OPEN" ? (
+                        <div className="fg">
+                            <div className="fl">
+                                <label htmlFor="opportunityNextStage">Mover para a etapa</label>
+                                <input
+                                    id="opportunityNextStage"
+                                    maxLength={80}
+                                    placeholder="Ex.: Proposta"
+                                    value={nextStage}
+                                    onChange={(event) => setNextStage(event.target.value)}
+                                />
+                            </div>
+                            <div className="fl">
+                                <label>&nbsp;</label>
+                                <button
+                                    type="button"
+                                    className="btn"
+                                    disabled={move.isPending || !nextStage.trim()}
+                                    onClick={() => move.mutate(data)}
+                                >
+                                    {move.isPending ? "Movendo…" : "Mover etapa"}
+                                </button>
+                            </div>
+                        </div>
+                    ) : null}
+                </>
+            ) : null}
+
+            {error ? <div className="alert e">{error}</div> : null}
+
+            <div className="ma">
+                <button type="button" className="btn sec" disabled={move.isPending} onClick={onClose}>
+                    Fechar
+                </button>
+            </div>
         </Modal>
     )
 }

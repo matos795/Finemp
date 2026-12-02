@@ -104,7 +104,7 @@ export function SalesIndicatorsPage() {
                         <tbody>
                             {data.forecast.map((month) => (
                                 <tr key={month.month}>
-                                    <td>{month.month}</td>
+                                    <td>{month.month.replace(/^(\d{4})-(\d{2})$/, "$2/$1")}</td>
                                     <td className="n">
                                         {formatExactCurrency(month.weightedAmount)}
                                     </td>
