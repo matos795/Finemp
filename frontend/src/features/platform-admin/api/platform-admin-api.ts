@@ -464,3 +464,15 @@ export async function requestInitialSyncRun(
         },
     )
 }
+
+export async function cancelSyncRun(
+    accountingSourceId: string,
+    syncRunId: string,
+) {
+    return apiRequest<void>(
+        `/api/accounting-sources/${accountingSourceId}/sync-runs/${syncRunId}`,
+        {
+            method: "DELETE",
+        },
+    )
+}
