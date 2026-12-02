@@ -86,6 +86,8 @@ export function ConnectorAdministrationSection({
     const [selectedExternalReference, setSelectedExternalReference] = useState("")
     const [credentialLabel, setCredentialLabel] = useState("Connector Questor")
     const [oneTimeSecret, setOneTimeSecret] = useState<string | null>(null)
+    const [oneTimeSecretPurpose, setOneTimeSecretPurpose] =
+        useState<"ISSUED" | "ROTATED" | null>(null)
     const [message, setMessage] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
@@ -181,7 +183,11 @@ export function ConnectorAdministrationSection({
         setError(null)
         try {
             await navigator.clipboard.writeText(oneTimeSecret)
-            setMessage("Segredo copiado. Cole-o no perfil local do FINEMP Connector.")
+            setMessage(
+                oneTimeSecretPurpose === "ROTATED"
+                    ? "Segredo copiado. No Connector Manager, use Atualizar credencial."
+                    : "Segredo copiado. No Connector Manager, use Adicionar empresa quando esta fonte ainda não estiver configurada.",
+            )
         } catch {
             setError("Não foi possível copiar automaticamente. Selecione o segredo e copie manualmente.")
         }
@@ -190,6 +196,7 @@ export function ConnectorAdministrationSection({
     async function run(action: () => Promise<void>) {
         setBusy(true)
         setOneTimeSecret(null)
+        setOneTimeSecretPurpose(null)
         setMessage(null)
         setError(null)
 
@@ -252,7 +259,9 @@ export function ConnectorAdministrationSection({
                     <b>Segredo do FINEMP Connector — exibido uma única vez.</b>
                     <p className="help">
                         Este segredo autentica o Connector no FINEMP. Ele não é usuário ou senha do Questor/Firebird.
-                        Copie agora e use no novo perfil da empresa na máquina do escritório.
+                        {oneTimeSecretPurpose === "ROTATED"
+                            ? " Copie agora e, no Connector Manager, use Atualizar credencial para esta fonte."
+                            : " Copie agora e, se esta fonte ainda não estiver configurada, use Adicionar empresa no Connector Manager."}
                     </p>
                     <div className="fl">
                         <label htmlFor="connector-secret">Segredo do Connector</label>
@@ -276,7 +285,10 @@ export function ConnectorAdministrationSection({
                         <button
                             type="button"
                             className="btn sec"
-                            onClick={() => setOneTimeSecret(null)}
+                            onClick={() => {
+                                setOneTimeSecret(null)
+                                setOneTimeSecretPurpose(null)
+                            }}
                         >
                             Ocultar segredo
                         </button>
@@ -299,6 +311,7 @@ export function ConnectorAdministrationSection({
                         disabled={disabled || busy}
                         onChange={(event) => {
                             setOneTimeSecret(null)
+                            setOneTimeSecretPurpose(null)
                             setMessage(null)
                             setError(null)
                             const nextSourceId = event.target.value
@@ -505,12 +518,13 @@ export function ConnectorAdministrationSection({
                                     credentialLabel,
                                 )
                                 setOneTimeSecret(issued.secret)
+                                setOneTimeSecretPurpose("ISSUED")
                                 await Promise.all([
                                     refreshSources(),
                                     refreshCredentials(),
                                 ])
                                 setMessage(
-                                    "Credencial do Connector emitida. Copie o segredo e adicione um novo perfil na instalação existente.",
+                                    "Credencial emitida. Copie o segredo e use Adicionar empresa no Connector Manager se esta fonte ainda não estiver configurada.",
                                 )
                             })}
                         >
@@ -564,9 +578,10 @@ export function ConnectorAdministrationSection({
                                                                         credential.id,
                                                                     )
                                                                 setOneTimeSecret(rotated.secret)
+                                                                setOneTimeSecretPurpose("ROTATED")
                                                                 await refreshCredentials()
                                                                 setMessage(
-                                                                    "Credencial rotacionada. Substitua o segredo no perfil local desta fonte.",
+                                                                    "Credencial rotacionada. Copie o segredo e use Atualizar credencial no Connector Manager.",
                                                                 )
                                                             })}
                                                         >
@@ -602,8 +617,9 @@ export function ConnectorAdministrationSection({
                         <div className="panel" style={{ marginTop: 14, padding: 14 }}>
                             <h3 style={{ marginTop: 0 }}>4. Configurar perfil e sincronizar</h3>
                             <p className="help">
-                                Depois de copiar o segredo, adicione esta fonte como um novo perfil no Connector
-                                já instalado. Em seguida solicite a primeira sincronização abaixo.
+                                Depois de copiar o segredo, configure esta fonte no Connector Manager:
+                                use Adicionar empresa para uma fonte nova ou Atualizar credencial após uma rotação.
+                                Em seguida solicite a sincronização abaixo.
                             </p>
                             <ConnectorSyncControl
                                 key={selectedSource.id}
