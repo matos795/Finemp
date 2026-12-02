@@ -668,9 +668,32 @@ final class ConnectorManagerService {
                     "A credencial foi atualizada, mas o Connector não voltou a executar. Revise o status local.",
                     observedStatus);
         }
-        if (existingStatus.state() != ConnectorManagerStatus.State.RUNNING
-                && observedStatus.state() != ConnectorManagerStatus.State.STOPPED
-                && observedStatus.state() != ConnectorManagerStatus.State.FAILED) {
+
+        if (existingStatus.state() == ConnectorManagerStatus.State.FAILED) {
+            var recovery = invoker.invoke(List.of(
+                    powershellExecutable,
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy", "Bypass",
+                    "-File", runtimeRoot.resolve(CONTROL).toString(),
+                    "-Action", ConnectorManagerLifecycleAction.START.scriptValue()));
+            var recoveredStatus = status();
+
+            if (recovery.exitCode() != 0
+                    || recoveredStatus.state() != ConnectorManagerStatus.State.RUNNING) {
+                return new ConnectorManagerCredentialUpdateResult(
+                        false,
+                        "A credencial foi atualizada, mas o Connector não voltou a executar. Use Iniciar e revise o status local.",
+                        recoveredStatus);
+            }
+
+            return new ConnectorManagerCredentialUpdateResult(
+                    true,
+                    "Credencial atualizada e Connector recuperado em execução.",
+                    recoveredStatus);
+        }
+
+        if (observedStatus.state() != ConnectorManagerStatus.State.STOPPED) {
             return new ConnectorManagerCredentialUpdateResult(
                     false,
                     "A credencial foi atualizada, mas não foi possível confirmar o estado parado do Connector.",
@@ -679,9 +702,7 @@ final class ConnectorManagerService {
 
         return new ConnectorManagerCredentialUpdateResult(
                 true,
-                existingStatus.state() == ConnectorManagerStatus.State.RUNNING
-                        ? "Credencial atualizada e Connector em execução."
-                        : "Credencial atualizada. O estado parado foi preservado.",
+                "Credencial atualizada. O estado parado foi preservado.",
                 observedStatus);
     }
 
