@@ -38,13 +38,28 @@ public class ConnectorPresenceStore {
                     protocol_version
                 ) VALUES (?, ?, ?, ?)
                 ON CONFLICT (accounting_source_id) DO UPDATE
-                SET last_seen_at = EXCLUDED.last_seen_at,
-                    last_activity = EXCLUDED.last_activity,
-                    protocol_version = EXCLUDED.protocol_version
+                SET last_seen_at = GREATEST(
+                            connector_source_presence.last_seen_at,
+                            EXCLUDED.last_seen_at),
+                    last_activity = CASE
+                        WHEN EXCLUDED.last_seen_at >= connector_source_presence.last_seen_at
+                            THEN EXCLUDED.last_activity
+                        ELSE connector_source_presence.last_activity
+                    END,
+                    protocol_version = CASE
+                        WHEN EXCLUDED.last_seen_at >= connector_source_presence.last_seen_at
+                            THEN EXCLUDED.protocol_version
+                        ELSE connector_source_presence.protocol_version
+                    END
                 WHERE connector_source_presence.last_seen_at
                         <= EXCLUDED.last_seen_at - INTERVAL '30 seconds'
-                   OR connector_source_presence.last_activity <> EXCLUDED.last_activity
-                   OR connector_source_presence.protocol_version <> EXCLUDED.protocol_version
+                   OR (
+                        EXCLUDED.last_seen_at >= connector_source_presence.last_seen_at
+                        AND (
+                            connector_source_presence.last_activity <> EXCLUDED.last_activity
+                            OR connector_source_presence.protocol_version <> EXCLUDED.protocol_version
+                        )
+                   )
                 """,
                 accountingSourceId,
                 Timestamp.from(now),
