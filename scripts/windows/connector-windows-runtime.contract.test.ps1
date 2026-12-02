@@ -259,7 +259,9 @@ $runnerRequired = @(
     'Clear-ProcessSecrets',
     '[System.IO.File]::AppendAllText',
     '[System.Text.UTF8Encoding]::new($false)',
-    'ForEach-Object { Add-Utf8LogLine $logPath ([string]$_) }'
+    'ForEach-Object { Add-Utf8LogLine $logPath ([string]$_) }',
+    'Add-Utf8LogBoundary $logPath',
+    'Add-Utf8LogBoundary $failedLogPath'
 )
 foreach ($needle in $runnerRequired) {
     if (-not $runner.Contains($needle)) {
