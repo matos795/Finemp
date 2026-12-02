@@ -360,10 +360,11 @@ export function OperationalDrePage() {
                                                                         style={{ color: "inherit", textDecoration: "none" }}
                                                                         onClick={(event) => {
                                                                             event.preventDefault()
+                                                                            // O ano é o da DRE exibida (pode ser a anterior enquanto a nova carrega).
                                                                             setEffectsTarget({
-                                                                                month: monthOf(year, column.firstMonth - 1),
+                                                                                month: monthOf(data.year, column.firstMonth - 1),
                                                                                 line: item.line,
-                                                                                title: `${label} · ${monthLabels[column.firstMonth - 1]}/${year}`,
+                                                                                title: `${label} · ${monthLabels[column.firstMonth - 1]}/${data.year}`,
                                                                             })
                                                                         }}
                                                                     >

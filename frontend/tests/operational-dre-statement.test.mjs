@@ -89,6 +89,9 @@ test("the screen reads the server statement, enables views, open/close and expor
     assert.match(page, new RegExp(label))
   }
   assert.match(page, /data\.margins\[item\.margin\]/)
+  // O detalhe usa o ano da DRE exibida, não o recém-escolhido ainda carregando.
+  assert.match(page, /month: monthOf\(data\.year, column\.firstMonth - 1\)/)
+  assert.doesNotMatch(page, /monthOf\(year,/)
   assert.match(page, /data\[item\.group\]/)
   // Só o filtro de centro continua aguardando a API (bloco próprio).
   assert.equal([...page.matchAll(/title=\{PENDING_TITLE\}/g)].length, 1)
