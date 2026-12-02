@@ -51,7 +51,7 @@ $installerRequired = @(
     'Copy-Item -LiteralPath $config -Destination $runtimePropertiesPath -Force',
     'connectorJarPath = $runtimeJarPath',
     'connectorPropertiesPath = $runtimePropertiesPath',
-    'Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue',
+    'Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -eq $TaskName }',
     'Protect-DirectoryForCurrentAccount $RuntimeRoot $currentIdentity',
     'Protect-FileForCurrentAccount $runnerPath $currentIdentity',
     '*S-1-5-32-544:(F)'
