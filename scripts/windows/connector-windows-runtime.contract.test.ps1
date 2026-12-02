@@ -256,7 +256,10 @@ $runnerRequired = @(
     '[switch]$ValidateOnly',
     '-jar $runtime.connectorJarPath --validate $runtime.connectorPropertiesPath',
     '-jar $runtime.connectorJarPath --run $runtime.connectorPropertiesPath',
-    'Clear-ProcessSecrets'
+    'Clear-ProcessSecrets',
+    '[System.IO.File]::AppendAllText',
+    '[System.Text.UTF8Encoding]::new($false)',
+    'ForEach-Object { Add-Utf8LogLine $logPath ([string]$_) }'
 )
 foreach ($needle in $runnerRequired) {
     if (-not $runner.Contains($needle)) {
@@ -266,6 +269,10 @@ foreach ($needle in $runnerRequired) {
 
 if ($runner -match '(?i)FINEMP_CONNECTOR_[A-Z0-9_]+\s*=') {
     throw "Runner must not embed connector secret values."
+}
+
+if ($runner.Contains('*>> $logPath') -or $runner.Contains('Add-Content -LiteralPath $logPath')) {
+    throw "Runner must not mix Windows PowerShell default/redirection encodings in runtime logs."
 }
 
 $validateOnly = '-jar $runtime.connectorJarPath --validate $runtime.connectorPropertiesPath'
