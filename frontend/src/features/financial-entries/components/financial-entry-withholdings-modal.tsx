@@ -73,6 +73,12 @@ function treatmentLabel(value: WithholdingTreatment) {
     return value === "PAYABLE" ? "A recolher" : "A compensar"
 }
 
+const withholdingActionLabel: Record<string, string> = {
+    CREATED: "Incluída",
+    UPDATED: "Alterada",
+    DELETED: "Excluída",
+}
+
 export function FinancialEntryWithholdingsModal({
     companyId,
     entry,
@@ -503,7 +509,7 @@ export function FinancialEntryWithholdingsModal({
                                         <tbody>
                                             {(history.data?.items ?? []).map((event) => (
                                                 <tr key={event.id}>
-                                                    <td>{event.action}</td>
+                                                    <td>{withholdingActionLabel[event.action] ?? "Alteração"}</td>
                                                     <td>{new Date(event.occurredAt).toLocaleString("pt-BR")}</td>
                                                 </tr>
                                             ))}
