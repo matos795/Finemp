@@ -238,7 +238,7 @@ try {
         }
     }
 
-    if ($wasRunning) {
+    if ($wasRunning -and $rollbackConfirmed) {
         try {
             Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop
             Wait-TaskRunning $TaskName
