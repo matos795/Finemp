@@ -14,7 +14,16 @@ import org.springframework.web.bind.annotation.*;
 public class OperationalDreController {
     private final OperationalDreMonthlyReadService reports;
     private final OperationalDreEffectReadService effects;
-    public OperationalDreController(OperationalDreMonthlyReadService reports,OperationalDreEffectReadService effects){this.reports=reports;this.effects=effects;}
+    private final OperationalDreStatementService statements;
+    public OperationalDreController(OperationalDreMonthlyReadService reports,OperationalDreEffectReadService effects,OperationalDreStatementService statements){
+        this.reports=reports;this.effects=effects;this.statements=statements;
+    }
+    /** DRE do período pronta para exibir: colunas, total, média, AV%, margens e categorias (#666). */
+    @GetMapping("/statement") public ResponseEntity<OperationalDreStatementService.Report> statement(@AuthenticationPrincipal UserAccountPrincipal actor,@PathVariable UUID companyId,
+            @RequestParam int year,@RequestParam(defaultValue="1") int fromMonth,@RequestParam(defaultValue="12") int toMonth,
+            @RequestParam(defaultValue="MONTH") OperationalDreStatementService.View view){
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(statements.report(actor.getUserAccountId(),companyId,year,fromMonth,toMonth,view));
+    }
     @GetMapping("/effects") public ResponseEntity<OperationalDreEffectReadService.Result> effects(@AuthenticationPrincipal UserAccountPrincipal actor,@PathVariable UUID companyId,
             @RequestParam String month,@RequestParam(required=false) OperationalDreLine line,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(effects.list(actor.getUserAccountId(),companyId,month,line,page,size));

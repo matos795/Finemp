@@ -183,6 +183,7 @@ public class SecurityConfiguration {
                                                                 "/api/companies/{companyId}/financial-reports/presentation-snapshot",
                                                                 "/api/companies/{companyId}/financial-reports/operational-dre",
                                                                 "/api/companies/{companyId}/financial-reports/operational-dre/effects",
+                                                                "/api/companies/{companyId}/financial-reports/operational-dre/statement",
                                                                 "/api/companies/{companyId}/financial-reports/daily-cash-totals",
                                                                 "/api/companies/{companyId}/financial-reports/account-balances",
                                                                 "/api/companies/{companyId}/financial-reports/received-by-method",
