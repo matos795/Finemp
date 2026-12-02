@@ -12,6 +12,7 @@ import {
   advanceTutorial,
   findTutorialTarget,
   highlightBox,
+  needsScroll,
   popoverPosition,
 } from "../src/features/help/tutorials/tutorial-runner.ts"
 
@@ -180,4 +181,15 @@ test("catalog keeps the four text tutorials and offers only allowed guided start
   const entries = findGuidedTutorial("financial-entries")
   assert.equal(canOpenTutorial(entries, (permission) => permission === "FINANCIAL_ENTRY_VIEW"), true)
   assert.equal(canOpenTutorial(entries, () => false), false)
+})
+
+test("targets clipped horizontally (wide tables on narrow screens) are scrolled into view", () => {
+  const viewport = { width: 400, height: 700 }
+  assert.equal(needsScroll({ top: 200, bottom: 230, left: 120, right: 200 }, viewport), false)
+  assert.equal(needsScroll({ top: 200, bottom: 230, left: 380, right: 460 }, viewport), true)
+  assert.equal(needsScroll({ top: 200, bottom: 230, left: -40, right: 20 }, viewport), true)
+  assert.equal(needsScroll({ top: 10, bottom: 40, left: 120, right: 200 }, viewport), true)
+  // Fora da janela, o destaque nunca tem largura negativa.
+  assert.equal(highlightBox({ top: 200, left: 900, width: 80, height: 30 }, viewport).width, 0)
+  assert.match(readFileSync(new URL("../src/features/help/tutorials/tutorial-provider.tsx", import.meta.url), "utf8"), /inline: "nearest"/)
 })

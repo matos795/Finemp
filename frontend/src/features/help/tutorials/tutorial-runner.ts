@@ -73,9 +73,17 @@ export function highlightBox(
     return {
         top,
         left,
-        width: Math.min(viewport.width - left - MARGIN, rect.width + PADDING * 2),
-        height: Math.min(viewport.height - top - MARGIN, rect.height + PADDING * 2),
+        width: Math.max(0, Math.min(viewport.width - left - MARGIN, rect.width + PADDING * 2)),
+        height: Math.max(0, Math.min(viewport.height - top - MARGIN, rect.height + PADDING * 2)),
     }
+}
+
+/** O alvo precisa rolar quando está fora (ou cortado) da área visível, na vertical ou na horizontal. */
+export function needsScroll(
+    rect: { top: number; bottom: number; left: number; right: number },
+    viewport: { width: number; height: number },
+) {
+    return rect.top < 70 || rect.bottom > viewport.height - 40 || rect.left < 0 || rect.right > viewport.width
 }
 
 /** Posição do balão: abaixo do alvo, acima se não couber, ou centralizado sem alvo. */

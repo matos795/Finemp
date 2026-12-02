@@ -17,6 +17,7 @@ import {
     findTutorialTarget,
     highlightBox,
     isLastStep,
+    needsScroll,
     popoverPosition,
     type Box,
     type TutorialCommand,
@@ -146,10 +147,12 @@ function TutorialOverlay({
             const rect = element.getBoundingClientRect()
             if (!scrolled) {
                 scrolled = true
-                if (rect.top < 70 || rect.bottom > window.innerHeight - 40) {
+                // Também na horizontal: ações no fim de tabelas largas podem ficar cortadas no .tblwrap.
+                if (needsScroll(rect, { width: window.innerWidth, height: window.innerHeight })) {
                     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
                     element.scrollIntoView({
                         block: rect.height > window.innerHeight * 0.6 ? "start" : "center",
+                        inline: "nearest",
                         behavior: reduce ? "auto" : "smooth",
                     })
                 }
