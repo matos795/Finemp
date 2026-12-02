@@ -18,6 +18,8 @@ public record ContractResponse(
         int billingDay,
         @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal monthlyAmount,
         boolean active,
+        int billingPeriodMonths,
+        boolean dueNextMonth,
         long version,
         Instant createdAt,
         Instant updatedAt) {
@@ -37,6 +39,8 @@ public record ContractResponse(
                 values.billingDay(),
                 values.monthlyAmount(),
                 values.active(),
+                values.billingPeriodMonths(),
+                values.dueNextMonth(),
                 contract.getVersion(),
                 contract.getCreatedAt(),
                 contract.getUpdatedAt());

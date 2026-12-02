@@ -22,6 +22,8 @@ import {
     type ContractFilter,
     type ContractValues,
 } from "../types/contract.types"
+import type { BillingPeriodMonths } from "../types/contract.types"
+import { BILLING_PERIODS, billingPeriodLabel, dueMonthLabel } from "../lib/billing"
 
 type DialogState = { contract?: Contract } | null
 
@@ -159,8 +161,9 @@ function ContractsCompanyPage() {
                                     <th>Contrato</th>
                                     <th>Tipo</th>
                                     <th>Vigência</th>
-                                    <th>Dia</th>
-                                    <th className="n">Mensal</th>
+                                    <th>Periodicidade</th>
+                                    <th>Vencimento</th>
+                                    <th className="n">Valor da cobrança</th>
                                     <th>Situação</th>
                                     {canManage ? <th>Ações</th> : null}
                                 </tr>
@@ -179,7 +182,10 @@ function ContractsCompanyPage() {
                                             {formatIsoDate(contract.startDate)}
                                             {contract.endDate ? ` → ${formatIsoDate(contract.endDate)}` : ""}
                                         </td>
-                                        <td>{contract.billingDay}</td>
+                                        <td>{billingPeriodLabel[contract.billingPeriodMonths]}</td>
+                                        <td>
+                                            Dia {contract.billingDay} · {dueMonthLabel(contract.dueNextMonth)}
+                                        </td>
                                         <td className="n">{formatExactCurrency(contract.monthlyAmount)}</td>
                                         <td>
                                             <span className={`badge ${contract.active ? "b-ok" : "b-neu"}`}>
@@ -267,6 +273,9 @@ function ContractDialog({
     const [billingDay, setBillingDay] = useState(String(contract?.billingDay ?? 10))
     const [monthlyAmount, setMonthlyAmount] = useState(contract?.monthlyAmount ?? "")
     const [active, setActive] = useState(contract?.active ?? true)
+    const [billingPeriodMonths, setBillingPeriodMonths] =
+        useState<BillingPeriodMonths>(contract?.billingPeriodMonths ?? 1)
+    const [dueNextMonth, setDueNextMonth] = useState(contract?.dueNextMonth ?? false)
     const [error, setError] = useState("")
 
     const partners = useQuery({
@@ -303,6 +312,8 @@ function ContractDialog({
                 billingDay: day,
                 monthlyAmount: normalizeMoney(monthlyAmount),
                 active,
+                billingPeriodMonths,
+                dueNextMonth,
             }
 
             return contract
@@ -319,13 +330,13 @@ function ContractDialog({
                     : null
 
             if (caught instanceof Error && caught.message === "VALIDATION") {
-                setError("Confira parceiro, vigência, dia de cobrança e valor mensal.")
+                setError("Confira parceiro, vigência, dia de vencimento e valor da cobrança.")
             } else if (
                 caught instanceof ApiError &&
                 caught.code === "CONTRACT_REFERENCED_PARTNER_CHANGE"
             ) {
                 setError(
-                    "Este contrato possui nota fiscal vinculada. O parceiro não pode ser trocado enquanto esse vínculo existir.",
+                    "Este contrato já tem cobrança gerada ou nota fiscal vinculada. O parceiro não pode ser trocado para não alterar esse histórico.",
                 )
             } else if (status === 409) {
                 await queryClient.invalidateQueries({
@@ -415,7 +426,7 @@ function ContractDialog({
                     </div>
 
                     <div className="fl">
-                        <label htmlFor="contractAmount">Valor mensal</label>
+                        <label htmlFor="contractAmount">Valor da cobrança</label>
                         <input
                             id="contractAmount"
                             type="text"
@@ -458,7 +469,7 @@ function ContractDialog({
                     </div>
 
                     <div className="fl">
-                        <label htmlFor="contractBillingDay">Dia de cobrança</label>
+                        <label htmlFor="contractBillingDay">Dia de vencimento</label>
                         <input
                             id="contractBillingDay"
                             type="number"
@@ -467,6 +478,35 @@ function ContractDialog({
                             value={billingDay}
                             onChange={(event) => setBillingDay(event.target.value)}
                         />
+                    </div>
+
+                    <div className="fl">
+                        <label htmlFor="contractPeriod">Periodicidade</label>
+                        <select
+                            id="contractPeriod"
+                            value={billingPeriodMonths}
+                            onChange={(event) =>
+                                setBillingPeriodMonths(Number(event.target.value) as BillingPeriodMonths)
+                            }
+                        >
+                            {BILLING_PERIODS.map((months) => (
+                                <option value={months} key={months}>
+                                    {billingPeriodLabel[months]}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className="fl">
+                        <label htmlFor="contractDueMonth">Vencimento</label>
+                        <select
+                            id="contractDueMonth"
+                            value={dueNextMonth ? "next" : "same"}
+                            onChange={(event) => setDueNextMonth(event.target.value === "next")}
+                        >
+                            <option value="same">{dueMonthLabel(false)}</option>
+                            <option value="next">{dueMonthLabel(true)}</option>
+                        </select>
                     </div>
 
                     <div className="fl">

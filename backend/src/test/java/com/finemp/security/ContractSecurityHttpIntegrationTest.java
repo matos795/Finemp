@@ -74,10 +74,10 @@ class ContractSecurityHttpIntegrationTest {
                 Set.of(CompanyPermission.CONTRACT_VIEW)));
 
         mvc.perform(get(
-                        "/api/companies/{companyId}/contracts/billing-preview",
+                        "/api/companies/{companyId}/contracts/billing-occurrences",
                         company.getId())
                         .with(user(new UserAccountPrincipal(actor)))
-                        .param("month", "2026-11"))
+                        .param("competence", "2026-11"))
                 .andExpect(status().isOk());
     }
 
@@ -99,10 +99,10 @@ class ContractSecurityHttpIntegrationTest {
                 Set.of(CompanyPermission.CONTRACT_VIEW)));
 
         mvc.perform(get(
-                        "/api/companies/{companyId}/contracts/billing-preview",
+                        "/api/companies/{companyId}/contracts/billing-occurrences",
                         company.getId())
                         .with(user(new UserAccountPrincipal(actor)))
-                        .param("month", "2026-13"))
+                        .param("competence", "2026-13"))
                 .andExpect(status().isBadRequest());
     }
 

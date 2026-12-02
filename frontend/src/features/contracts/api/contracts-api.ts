@@ -5,7 +5,8 @@ import type {
     ContractPage,
     ContractPartnerOptionPage,
     ContractValues,
-    MonthlyContractBillingPreview,
+    BillingGeneration,
+    BillingOccurrenceReport,
 } from "../types/contract.types.ts"
 
 export const CONTRACTS_PAGE_SIZE = 50
@@ -85,20 +86,34 @@ export function updateContract(
 }
 
 
-export function getMonthlyContractBillingPreview(
+export function getBillingOccurrences(
     companyId: string,
-    month: string,
+    competence: string,
     page: number,
     signal?: AbortSignal,
-): Promise<MonthlyContractBillingPreview> {
+): Promise<BillingOccurrenceReport> {
     const params = new URLSearchParams({
-        month,
+        competence,
         page: String(page),
         size: String(CONTRACTS_PAGE_SIZE),
     })
 
-    return apiRequest<MonthlyContractBillingPreview>(
-        `${contractsPath(companyId)}/billing-preview?${params}`,
+    return apiRequest<BillingOccurrenceReport>(
+        `${contractsPath(companyId)}/billing-occurrences?${params}`,
         { signal, cache: "no-store" },
+    )
+}
+
+/** Gera, sem duplicar, as ocorrências de cobrança pendentes até a competência alvo. */
+export function generateBillingOccurrences(
+    companyId: string,
+    targetCompetence: string,
+): Promise<BillingGeneration> {
+    return apiRequest<BillingGeneration>(
+        `${contractsPath(companyId)}/billing-occurrences/generations`,
+        {
+            method: "POST",
+            body: JSON.stringify({ targetCompetence }),
+        },
     )
 }

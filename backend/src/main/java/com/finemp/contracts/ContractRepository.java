@@ -1,7 +1,7 @@
 package com.finemp.contracts;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -35,33 +35,16 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
             @Param("active") Boolean active,
             Pageable pageable);
 
+    /** Contratos ativos já iniciados até a competência alvo (a agenda decide o ciclo e o término). */
     @EntityGraph(attributePaths = "businessPartner")
     @Query("""
             select contract
               from Contract contract
              where contract.company.id = :companyId
                and contract.values.active = true
-               and contract.values.startDate <= :monthEnd
-               and (contract.values.endDate is null or contract.values.endDate >= :monthStart)
+               and contract.values.startDate <= :through
             """)
-    Page<Contract> monthlyPreview(
+    List<Contract> activeStartedBy(
             @Param("companyId") UUID companyId,
-            @Param("monthStart") LocalDate monthStart,
-            @Param("monthEnd") LocalDate monthEnd,
-            Pageable pageable);
-
-    @Query("""
-            select coalesce(sum(contract.values.monthlyAmount), 0)
-              from Contract contract
-             where contract.company.id = :companyId
-               and contract.values.active = true
-               and contract.values.direction = :direction
-               and contract.values.startDate <= :monthEnd
-               and (contract.values.endDate is null or contract.values.endDate >= :monthStart)
-            """)
-    BigDecimal monthlyPreviewTotal(
-            @Param("companyId") UUID companyId,
-            @Param("direction") ContractDirection direction,
-            @Param("monthStart") LocalDate monthStart,
-            @Param("monthEnd") LocalDate monthEnd);
+            @Param("through") LocalDate through);
 }
