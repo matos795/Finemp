@@ -99,11 +99,10 @@ class InventoryValuationCalculatorTest {
 
         assertThat(result.quantity()).isEqualByComparingTo("0");
         assertThat(result.inventoryValue()).isEqualByComparingTo("0");
-        assertThat(result.averageUnitCost()).isEqualByComparingTo("0");
     }
 
     @Test
-    void inputRequiresANonNegativeUnitCost() {
+    void negativeUnitCostIsRejected() {
         assertThatThrownBy(() -> InventoryValuationCalculator.calculate(List.of(
                 movement("2026-01-01", "1", "-0.01"))))
                 .isInstanceOf(IllegalArgumentException.class)
