@@ -6,6 +6,7 @@ $paths = @(
     "scripts/windows/connector-windows-install.ps1",
     "scripts/windows/connector-manager-stage-secrets.ps1",
     "scripts/windows/connector-manager-stage-profile-secret.ps1",
+    "scripts/windows/connector-manager-stage-profile-secrets.ps1",
     "scripts/windows/connector-windows-add-profile.ps1",
     "scripts/windows/connector-windows-update-profile-secret.ps1",
     "scripts/windows/connector-windows-run.ps1",
@@ -26,6 +27,7 @@ foreach ($relative in $paths) {
 $installer = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-install.ps1") -Raw
 $managerSecretStager = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-manager-stage-secrets.ps1") -Raw
 $profileSecretStager = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-manager-stage-profile-secret.ps1") -Raw
+$profileSecretBundleStager = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-manager-stage-profile-secrets.ps1") -Raw
 $profileAdder = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-add-profile.ps1") -Raw
 $credentialUpdater = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-update-profile-secret.ps1") -Raw
 $runner = Get-Content -LiteralPath (Join-Path $repoRoot "scripts/windows/connector-windows-run.ps1") -Raw
@@ -138,6 +140,26 @@ if ($profileSecretStager -match '(?i)param\([^)]*(token|password|credential)[^)]
     throw "Profile secret staging must not receive the secret as a command-line parameter."
 }
 
+$profileSecretBundleStagerRequired = @(
+    '$SecretNamesCsv',
+    'GetEnvironmentVariable($name, "Process")',
+    'ConvertTo-SecureString $value -AsPlainText -Force',
+    'Export-Clixml -LiteralPath $target -Force',
+    'WindowsIdentity]::GetCurrent()',
+    '*S-1-5-32-544:(F)'
+)
+foreach ($needle in $profileSecretBundleStagerRequired) {
+    if (-not $profileSecretBundleStager.Contains($needle)) {
+        throw "Profile secret bundle staging contract missing: $needle"
+    }
+}
+if ($profileSecretBundleStager -match '(?i)Write-Host.*\$value|Write-Output.*\$value') {
+    throw "Profile secret bundle staging must not print secret values."
+}
+if ($profileSecretBundleStager -match '(?i)param\([^)]*(password|credential)[^)]*\)') {
+    throw "Profile secret bundle staging must receive references only, never secret values."
+}
+
 $profileAdderRequired = @(
     'System.Diagnostics.ProcessStartInfo',
     '$validationProbe.FileName = $java',
@@ -145,6 +167,9 @@ $profileAdderRequired = @(
     'RedirectStandardOutput = $true',
     'RedirectStandardError = $true',
     '$validationProcess.ExitCode',
+    '$ProbeSourceId',
+    '--probe "',
+    '$probeProcess.ExitCode',
     'Import-Clixml -LiteralPath $secretsPath',
     'Import-Clixml -LiteralPath $stagedSecret',
     'Copy-Item -LiteralPath $config -Destination $configBackup -Force',
@@ -177,6 +202,14 @@ if ($profileAdder -match '(?i)param\([^)]*(token|password|credential)[^)]*\)') {
 }
 if ($profileAdder -notmatch '(?s)if \(\$rollbackConfirmed\).*Remove-Item -LiteralPath \$configBackup') {
     throw "Profile add must delete backups only after rollback/success is confirmed."
+}
+
+$probeInvocation = '$probe.Arguments = ''-jar "' + $jar + '" --probe "'
+$configBackupWrite = 'Copy-Item -LiteralPath $config -Destination $configBackup -Force'
+if ($profileAdder.IndexOf($probeInvocation, [System.StringComparison]::Ordinal) -lt 0 -or
+    $profileAdder.IndexOf($probeInvocation, [System.StringComparison]::Ordinal) -gt
+    $profileAdder.IndexOf($configBackupWrite, [System.StringComparison]::Ordinal)) {
+    throw "Dedicated Firebird probe must happen before any installed config/secrets backup or swap."
 }
 
 $credentialUpdaterRequired = @(
