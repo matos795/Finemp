@@ -38,7 +38,22 @@ final class ConnectorProtocolCodec {
     ConnectorSession session(byte[] body, UUID source) {
         return decode(body, root -> {
             Long version=count(root,"credentialVersion");if(version==null)throw error(PROTOCOL);
-            var result = new ConnectorSession(uuid(root,"credentialId"), uuid(root,"accountingFirmId"), uuid(root,"accountingSourceId"), version);
+            UUID companyId=nullableUuid(root,"companyId");
+            String sourceTypeText=nullableText(root,"sourceType");
+            String externalReference=nullableText(root,"externalCompanyReference");
+            String expectedCnpj=nullableText(root,"expectedCompanyCnpj");
+            boolean hasContext=companyId!=null||sourceTypeText!=null||externalReference!=null||expectedCnpj!=null;
+            if(hasContext&&(companyId==null||sourceTypeText==null||externalReference==null||expectedCnpj==null))throw error(PROTOCOL);
+            AccountingSourceType sourceType=sourceTypeText==null?null:AccountingSourceType.valueOf(sourceTypeText);
+            var result = new ConnectorSession(
+                    uuid(root,"credentialId"),
+                    uuid(root,"accountingFirmId"),
+                    uuid(root,"accountingSourceId"),
+                    version,
+                    companyId,
+                    sourceType,
+                    externalReference,
+                    expectedCnpj);
             if (!result.accountingSourceId().equals(source)) throw error(PROTOCOL); return result;
         });
     }
@@ -155,6 +170,14 @@ final class ConnectorProtocolCodec {
     private UUID uuid(JsonNode root, String key) {
         var value = text(root,key); var id = UUID.fromString(value); if (!id.toString().equals(value)) throw error(PROTOCOL); return id;
     }
+    private UUID nullableUuid(JsonNode root, String key) {
+        String value=nullableText(root,key);if(value==null)return null;
+        var id=UUID.fromString(value);if(!id.toString().equals(value))throw error(PROTOCOL);return id;
+    }
+    private String nullableText(JsonNode root, String key) {
+        var node=root.get(key);return node==null||node.isNull()?null:node.isTextual()?node.asString():throwProtocol();
+    }
+    private String throwProtocol() { throw error(PROTOCOL); }
     private long positive(JsonNode root, String key) { var value = count(root,key); if (value == null || value < 1) throw error(PROTOCOL); return value; }
     private Long count(JsonNode root, String key) {
         var value = root.get(key); if (value == null || value.isNull()) return null;
