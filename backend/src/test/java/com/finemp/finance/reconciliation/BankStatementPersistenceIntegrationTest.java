@@ -638,6 +638,25 @@ class BankStatementPersistenceIntegrationTest {
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
     }
     private com.finemp.finance.reporting.OperationalDreMonthlyReadService.Line dreLine(com.finemp.finance.reporting.OperationalDreMonthlyReadService.Report report,OperationalDreLine line){return report.lines().stream().filter(l->l.line()==line).findFirst().orElseThrow();}
+    @Test void agingBandsCarryTheirShareOfTheOpenTotal()throws Exception{
+        var base=LocalDate.of(2026,7,1);var late=entry(owner,bank);var future=entry(owner,bank);
+        jdbc.update("UPDATE financial_entries SET nominal_amount=2.00,due_date=? WHERE id=?",base.minusDays(10),late.getId());
+        jdbc.update("UPDATE financial_entries SET nominal_amount=7.00,due_date=? WHERE id=?",base.plusDays(40),future.getId());
+        // Total em aberto: 1,00 (vence hoje) + 2,00 (vencido 1–30) + 7,00 (a vencer 31–60) = 10,00.
+        var report=aging.report(actor.getId(),owner.getId(),FinancialDirection.EXPENSE,base,com.finemp.finance.reporting.OpenTitlesAgingService.Scope.ALL);
+        java.util.function.Function<com.finemp.finance.reporting.OpenTitlesAgingService.Band,BigDecimal> share=band->report.bands().stream().filter(b->b.band()==band).findFirst().orElseThrow().percent();
+        assertThat(share.apply(com.finemp.finance.reporting.OpenTitlesAgingService.Band.DUE_0_30)).isEqualByComparingTo("10.0");
+        assertThat(share.apply(com.finemp.finance.reporting.OpenTitlesAgingService.Band.OVERDUE_1_30)).isEqualByComparingTo("20.0");
+        assertThat(share.apply(com.finemp.finance.reporting.OpenTitlesAgingService.Band.DUE_31_60)).isEqualByComparingTo("70.0");
+        assertThat(share.apply(com.finemp.finance.reporting.OpenTitlesAgingService.Band.OVERDUE_OVER_90)).isEqualByComparingTo("0.0");
+        assertThat(report.overduePercent()).isEqualByComparingTo("20.0");
+        var empty=aging.report(actor.getId(),owner.getId(),FinancialDirection.INCOME,base,com.finemp.finance.reporting.OpenTitlesAgingService.Scope.ALL);
+        assertThat(empty.bands()).allSatisfy(band->assertThat(band.percent()).isNull());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/companies/"+owner.getId()+"/financial-reports/open-titles/aging")
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(new com.finemp.security.UserAccountPrincipal(actor))).param("direction","EXPENSE").param("asOf","2026-07-01"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.bands[?(@.band=='DUE_31_60')].percent").value("70.0"));
+    }
     @Test void openTitlesFilterByResultCenterSubtreeAcrossAgingListAndPartnerTotals()throws Exception{
         var root=UUID.randomUUID();var child=UUID.randomUUID();var sibling=UUID.randomUUID();var foreignCenter=UUID.randomUUID();var base=LocalDate.of(2026,7,1);
         jdbc.update("INSERT INTO operational_result_centers(id,company_id,parent_id,code,name,search_name,sort_key,active,version,type) VALUES(?,?,NULL,'1','Synthetic Root','synthetic root','0001',true,0,'GROUP')",root,owner.getId());
