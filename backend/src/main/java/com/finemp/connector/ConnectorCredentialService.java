@@ -44,10 +44,12 @@ public class ConnectorCredentialService {
         if (request == null || request.accountingSourceId() == null) throw new IllegalArgumentException("Invalid connector request.");
         var source = sources.findLockedForSyncById(request.accountingSourceId()).orElseThrow(() -> new SaasResourceNotFoundException("Accounting source"));
         requireManage(actor, firm);
-        requireSourcePermission(actor, firm, source.getId());
+        var company = ownership.activeCompanyInFirm(firm, source.getId())
+                .orElseThrow(() -> new SaasResourceNotFoundException("Accounting source"));
         if (source.getType() != AccountingSourceType.QUESTOR) {
             throw new IllegalArgumentException("Connector credential requires a Questor source.");
         }
+        requireQuestorSyncPermission(actor, company);
         if (credentials.existsByAccountingSourceIdAndRevokedAtIsNull(source.getId())
                 || runs.existsByAccountingSourceIdAndStatusIn(source.getId(), Set.of(SyncRunStatus.REQUESTED, SyncRunStatus.RUNNING)))
             throw new ConnectorCredentialConflictException();
@@ -98,6 +100,9 @@ public class ConnectorCredentialService {
     }
     private void requireSourcePermission(UUID actor, UUID firm, UUID source) {
         var company = ownership.activeCompany(firm, source, false).orElseThrow(() -> new SaasResourceNotFoundException("Accounting source"));
+        requireQuestorSyncPermission(actor, company);
+    }
+    private void requireQuestorSyncPermission(UUID actor, UUID company) {
         if (!companies.hasFreshPermission(actor, company, CompanyPermission.QUESTOR_SYNC)) throw new OrganizationAccessDeniedException();
     }
 }
