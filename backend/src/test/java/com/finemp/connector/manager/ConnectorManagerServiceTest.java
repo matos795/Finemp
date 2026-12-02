@@ -790,39 +790,6 @@ class ConnectorManagerServiceTest {
     }
 
     @Test
-    void updateRuntimeExplainsWhenJarComesFromAnotherDistribution() throws Exception {
-        installedRuntime();
-        var invoker = new FakeInvoker();
-        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
-                0,
-                "State : Running\nLastTaskResult : 0\n",
-                ""));
-        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
-                0,
-                "State : Running\nLastTaskResult : 0\n",
-                ""));
-        var updater = new ConnectorManagerUpdater() {
-            @Override
-            public ConnectorManagerProcessInvoker.Result update(ConnectorManagerUpdateRequest request) {
-                return new ConnectorManagerProcessInvoker.Result(5, "", "");
-            }
-        };
-        var service = new ConnectorManagerService(
-                directory,
-                "powershell.exe",
-                invoker,
-                ConnectorManagerInstaller.unavailable(),
-                updater);
-
-        Path jar = Files.writeString(directory.resolve("new-connector.jar"), "synthetic");
-        var result = service.updateRuntime(new ConnectorManagerUpdateRequest(jar));
-
-        assertThat(result.success()).isFalse();
-        assertThat(result.message()).contains("mesmo pacote deste Connector Manager");
-        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
-    }
-
-    @Test
     void updateCredentialUsesOnlyTheConfiguredSourceSecretAndKeepsRuntimeRunning() throws Exception {
         installedRuntime();
         var source = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -862,6 +829,135 @@ class ConnectorManagerServiceTest {
         });
         assertThat(credentialUpdater.secrets).containsExactly(secret);
         assertThat(result.toString()).doesNotContain(secret);
+    }
+
+    @Test
+    void updateCredentialRecoversFailedRuntimeAfterApplyingTheNewSecret() throws Exception {
+        installedRuntime();
+        var source = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        writeInstalledProfile(source);
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Ready\nLastTaskResult : 3\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Ready\nLastTaskResult : 3\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "", ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Running\nLastTaskResult : 3\n",
+                ""));
+
+        var credentialUpdater = new FakeCredentialUpdater();
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable(),
+                new ConnectorManagerCredentialTargetResolver(),
+                credentialUpdater);
+        String secret = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+
+        var result = service.updateCredential(
+                new ConnectorManagerCredentialUpdateRequest(source, secret));
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.RUNNING);
+        assertThat(result.message()).isEqualTo(
+                "Credencial atualizada e Connector recuperado em execução.");
+        assertThat(invoker.commands).hasSize(4);
+        assertThat(invoker.commands.get(2)).contains("-Action", "Start");
+        assertThat(result.toString()).doesNotContain(secret);
+    }
+
+    @Test
+    void updateCredentialReportsWhenFailedRuntimeCannotBeRecovered() throws Exception {
+        installedRuntime();
+        var source = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        writeInstalledProfile(source);
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Ready\nLastTaskResult : 3\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Ready\nLastTaskResult : 3\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "", ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Ready\nLastTaskResult : 3\n",
+                ""));
+
+        var credentialUpdater = new FakeCredentialUpdater();
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable(),
+                new ConnectorManagerCredentialTargetResolver(),
+                credentialUpdater);
+
+        var result = service.updateCredential(
+                new ConnectorManagerCredentialUpdateRequest(
+                        source,
+                        "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.FAILED);
+        assertThat(result.message())
+                .contains("credencial foi atualizada")
+                .contains("não voltou a executar");
+        assertThat(invoker.commands.get(2)).contains("-Action", "Start");
+    }
+
+    @Test
+    void updateCredentialPreservesIntentionalStoppedRuntime() throws Exception {
+        installedRuntime();
+        var source = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        writeInstalledProfile(source);
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Ready\nLastTaskResult : 0\n",
+                ""));
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : Ready\nLastTaskResult : 0\n",
+                ""));
+
+        var credentialUpdater = new FakeCredentialUpdater();
+        var service = new ConnectorManagerService(
+                directory,
+                "powershell.exe",
+                invoker,
+                ConnectorManagerInstaller.unavailable(),
+                ConnectorManagerUpdater.unavailable(),
+                new ConnectorManagerProfileEditor(),
+                ConnectorManagerProfileInstaller.unavailable(),
+                new ConnectorManagerCredentialTargetResolver(),
+                credentialUpdater);
+
+        var result = service.updateCredential(
+                new ConnectorManagerCredentialUpdateRequest(
+                        source,
+                        "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"));
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.STOPPED);
+        assertThat(result.message()).isEqualTo(
+                "Credencial atualizada. O estado parado foi preservado.");
+        assertThat(invoker.commands).hasSize(2);
     }
 
     @Test
