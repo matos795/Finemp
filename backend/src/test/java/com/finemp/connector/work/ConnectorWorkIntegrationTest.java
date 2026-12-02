@@ -15,6 +15,7 @@ import com.finemp.client.*;
 import com.finemp.company.*;
 import com.finemp.connector.*;
 import com.finemp.connector.completion.*;
+import com.finemp.connector.presence.*;
 import com.finemp.accounting.sync.publication.AccountingPublicationTransaction;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +52,7 @@ class ConnectorWorkIntegrationTest {
     @Autowired private CompanyAccessGrantRepository grants;
     @Autowired private AccountingFirmAccessGrantRepository memberships;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private ConnectorPresenceStore presence;
     @Autowired private MockMvc mvc;
     @Autowired private ApplicationContext context;
     @Autowired private ConnectorCompletionService completion;
@@ -180,11 +182,22 @@ class ConnectorWorkIntegrationTest {
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.context.accountingSourceId").value(sourceId.toString()))
                 .andExpect(jsonPath("$.context.startDate").value("2026-07-01"));
+        assertThat(presence.find(sourceId)).get().satisfies(value -> {
+            assertThat(value.lastSeenAt()).isEqualTo(now);
+            assertThat(value.lastActivity()).isEqualTo(ConnectorPresenceActivity.SYNC);
+            assertThat(value.protocolVersion()).isEqualTo(1);
+        });
+
         var attempt = attempts.findFirstBySyncRunIdOrderByAttemptNumberDesc(runId).orElseThrow();
         at(200);
         mvc.perform(post("/api/connector/v1/work/" + attempt.getId() + "/heartbeat").secure(true)
                 .header("Authorization", "Bearer " + issued.secret())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.leaseExpiresAt").value("2026-07-01T12:08:20Z"));
+        assertThat(presence.find(sourceId)).get().satisfies(value -> {
+            assertThat(value.lastSeenAt()).isEqualTo(now.plusSeconds(200));
+            assertThat(value.lastActivity()).isEqualTo(ConnectorPresenceActivity.SYNC);
+        });
+
         mvc.perform(post("/api/connector/v1/work/" + UUID.randomUUID() + "/heartbeat").secure(true)
                 .header("Authorization", "Bearer " + issued.secret())).andExpect(status().isNotFound());
         mvc.perform(post("/api/connector/v1/work/not-a-uuid/heartbeat").secure(true)
@@ -313,9 +326,16 @@ class ConnectorWorkIntegrationTest {
                 .contentType("application/json").content(batch("10").replace("\"movements\":[", "\"movements\":[" + third + ",")))
                 .andExpect(status().isPayloadTooLarge());
         assertThat(run().getStatus()).isEqualTo(SyncRunStatus.RUNNING); assertThat(movementCount(sourceId)).isZero();
+        assertThat(presence.find(sourceId)).isEmpty();
+
+        at(200);
         mvc.perform(post(route + "/complete").secure(true).header("Authorization", "Bearer " + issued.secret())
                 .contentType("application/json").content(batch("10"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.attemptStatus").value("SUCCEEDED")).andExpect(jsonPath("$.importedCount").value(2));
+        assertThat(presence.find(sourceId)).get().satisfies(value -> {
+            assertThat(value.lastSeenAt()).isEqualTo(now.plusSeconds(200));
+            assertThat(value.lastActivity()).isEqualTo(ConnectorPresenceActivity.SYNC);
+        });
         mvc.perform(get(route + "/result").secure(true).header("Authorization", "Bearer " + issued.secret()))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.readCount").value(2));
         mvc.perform(post(route + "/complete").secure(true).header("Authorization", "Bearer " + issued.secret())

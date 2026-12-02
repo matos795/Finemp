@@ -9,12 +9,13 @@ import java.util.*;
 
 /** Trusted local configuration contains only secret references, never their values. */
 public record ConnectorLocalConfiguration(int pollSeconds, List<Profile> profiles) {
+    public static final int MAX_POLL_SECONDS = 60;
     private static final Set<String> FIELDS=Set.of("source-id","origin","credential-env","jdbc-url-env","jdbc-user-env","jdbc-password-env",
             "identity-table","identity-code-column","identity-cnpj-column","identity-establishment-column","identity-establishment-value",
             "max-records","read-seconds","query-seconds","http-seconds");
 
     public ConnectorLocalConfiguration {
-        if(pollSeconds<1||pollSeconds>60||profiles==null||profiles.isEmpty()||profiles.size()>8)throw invalid();
+        if(pollSeconds<1||pollSeconds>MAX_POLL_SECONDS||profiles==null||profiles.isEmpty()||profiles.size()>8)throw invalid();
         profiles=List.copyOf(profiles);var sources=new HashSet<UUID>();var tokens=new HashSet<String>();var jdbc=new HashSet<String>();
         for(var profile:profiles) {
             if(profile==null||!sources.add(profile.sourceId())||!tokens.add(profile.credentialEnv()))throw invalid();

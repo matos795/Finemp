@@ -1,6 +1,7 @@
 package com.finemp.connector;
 
 import com.finemp.administration.*;
+import com.finemp.connector.presence.ConnectorPresenceController;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
@@ -8,7 +9,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
-@RestControllerAdvice(assignableTypes = ConnectorCredentialController.class)
+@RestControllerAdvice(assignableTypes = {
+        ConnectorCredentialController.class,
+        ConnectorPresenceController.class
+})
 public class ConnectorAdministrationExceptionHandler {
     @ExceptionHandler({ConstraintViolationException.class, HandlerMethodValidationException.class,
             MethodArgumentNotValidException.class, IllegalArgumentException.class})

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
+import { ConnectorPresenceCard } from "./connector-presence-card"
 import { ConnectorSyncControl } from "./connector-sync-control"
 import { ApiError } from "../../../lib/api/api-client"
 import {
@@ -621,6 +622,11 @@ export function ConnectorAdministrationSection({
                                 use Adicionar empresa para uma fonte nova ou Atualizar credencial após uma rotação.
                                 Em seguida solicite a sincronização abaixo.
                             </p>
+                            <ConnectorPresenceCard
+                                key={`presence-${selectedSource.id}`}
+                                accountingFirmId={accountingFirmId}
+                                accountingSourceId={selectedSource.id}
+                            />
                             <ConnectorSyncControl
                                 key={selectedSource.id}
                                 source={selectedSource}

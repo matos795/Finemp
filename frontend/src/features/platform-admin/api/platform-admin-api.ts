@@ -66,6 +66,13 @@ export interface ConnectorSecret {
     secret: string
 }
 
+export interface ConnectorPresence {
+    status: "ONLINE" | "OFFLINE" | "NEVER_CONNECTED"
+    lastSeenAt: string | null
+    lastActivity: "POLL" | "SYNC" | null
+    protocolVersion: number | null
+}
+
 export type FirmPermission =
     | "HIERARCHY_VIEW"
     | "HIERARCHY_MANAGE"
@@ -404,6 +411,19 @@ export async function revokeConnectorCredential(
         `/api/admin/accounting-firms/${accountingFirmId}/connectors/${credentialId}`,
         {
             method: "DELETE",
+        },
+    )
+}
+
+
+export async function getConnectorPresence(
+    accountingFirmId: string,
+    accountingSourceId: string,
+) {
+    return apiRequest<ConnectorPresence>(
+        `/api/admin/accounting-firms/${accountingFirmId}/accounting-sources/${accountingSourceId}/connector-presence`,
+        {
+            cache: "no-store",
         },
     )
 }
