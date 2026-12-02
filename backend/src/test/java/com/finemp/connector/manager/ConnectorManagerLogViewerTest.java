@@ -38,8 +38,11 @@ class ConnectorManagerLogViewerTest {
 
         var log = new ConnectorManagerLogViewer().read(temp).getFirst();
 
-        assertThat(log.content()).endsWith("TAIL");
-        assertThat(log.content().getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
+        assertThat(log.content())
+                .startsWith("… início omitido; exibindo o final do log …\n")
+                .endsWith("TAIL");
+        String payload = log.content().substring(log.content().indexOf('\n') + 1);
+        assertThat(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
                 .isLessThanOrEqualTo(ConnectorManagerLogViewer.MAX_BYTES);
     }
 
