@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 import {
   cancelSyncRun,
   createAccountingSource,
+  getConnectorPresence,
   issueConnectorCredential,
   listAccountingSources,
   listConnectorCredentials,
@@ -23,6 +24,12 @@ import {
   accountingSourceTypeLabel,
   questorAccountingSources,
 } from "../src/features/platform-admin/lib/accounting-source-labels.ts"
+import {
+  connectorPresenceActivityLabel,
+  connectorPresenceSeenLabel,
+  connectorPresenceStatusClass,
+  connectorPresenceStatusLabel,
+} from "../src/features/platform-admin/lib/connector-presence.ts"
 
 const originalFetch = globalThis.fetch
 
@@ -69,6 +76,15 @@ test("connector administration API stays scoped to firm hierarchy and source", a
         size: 10,
         totalItems: 0,
         totalPages: 1,
+      })
+    }
+
+    if (String(path).endsWith("/connector-presence")) {
+      return Response.json({
+        status: "ONLINE",
+        lastSeenAt: "2026-12-02T12:00:00Z",
+        lastActivity: "POLL",
+        protocolVersion: 1,
       })
     }
 
@@ -153,6 +169,7 @@ test("connector administration API stays scoped to firm hierarchy and source", a
 
   await listAccountingSources("firm-1", "client-1", "company-1")
   await listConnectorCredentials("firm-1")
+  await getConnectorPresence("firm-1", "source-1")
   await listSyncRuns("source-1")
   await requestInitialSyncRun(
     "source-1",
@@ -180,6 +197,11 @@ test("connector administration API stays scoped to firm hierarchy and source", a
   assert.equal(
     calls[1].path,
     "/api/admin/accounting-firms/firm-1/connectors?page=0&size=100",
+  )
+
+  assert.equal(
+    calls[2].path,
+    "/api/admin/accounting-firms/firm-1/accounting-sources/source-1/connector-presence",
   )
 
   const writes = calls.filter((call) =>
@@ -462,4 +484,46 @@ test("Connector onboarding uses the shared friendly SyncRun failure label", () =
 
   assert.match(control, /syncFailureLabel\(syncRun\.failureCode\)/)
   assert.doesNotMatch(control, /<div className="help">\{syncRun\.failureCode\}<\/div>/)
+})
+
+
+test("connector presence labels stay operational and human-readable", () => {
+  const now = Date.parse("2026-12-02T12:00:00Z")
+
+  assert.equal(connectorPresenceStatusLabel("ONLINE"), "Online")
+  assert.equal(connectorPresenceStatusLabel("OFFLINE"), "Offline")
+  assert.equal(connectorPresenceStatusLabel("NEVER_CONNECTED"), "Nunca conectado")
+  assert.equal(connectorPresenceStatusClass("ONLINE"), "badge b-ok")
+  assert.equal(connectorPresenceStatusClass("OFFLINE"), "badge b-gold")
+  assert.equal(connectorPresenceActivityLabel("POLL"), "Conectado ao FINEMP")
+  assert.equal(connectorPresenceActivityLabel("SYNC"), "Sincronizando")
+  assert.equal(connectorPresenceSeenLabel(null, now), "Ainda não houve conexão autenticada.")
+  assert.equal(
+    connectorPresenceSeenLabel("2026-12-02T11:59:31Z", now),
+    "Visto agora",
+  )
+  assert.equal(
+    connectorPresenceSeenLabel("2026-12-02T11:55:00Z", now),
+    "Visto há 5 min",
+  )
+})
+
+test("connector onboarding polls sanitized source presence without machine details", () => {
+  const section = readFileSync(
+    new URL("../src/features/platform-admin/components/connector-administration-section.tsx", import.meta.url),
+    "utf8",
+  )
+  const presence = readFileSync(
+    new URL("../src/features/platform-admin/components/connector-presence-card.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(section, /ConnectorPresenceCard/)
+  assert.match(section, /accountingFirmId=\{accountingFirmId\}/)
+  assert.match(section, /accountingSourceId=\{selectedSource\.id\}/)
+  assert.match(presence, /getConnectorPresence/)
+  assert.match(presence, /window\.setInterval/)
+  assert.match(presence, /30_000/)
+  assert.match(presence, /window\.clearInterval/)
+  assert.doesNotMatch(presence, /hostname|jdbc|fdb|windowsUser|privateIp|token|password/i)
 })
