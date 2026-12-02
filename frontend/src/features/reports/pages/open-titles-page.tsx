@@ -460,7 +460,7 @@ export function OpenTitlesPage({
                                         <th className="n">Valor</th>
                                         <th
                                             className="n"
-                                            title={PENDING_TITLE}
+                                            title="Participação da faixa no total em aberto"
                                         >
                                             %
                                         </th>
@@ -493,7 +493,9 @@ export function OpenTitlesPage({
                                                 <td className="n">
                                                     {row ? formatExactDecimalCell(row.amount) : "–"}
                                                 </td>
-                                                <td className="n">—</td>
+                                                <td className="n">
+                                                    {row?.percent ? `${row.percent.replace(".", ",")}%` : "—"}
+                                                </td>
                                             </tr>
                                         )
                                     })}

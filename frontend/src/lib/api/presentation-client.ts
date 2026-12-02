@@ -38,7 +38,7 @@ export interface AgingReport {
   overdueAmount: DecimalText
   dueWithin30Count: number
   dueWithin30Amount: DecimalText
-  bands: { band: string; count: number; amount: DecimalText }[]
+  bands: { band: string; count: number; amount: DecimalText; /** Faixa ÷ total × 100 (1 casa), do servidor. */ percent?: DecimalText | null }[]
 }
 export interface PartialCoverage {
   partial: true
