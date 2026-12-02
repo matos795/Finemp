@@ -391,7 +391,7 @@ class ConnectorManagerProfileEditorTest {
         assertThat(change.propertiesContent())
                 .contains(
                         "profile.p222222222222.source-id=" + newSource,
-                        "profile.p222222222222.origin=https\://app.finemp.com.br",
+                        "profile.p222222222222.origin=https\\://app.finemp.com.br",
                         "profile.p222222222222.credential-env=FINEMP_CONNECTOR_PROFILE_2222222222222222_TOKEN",
                         "profile.p222222222222.jdbc-url-env=FINEMP_CONNECTOR_PROFILE_2222222222222222_JDBC_URL",
                         "profile.p222222222222.jdbc-user-env=FINEMP_CONNECTOR_PROFILE_2222222222222222_JDBC_USER",
