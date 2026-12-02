@@ -25,7 +25,7 @@ switch ($Action) {
         Write-Host "FINEMP Connector reiniciado."
     }
     "Status" {
-        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        $task = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -eq $TaskName }) | Select-Object -First 1
         if ($null -eq $task) {
             [pscustomobject]@{
                 TaskName = $TaskName
@@ -47,13 +47,13 @@ switch ($Action) {
         } | Format-List
     }
     "Uninstall" {
-        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        $task = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -eq $TaskName }) | Select-Object -First 1
         if ($null -ne $task) {
             if ($task.State -eq "Running") {
                 Stop-ScheduledTask -TaskName $TaskName
                 for ($attempt = 0; $attempt -lt 30; $attempt++) {
                     Start-Sleep -Milliseconds 500
-                    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+                    $task = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -eq $TaskName }) | Select-Object -First 1
                     if ($null -eq $task -or $task.State -ne "Running") { break }
                 }
                 if ($null -ne $task -and $task.State -eq "Running") {
