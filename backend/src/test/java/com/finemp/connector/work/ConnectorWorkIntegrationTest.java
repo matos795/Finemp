@@ -326,9 +326,16 @@ class ConnectorWorkIntegrationTest {
                 .contentType("application/json").content(batch("10").replace("\"movements\":[", "\"movements\":[" + third + ",")))
                 .andExpect(status().isPayloadTooLarge());
         assertThat(run().getStatus()).isEqualTo(SyncRunStatus.RUNNING); assertThat(movementCount(sourceId)).isZero();
+        assertThat(presence.find(sourceId)).isEmpty();
+
+        at(200);
         mvc.perform(post(route + "/complete").secure(true).header("Authorization", "Bearer " + issued.secret())
                 .contentType("application/json").content(batch("10"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.attemptStatus").value("SUCCEEDED")).andExpect(jsonPath("$.importedCount").value(2));
+        assertThat(presence.find(sourceId)).get().satisfies(value -> {
+            assertThat(value.lastSeenAt()).isEqualTo(now.plusSeconds(200));
+            assertThat(value.lastActivity()).isEqualTo(ConnectorPresenceActivity.SYNC);
+        });
         mvc.perform(get(route + "/result").secure(true).header("Authorization", "Bearer " + issued.secret()))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.readCount").value(2));
         mvc.perform(post(route + "/complete").secure(true).header("Authorization", "Bearer " + issued.secret())
