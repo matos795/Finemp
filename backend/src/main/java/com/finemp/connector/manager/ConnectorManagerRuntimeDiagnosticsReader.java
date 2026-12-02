@@ -55,7 +55,8 @@ final class ConnectorManagerRuntimeDiagnosticsReader {
                     java,
                     jar,
                     logs,
-                    sha256(jar));
+                    sha256(jar),
+                    new ConnectorManagerLogSummaryReader(logs).read());
         } catch (Exception unavailable) {
             return ConnectorManagerRuntimeDiagnostics.unavailable();
         }
