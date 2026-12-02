@@ -21,16 +21,25 @@ interface ConnectorManagerUpdater {
         }
 
         var powershell = powershellExecutable.toAbsolutePath().normalize().toString();
-        var script = updateScript.toAbsolutePath().normalize().toString();
+        var normalizedScript = updateScript.toAbsolutePath().normalize();
+        var script = normalizedScript.toString();
+        var distributionRoot = normalizedScript.getParent();
+        var packageRoot = distributionRoot == null ? null : distributionRoot.getParent();
         var root = runtimeRoot.toAbsolutePath().normalize().toString();
 
-        return request -> elevatedInvoker.invoke(List.of(
+        return request -> {
+            var jar = request.connectorJarPath().toAbsolutePath().normalize();
+            if (packageRoot == null || !packageRoot.equals(jar.getParent())) {
+                return new ConnectorManagerProcessInvoker.Result(5, "", "");
+            }
+            return elevatedInvoker.invoke(List.of(
                 powershell,
                 "-NoProfile",
                 "-NonInteractive",
                 "-ExecutionPolicy", "Bypass",
                 "-Command",
-                elevatedCommand(powershell, script, root, request.connectorJarPath().toString())));
+                elevatedCommand(powershell, script, root, jar.toString())));
+        };
     }
 
     private static String elevatedCommand(String powershell, String script, String runtimeRoot, String jar) {
