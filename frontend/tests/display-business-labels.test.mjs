@@ -24,7 +24,8 @@ test("planning shows dates as dd/mm/aaaa and decimals with comma", () => {
 test("withholding history shows business labels, not CREATED/UPDATED/DELETED", () => {
   const modal = read("features/financial-entries/components/financial-entry-withholdings-modal.tsx")
   assert.doesNotMatch(modal, /<td>\{event\.action\}<\/td>/)
-  assert.match(modal, /CREATED: "Incluída"/)
+  assert.match(modal, /FINANCIAL_WITHHOLDING_CREATED: "Incluída"/)
+  assert.match(modal, /FINANCIAL_WITHHOLDING_DELETED: "Excluída"/)
 })
 
 test("service invoice errors never pass server or network text straight to the user", () => {
