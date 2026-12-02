@@ -1,10 +1,15 @@
-import { Link } from "react-router"
+import { useLocation, useNavigate } from "react-router"
+import { useCompanyAccess } from "../../features/companies/company-access-context"
+import { useTutorial } from "../../features/help/tutorials/tutorial-context"
+import { canOpenTutorial, tutorialForPath } from "../../features/help/tutorials/tutorial-registry"
 import { HeaderAlerts } from "./header-alerts"
 
 /**
  * Ações da barra do protótipo homologado (.barra-acoes): o espaço das ações
- * da tela atual, suporte no WhatsApp, Tutoriais (Ajuda › Tutoriais) e
- * Alertas de títulos vencidos (#672).
+ * da tela atual, suporte no WhatsApp, Tutorial e Alertas de títulos vencidos (#672).
+ *
+ * O botão ▶ inicia o tutorial guiado da tela atual quando ela tem um (#701);
+ * nas demais telas abre o catálogo em Ajuda › Tutoriais.
  */
 export function PageActions({
     onSlotChange,
@@ -12,6 +17,13 @@ export function PageActions({
     /** Recebe o espaço onde a tela atual coloca suas próprias ações. */
     onSlotChange: (slot: HTMLElement | null) => void
 }) {
+    const location = useLocation()
+    const navigate = useNavigate()
+    const { hasPermission } = useCompanyAccess()
+    const tutorials = useTutorial()
+    const candidate = tutorialForPath(location.pathname)
+    const current = candidate && canOpenTutorial(candidate, hasPermission) ? candidate : null
+
     return (
         <div className="barra-acoes">
             <span
@@ -40,11 +52,19 @@ export function PageActions({
                 </svg>
             </a>
 
-            <Link
+            <button
+                type="button"
                 className="icobtn"
-                to="/help/tutorials"
-                title="Tutoriais do FINEMP"
-                aria-label="Abrir os tutoriais do FINEMP"
+                title={current ? `Tutorial desta tela: ${current.title}` : "Tutoriais do FINEMP"}
+                aria-label={current ? `Iniciar o tutorial desta tela: ${current.title}` : "Abrir os tutoriais do FINEMP"}
+                aria-pressed={tutorials.activeTutorialId !== null && tutorials.activeTutorialId === current?.id}
+                onClick={() => {
+                    if (current) {
+                        tutorials.start(current.id)
+                    } else {
+                        navigate("/help/tutorials")
+                    }
+                }}
             >
                 <svg
                     width="20"
@@ -65,7 +85,7 @@ export function PageActions({
                         fill="currentColor"
                     />
                 </svg>
-            </Link>
+            </button>
 
             <HeaderAlerts />
         </div>

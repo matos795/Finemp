@@ -10,6 +10,7 @@ import { cn } from "cn"
 import { AppSidebar } from "./app-sidebar"
 import { AppHeader } from "./app-header"
 import { PageActions } from "./page-actions"
+import { TutorialProvider } from "../../features/help/tutorials/tutorial-provider"
 import { ToastProvider } from "../finemp/toast-provider"
 import { BarActionsContext } from "./bar-actions-context"
 import {
@@ -128,6 +129,7 @@ export function AppLayout() {
             )}
         >
             <ToastProvider>
+              <TutorialProvider>
                 <AppHeader
                     menuOpen={isMobile ? sideMobileOpen : sideOpen}
                     onToggleMenu={toggleMenu}
@@ -159,6 +161,7 @@ export function AppLayout() {
                         onClick={() => setSideMobileOpen(false)}
                     />
                 )}
+              </TutorialProvider>
             </ToastProvider>
         </div>
     )
