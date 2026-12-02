@@ -26,6 +26,7 @@ final class ConnectorManagerFrame extends JFrame {
     private final JLabel javaPathValue = new JLabel("—");
     private final JLabel jarHashValue = new JLabel("—");
     private final JLabel logsPathValue = new JLabel("—");
+    private final JLabel lastLogValue = new JLabel("—");
     private final JLabel message = new JLabel(" ");
     private final JButton refresh = new JButton("Atualizar status");
     private final JButton validate = new JButton("Validar configuração");
@@ -84,6 +85,7 @@ final class ConnectorManagerFrame extends JFrame {
         jarHashValue.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
         status.add(row("SHA-256 do Connector", jarHashValue));
         status.add(row("Logs", logsPathValue));
+        status.add(row("Último log", lastLogValue));
         add(status, BorderLayout.CENTER);
 
         addCompany.addActionListener(event -> showAddCompanyDialog());
@@ -523,6 +525,7 @@ final class ConnectorManagerFrame extends JFrame {
             jarHashValue.setText("—");
             jarHashValue.setToolTipText(null);
             logsPathValue.setText("—");
+            lastLogValue.setText("—");
             openLogs.setEnabled(false);
             return;
         }
@@ -531,6 +534,7 @@ final class ConnectorManagerFrame extends JFrame {
         jarHashValue.setText(lastDiagnostics.connectorJarSha256());
         jarHashValue.setToolTipText(lastDiagnostics.connectorJarSha256());
         logsPathValue.setText(lastDiagnostics.logDirectory().toString());
+        lastLogValue.setText(lastDiagnostics.logSummary().displayText());
         openLogs.setEnabled(!lifecycleInFlight);
     }
 
