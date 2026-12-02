@@ -161,6 +161,22 @@ class ConnectorCredentialIntegrationTest {
         assertThatThrownBy(() -> service.issue(actor.getId(), firmId, new CreateConnectorCredentialRequest(otherSource.getId(), "Synthetic")))
                 .isInstanceOf(SaasResourceNotFoundException.class);
     }
+    @Test void shouldHideFileImportTypeForSourceFromAnotherFirm() {
+        var otherFirm = firms.saveAndFlush(new AccountingFirm("Other Synthetic File Firm", true));
+        var otherClient = clients.saveAndFlush(new Client(otherFirm, "Other Synthetic File Client", true));
+        var otherCompany = companies.saveAndFlush(new Company(otherClient, "Other Synthetic File Company", "46464646000146"));
+        var otherSource = sources.saveAndFlush(new AccountingSource(otherCompany, AccountingSourceType.FILE_IMPORT, null, true));
+        companyGrants.saveAndFlush(new CompanyAccessGrant(actor, otherCompany, CompanyAccessRole.CUSTOM, CostCenterScope.ALL,
+                Set.of(CompanyPermission.QUESTOR_SYNC)));
+
+        assertThatThrownBy(() -> service.issue(
+                actor.getId(),
+                firmId,
+                new CreateConnectorCredentialRequest(otherSource.getId(), "Synthetic")))
+                .isInstanceOf(SaasResourceNotFoundException.class);
+        assertThat(credentials.existsByAccountingSourceIdAndRevokedAtIsNull(otherSource.getId())).isFalse();
+    }
+
     @Test void shouldRefuseRouteChangesWhileAnActiveRunExists() {
         runs.saveAndFlush(new SyncRun(sources.getReferenceById(sourceId), actor.getId(), UUID.randomUUID(), SyncRunMode.INITIAL,
                 LocalDate.of(2026,7,1), LocalDate.of(2026,7,31), Instant.now()));
