@@ -189,6 +189,7 @@ export function StatementCandidatesCells({
                         <button
                             type="button"
                             className="btn ok sm"
+                            data-tutorial-id="statement-reconcile"
                             disabled={!canManage || reconcile.isPending}
                             title={canManage ? undefined : "Sem permissão para conciliar extratos"}
                             onClick={submit}

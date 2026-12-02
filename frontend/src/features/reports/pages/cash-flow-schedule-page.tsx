@@ -110,7 +110,7 @@ export function CashFlowSchedulePage() {
                 }
             >
                 <div className="tools">
-                    <div className="tabs">
+                    <div className="tabs" data-tutorial-id="schedule-direction">
                         <button
                             type="button"
                             className={direction === "EXPENSE" ? "pill on" : "pill"}
@@ -127,7 +127,7 @@ export function CashFlowSchedulePage() {
                         </button>
                     </div>
 
-                    <div className="f">
+                    <div className="f" data-tutorial-id="schedule-as-of">
                         <label htmlFor="scheduleAsOf">Posição em</label>
                         <input
                             id="scheduleAsOf"
@@ -157,7 +157,7 @@ export function CashFlowSchedulePage() {
                     />
                 ) : (
                     <>
-                        <div className="tblwrap">
+                        <div className="tblwrap" data-tutorial-id="schedule-table">
                             <table>
                                 <thead>
                                     <tr>
@@ -194,6 +194,7 @@ export function CashFlowSchedulePage() {
                                                     <button
                                                         type="button"
                                                         className={`btn ${isIncome ? "ent" : "sai"} sm`}
+                                                        data-tutorial-id="schedule-settle"
                                                         aria-label={`${isIncome ? "Receber" : "Pagar"} ${title.description}`}
                                                         onClick={() => onSettle(title)}
                                                     >

@@ -207,7 +207,7 @@ export function BankAccountsPage() {
             title="Contas bancárias e caixa"
             help="O saldo inicial é o saldo da conta na data de início do controle. Lance só os movimentos a partir dessa data."
         >
-            <div className="filters">
+            <div className="filters" data-tutorial-id="bank-accounts-filters">
                 <div className="f">
                     <label htmlFor="baBusca">Buscar</label>
                     <input
@@ -269,7 +269,7 @@ export function BankAccountsPage() {
                     onRetry={() => bankAccounts.refetch()}
                 />
             ) : (
-                <div className="tblwrap">
+                <div className="tblwrap" data-tutorial-id="bank-accounts-table">
                     <table
                         aria-busy={bankAccounts.isFetching}
                         style={
@@ -371,6 +371,7 @@ export function BankAccountsPage() {
             {canManage && !bankAccounts.isError && (
                 <div className="mact">
                     <button
+                        data-tutorial-id="bank-accounts-new"
                         type="button"
                         className="btn sec"
                         disabled={!data || create.isPending}

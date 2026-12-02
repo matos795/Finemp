@@ -24,7 +24,7 @@ export function FinancialCategoryEmptyState({ capabilities, busy, onApplyStandar
                     </p>
                     <div className="mact" style={{ justifyContent: "flex-start" }}>
                         {actions.includes("apply-standard-plan") ? (
-                            <button type="button" className="btn" disabled={busy} onClick={onApplyStandardPlan}>
+                            <button type="button" className="btn" data-tutorial-id="financial-categories-standard-plan" disabled={busy} onClick={onApplyStandardPlan}>
                                 {busy ? "Aplicando…" : "Aplicar plano padrão"}
                             </button>
                         ) : null}

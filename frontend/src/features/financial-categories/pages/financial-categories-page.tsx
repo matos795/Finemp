@@ -183,7 +183,7 @@ function FinancialCategoriesCompanyPage() {
                 />
             ) : (
                 <>
-                    <div className="filters">
+                    <div className="filters" data-tutorial-id="financial-categories-filters">
                         <div className="f">
                             <label htmlFor="fcBusca">Buscar</label>
                             <input
@@ -229,6 +229,7 @@ function FinancialCategoriesCompanyPage() {
                                     type="button"
                                     className="btn"
                                     disabled={!companyId}
+                                    data-tutorial-id="financial-categories-new-group"
                                     onClick={() => setDialog({ mode: "group", direction: filter.direction || "INCOME" })}
                                 >
                                     + Grupo
@@ -246,7 +247,7 @@ function FinancialCategoriesCompanyPage() {
                         />
                     ) : (
                         <div className="panel" style={{ padding: 0 }}>
-                            <div className="tblwrap" style={categories.isPlaceholderData ? { opacity: 0.6 } : undefined}>
+                            <div className="tblwrap" data-tutorial-id="financial-categories-table" style={categories.isPlaceholderData ? { opacity: 0.6 } : undefined}>
                                 <table>
                                     <thead>
                                         <tr>
