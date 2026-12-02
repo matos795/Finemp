@@ -234,18 +234,26 @@ final class ConnectorManagerFrame extends JFrame {
 
         busy(true, "Validando arquivos antes da instalação…");
         var request = new ConnectorManagerInstallRequest(java, jar, config);
-        new SwingWorker<ConnectorManagerInstallResult, Void>() {
+        new SwingWorker<InstallSnapshot, Void>() {
             @Override
-            protected ConnectorManagerInstallResult doInBackground() {
-                return service.installRuntime(request);
+            protected InstallSnapshot doInBackground() {
+                var result = service.installRuntime(request);
+                return new InstallSnapshot(
+                        result,
+                        result.success()
+                                ? service.runtimeDiagnostics()
+                                : ConnectorManagerRuntimeDiagnostics.unavailable());
             }
 
             @Override
             protected void done() {
                 try {
-                    var result = get();
-                    applyStatus(result.status());
-                    message.setText(result.message());
+                    var snapshot = get();
+                    applyStatus(snapshot.result().status());
+                    if (snapshot.result().success()) {
+                        applyDiagnostics(snapshot.diagnostics());
+                    }
+                    message.setText(snapshot.result().message());
                 } catch (Exception unavailable) {
                     message.setText("Não foi possível concluir a instalação do Connector.");
                 } finally {
@@ -271,18 +279,26 @@ final class ConnectorManagerFrame extends JFrame {
 
         busy(true, "Validando e atualizando o runtime…");
         var request = new ConnectorManagerUpdateRequest(jar);
-        new SwingWorker<ConnectorManagerUpdateResult, Void>() {
+        new SwingWorker<UpdateSnapshot, Void>() {
             @Override
-            protected ConnectorManagerUpdateResult doInBackground() {
-                return service.updateRuntime(request);
+            protected UpdateSnapshot doInBackground() {
+                var result = service.updateRuntime(request);
+                return new UpdateSnapshot(
+                        result,
+                        result.success()
+                                ? service.runtimeDiagnostics()
+                                : lastDiagnostics);
             }
 
             @Override
             protected void done() {
                 try {
-                    var result = get();
-                    applyStatus(result.status());
-                    message.setText(result.message());
+                    var snapshot = get();
+                    applyStatus(snapshot.result().status());
+                    if (snapshot.result().success()) {
+                        applyDiagnostics(snapshot.diagnostics());
+                    }
+                    message.setText(snapshot.result().message());
                 } catch (Exception unavailable) {
                     message.setText("Não foi possível concluir a atualização do Connector.");
                 } finally {
@@ -544,6 +560,16 @@ final class ConnectorManagerFrame extends JFrame {
             case RUNNING, STOPPED, FAILED -> true;
             case NOT_INSTALLED, INSTALLATION_INCOMPLETE, STATUS_UNAVAILABLE, UNKNOWN -> false;
         };
+    }
+
+    private record InstallSnapshot(
+            ConnectorManagerInstallResult result,
+            ConnectorManagerRuntimeDiagnostics diagnostics) {
+    }
+
+    private record UpdateSnapshot(
+            ConnectorManagerUpdateResult result,
+            ConnectorManagerRuntimeDiagnostics diagnostics) {
     }
 
     private record RefreshSnapshot(
