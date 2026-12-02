@@ -88,6 +88,98 @@ final class ConnectorManagerProfileEditor {
         }
     }
 
+    ConnectionProfileChange prepareNewConnection(
+            Path configPath,
+            ConnectorManagerAddConnectionProfileRequest request) {
+        if (configPath == null || request == null) {
+            throw new IllegalArgumentException("Config and request are required.");
+        }
+
+        try {
+            var values = new Properties();
+            String raw = Files.readString(configPath, StandardCharsets.UTF_8);
+            if (!raw.isEmpty() && raw.charAt(0) == '\uFEFF') {
+                raw = raw.substring(1);
+            }
+            try (var reader = new java.io.StringReader(raw)) {
+                values.load(reader);
+            }
+
+            String template = findProfileBySource(values, request.templateSourceId());
+            if (template == null) {
+                throw new IllegalArgumentException("Template profile not found.");
+            }
+            if (findProfileBySource(values, request.sourceId()) != null) {
+                throw new IllegalArgumentException("Source already configured.");
+            }
+
+            String profile = profileName(request.sourceId());
+            var profileNames = parseProfiles(values.getProperty("profiles"));
+            if (profileNames.containsKey(profile)) {
+                throw new IllegalArgumentException("Generated profile name already exists.");
+            }
+            if (profileNames.size() >= 8) {
+                throw new IllegalArgumentException("Connector profile limit reached.");
+            }
+
+            String templatePrefix = "profile." + template + ".";
+            String targetPrefix = "profile." + profile + ".";
+            var next = new LinkedHashMap<String, String>();
+            for (String name : values.stringPropertyNames()) {
+                next.put(name, values.getProperty(name));
+            }
+
+            next.put(targetPrefix + "source-id", request.sourceId().toString());
+            for (String field : new String[]{
+                    "origin",
+                    "identity-table",
+                    "identity-code-column",
+                    "identity-cnpj-column",
+                    "identity-establishment-column",
+                    "identity-establishment-value",
+                    "max-records",
+                    "read-seconds",
+                    "query-seconds",
+                    "http-seconds"}) {
+                String value = values.getProperty(templatePrefix + field);
+                if (value != null && !value.isBlank()) {
+                    next.put(targetPrefix + field, value.trim());
+                }
+            }
+
+            String referenceBase = TOKEN_PREFIX
+                    + request.sourceId().toString().replace("-", "").substring(0, 16).toUpperCase();
+            var secrets = new LinkedHashMap<String, String>();
+            secrets.put(referenceBase + "_TOKEN", request.connectorCredential());
+            secrets.put(referenceBase + "_JDBC_URL", request.jdbcUrl());
+            secrets.put(referenceBase + "_JDBC_USER", request.jdbcUser());
+            secrets.put(referenceBase + "_JDBC_PASSWORD", request.jdbcPassword());
+
+            for (String reference : secrets.keySet()) {
+                ensureSecretReferenceAvailable(values, reference);
+            }
+
+            next.put(targetPrefix + "credential-env", referenceBase + "_TOKEN");
+            next.put(targetPrefix + "jdbc-url-env", referenceBase + "_JDBC_URL");
+            next.put(targetPrefix + "jdbc-user-env", referenceBase + "_JDBC_USER");
+            next.put(targetPrefix + "jdbc-password-env", referenceBase + "_JDBC_PASSWORD");
+            profileNames.put(profile, profile);
+            next.put("profiles", String.join(",", profileNames.keySet()));
+
+            String rendered = render(next);
+            if (rendered.getBytes(StandardCharsets.UTF_8).length > 32768) {
+                throw new IllegalArgumentException("Connector configuration size limit reached.");
+            }
+
+            return new ConnectionProfileChange(
+                    rendered,
+                    request.sourceId(),
+                    secrets);
+        } catch (IOException unreadable) {
+            throw new IllegalArgumentException("Connector configuration is unavailable.", unreadable);
+        }
+    }
+
     private String findProfileBySource(Properties values, UUID sourceId) {
         for (String profile : parseProfiles(values.getProperty("profiles")).keySet()) {
             String configuredSourceId = values.getProperty("profile." + profile + ".source-id");
@@ -170,6 +262,31 @@ final class ConnectorManagerProfileEditor {
             }
         }
         return escaped.toString();
+    }
+
+    record ConnectionProfileChange(
+            String propertiesContent,
+            UUID sourceId,
+            Map<String, String> secrets) {
+        ConnectionProfileChange {
+            if (propertiesContent == null || sourceId == null || secrets == null || secrets.size() != 4) {
+                throw new IllegalArgumentException("Invalid connection profile change.");
+            }
+            secrets = Map.copyOf(secrets);
+            if (secrets.entrySet().stream().anyMatch(entry ->
+                    entry.getKey() == null
+                            || !entry.getKey().matches("FINEMP_CONNECTOR_[A-Z0-9_]{1,100}")
+                            || entry.getValue() == null
+                            || entry.getValue().isBlank()
+                            || propertiesContent.contains(entry.getValue()))) {
+                throw new IllegalArgumentException("Secrets must never be written to connector.properties.");
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "ConnectionProfileChange[sourceId=" + sourceId + ", secrets=redacted]";
+        }
     }
 
     record ProfileChange(String propertiesContent, String tokenReference, String connectorCredential) {
