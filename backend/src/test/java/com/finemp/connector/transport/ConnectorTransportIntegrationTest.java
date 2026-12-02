@@ -102,7 +102,29 @@ class ConnectorTransportIntegrationTest {
                 .andExpect(jsonPath("$.status").value("ONLINE"))
                 .andExpect(jsonPath("$.lastSeenAt").isString())
                 .andExpect(jsonPath("$.lastActivity").value("POLL"))
-                .andExpect(jsonPath("$.protocolVersion").value(1));
+                .andExpect(jsonPath("$.protocolVersion").value(1))
+                .andExpect(jsonPath("$.hostname").doesNotExist())
+                .andExpect(jsonPath("$.jdbcUrl").doesNotExist())
+                .andExpect(jsonPath("$.privateIp").doesNotExist())
+                .andExpect(jsonPath("$.credentialId").doesNotExist());
+
+        var stranger = users.saveAndFlush(new UserAccount(
+                "Synthetic Presence Stranger",
+                UUID.randomUUID() + "@example.invalid",
+                "hash"));
+        mvc.perform(get(adminRoute).with(user(new UserAccountPrincipal(stranger))))
+                .andExpect(status().isForbidden());
+
+        var otherFirm = firms.saveAndFlush(new AccountingFirm("Synthetic Other Presence Firm", true));
+        var otherClient = clients.saveAndFlush(new Client(otherFirm, "Synthetic Other Presence Client", true));
+        var otherCompany = companies.saveAndFlush(
+                new Company(otherClient, "Synthetic Other Presence Company", "50505050000150"));
+        var otherSource = sources.saveAndFlush(
+                new AccountingSource(otherCompany, AccountingSourceType.QUESTOR, "other-presence", true));
+        String hiddenRoute = "/api/admin/accounting-firms/" + firmId
+                + "/accounting-sources/" + otherSource.getId() + "/connector-presence";
+        mvc.perform(get(hiddenRoute).with(user(new UserAccountPrincipal(actor))))
+                .andExpect(status().isNotFound());
     }
 
     @Test void shouldRejectBrowserOnlyPlainHttpSpoofedForwardingAndQueryTokens() throws Exception {
