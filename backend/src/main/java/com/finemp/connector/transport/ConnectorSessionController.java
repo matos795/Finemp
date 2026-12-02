@@ -3,6 +3,7 @@ package com.finemp.connector.transport;
 import com.finemp.accounting.source.AccountingSourceRepository;
 import com.finemp.accounting.source.AccountingSourceType;
 import com.finemp.connector.ConnectorIdentity;
+import com.finemp.connector.presence.ConnectorPresenceRecorder;
 import com.finemp.connector.work.ConnectorCredentialUnavailableException;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -15,9 +16,13 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/connector/v1/session")
 public class ConnectorSessionController {
     private final AccountingSourceRepository sources;
+    private final ConnectorPresenceRecorder presence;
 
-    public ConnectorSessionController(AccountingSourceRepository sources) {
+    public ConnectorSessionController(
+            AccountingSourceRepository sources,
+            ConnectorPresenceRecorder presence) {
         this.sources = sources;
+        this.presence = presence;
     }
 
     @GetMapping
@@ -27,6 +32,8 @@ public class ConnectorSessionController {
         if (source.getType() != AccountingSourceType.QUESTOR || !source.isActive()) {
             throw new ConnectorCredentialUnavailableException();
         }
+
+        presence.poll(identity.accountingSourceId());
 
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("Pragma", "no-cache")
                 .body(new ConnectorSession(
