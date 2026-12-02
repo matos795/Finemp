@@ -76,6 +76,15 @@ class ConnectorPresenceStoreIntegrationTest {
                 .extracting(ConnectorSourcePresence::lastSeenAt)
                 .isEqualTo(start.plusSeconds(41));
 
+        // A slower request that started earlier must never move presence backwards,
+        // even if it carries a different activity and reaches PostgreSQL later.
+        store.markSeen(sourceId, ConnectorPresenceActivity.POLL, 1, start.plusSeconds(12));
+        assertThat(store.find(sourceId)).get().satisfies(value -> {
+            assertThat(value.lastSeenAt()).isEqualTo(start.plusSeconds(41));
+            assertThat(value.lastActivity()).isEqualTo(ConnectorPresenceActivity.SYNC);
+            assertThat(value.protocolVersion()).isEqualTo(1);
+        });
+
         store.markSeen(otherSourceId, ConnectorPresenceActivity.POLL, 1, start.plusSeconds(42));
         assertThat(store.find(otherSourceId)).get().satisfies(value -> {
             assertThat(value.accountingSourceId()).isEqualTo(otherSourceId);
