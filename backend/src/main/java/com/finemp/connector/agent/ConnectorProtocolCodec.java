@@ -42,8 +42,6 @@ final class ConnectorProtocolCodec {
             String sourceTypeText=nullableText(root,"sourceType");
             String externalReference=nullableText(root,"externalCompanyReference");
             String expectedCnpj=nullableText(root,"expectedCompanyCnpj");
-            boolean hasContext=companyId!=null||sourceTypeText!=null||externalReference!=null||expectedCnpj!=null;
-            if(hasContext&&(companyId==null||sourceTypeText==null||externalReference==null||expectedCnpj==null))throw error(PROTOCOL);
             AccountingSourceType sourceType=sourceTypeText==null?null:AccountingSourceType.valueOf(sourceTypeText);
             var result = new ConnectorSession(
                     uuid(root,"credentialId"),
