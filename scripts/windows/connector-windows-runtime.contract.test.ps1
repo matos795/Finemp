@@ -333,6 +333,9 @@ if ($updater -match '(?i)Copy-Item.*(?:connector\.properties|connector-secrets|l
 if ($updater -notmatch '(?s)if \(\$rollbackConfirmed\).*Remove-Item -LiteralPath \$jarBackup') {
     throw "Updater must delete backups only after rollback is confirmed."
 }
+if (-not $updater.Contains('if ($wasRunning -and $rollbackConfirmed)')) {
+    throw "Updater must restart a previously running task only after the full rollback is confirmed."
+}
 $jarSwap = $updater.IndexOf('Copy-Item -LiteralPath $newJar -Destination $currentJar -Force', [System.StringComparison]::Ordinal)
 $runnerSwap = $updater.IndexOf('Copy-Item -LiteralPath $runnerSource -Destination $currentRunner -Force', [System.StringComparison]::Ordinal)
 $controlSwap = $updater.IndexOf('Copy-Item -LiteralPath $controlSource -Destination $currentControl -Force', [System.StringComparison]::Ordinal)
