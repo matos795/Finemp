@@ -2,6 +2,9 @@ import type { PageResponse } from "../../../lib/api/pagination.types.ts"
 
 export type ContractDirection = "INCOME" | "EXPENSE"
 
+/** Periodicidade homologada, em meses (#383). */
+export type BillingPeriodMonths = 1 | 2 | 3 | 6 | 12
+
 export interface Contract {
     id: string
     companyId: string
@@ -14,6 +17,8 @@ export interface Contract {
     billingDay: number
     monthlyAmount: string
     active: boolean
+    billingPeriodMonths: BillingPeriodMonths
+    dueNextMonth: boolean
     version: number
     createdAt: string
     updatedAt: string
@@ -42,6 +47,8 @@ export interface ContractValues {
     billingDay: number
     monthlyAmount: string
     active: boolean
+    billingPeriodMonths: BillingPeriodMonths
+    dueNextMonth: boolean
 }
 
 export const defaultContractFilter: ContractFilter = {
@@ -50,20 +57,34 @@ export const defaultContractFilter: ContractFilter = {
 }
 
 
-export interface MonthlyContractBillingLine {
+export type BillingOccurrenceStatus = "GENERATED" | "PENDING"
+
+export interface BillingOccurrenceLine {
     contractId: string
+    occurrenceId: string | null
     businessPartnerId: string
     businessPartnerName: string
     direction: ContractDirection
     description: string
-    billingDate: string
+    billingPeriodMonths: BillingPeriodMonths
+    dueDate: string
     amount: string
+    status: BillingOccurrenceStatus
 }
 
-export interface MonthlyContractBillingPreview {
-    month: string
-    incomeTotal: string
-    expenseTotal: string
-    netTotal: string
-    contracts: PageResponse<MonthlyContractBillingLine>
+export interface BillingOccurrenceReport {
+    competence: string
+    generatedIncome: string
+    generatedExpense: string
+    pendingIncome: string
+    pendingExpense: string
+    pendingThroughCompetence: number
+    pendingBeforeCompetence: number
+    contracts: PageResponse<BillingOccurrenceLine>
+}
+
+export interface BillingGeneration {
+    targetCompetence: string
+    created: number
+    createdBeforeTarget: number
 }

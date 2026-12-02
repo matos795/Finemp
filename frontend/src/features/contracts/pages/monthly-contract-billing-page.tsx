@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { Pager } from "../../../components/finemp/pager"
 import { Panel } from "../../../components/finemp/panel"
 import { QueryError } from "../../../components/finemp/query-error"
+import { useToast } from "../../../components/finemp/toast-context"
 import {
     formatExactCurrency,
     formatIsoDate,
@@ -10,7 +12,19 @@ import {
 import { todayIso } from "../../../lib/formatters/local-date"
 import { useCompanyPage } from "../../../lib/api/use-company-page"
 import { useCompanyAccess } from "../../companies/company-access-context"
-import { getMonthlyContractBillingPreview } from "../api/contracts-api"
+import {
+    generateBillingOccurrences,
+    getBillingOccurrences,
+} from "../api/contracts-api"
+import {
+    billingPeriodLabel,
+    billingStatusLabel,
+    formatCompetence,
+    generationConfirmation,
+    generationResultMessage,
+} from "../lib/billing"
+
+const COMPETENCE = /^\d{4}-\d{2}$/
 
 export function MonthlyContractBillingPage() {
     const { selectedCompany } = useCompanyAccess()
@@ -22,22 +36,51 @@ export function MonthlyContractBillingPage() {
 }
 
 function MonthlyContractBillingCompanyPage() {
-    const { selectedCompany } = useCompanyAccess()
+    const { selectedCompany, hasPermission } = useCompanyAccess()
     const companyId = selectedCompany?.id
-    const [month, setMonth] = useState(todayIso().slice(0, 7))
-    const [page, setPage] = useCompanyPage(companyId, month)
+    const canGenerate = Boolean(companyId) && hasPermission("CONTRACT_MANAGE")
+    const queryClient = useQueryClient()
+    const showToast = useToast()
+    const [competence, setCompetence] = useState(todayIso().slice(0, 7))
+    const [page, setPage] = useCompanyPage(companyId, competence)
+    const [confirming, setConfirming] = useState(false)
 
-    const preview = useQuery({
-        queryKey: ["monthly-contract-billing", companyId, month, page] as const,
+    const report = useQuery({
+        queryKey: ["billing-occurrences", companyId, competence, page] as const,
         queryFn: ({ signal }) =>
-            getMonthlyContractBillingPreview(companyId!, month, page, signal),
-        enabled: Boolean(companyId && /^\d{4}-\d{2}$/.test(month)),
+            getBillingOccurrences(companyId!, competence, page, signal),
+        enabled: Boolean(companyId && COMPETENCE.test(competence)),
         placeholderData: (previous) => previous,
         retry: false,
     })
 
-    const data = preview.isError ? undefined : preview.data
+    const data = report.isError ? undefined : report.data
     const items = data?.contracts.items ?? []
+    // A geração só usa o resultado já carregado da competência escolhida.
+    const current =
+        data && !report.isPlaceholderData && data.competence === competence ? data : undefined
+
+    const generate = useMutation({
+        mutationFn: (target: string) => generateBillingOccurrences(companyId!, target),
+        onSuccess: async (result) => {
+            setConfirming(false)
+            await queryClient.invalidateQueries({ queryKey: ["billing-occurrences", companyId] })
+            showToast(generationResultMessage(result.created, result.targetCompetence))
+        },
+        onError: (caught) => {
+            setConfirming(false)
+            const status =
+                typeof caught === "object" && caught !== null && "status" in caught
+                    ? Number((caught as { status: unknown }).status)
+                    : null
+            showToast(
+                status === 403
+                    ? "Seu acesso não permite gerar cobranças."
+                    : "Não foi possível gerar as cobranças. Tente novamente.",
+                true,
+            )
+        },
+    })
 
     useEffect(() => {
         const totalPages = data?.contracts.totalPages
@@ -50,7 +93,7 @@ function MonthlyContractBillingCompanyPage() {
         <>
             <Panel
                 title="Faturamento do mês"
-                help="Prévia contratual read-only: considera apenas contratos ativos e vigentes na competência. Não gera cobrança nem nota fiscal."
+                help="Cada contrato ativo gera uma ocorrência de cobrança por competência do seu ciclo (mensal, bimestral, trimestral, semestral ou anual), contado a partir da competência de início. Gerar de novo não duplica."
             >
                 <div className="filters">
                     <div className="f">
@@ -58,59 +101,83 @@ function MonthlyContractBillingCompanyPage() {
                         <input
                             id="billingMonth"
                             type="month"
-                            value={month}
+                            value={competence}
                             onChange={(event) => {
-                                setMonth(event.target.value)
+                                setCompetence(event.target.value)
                                 setPage(0)
                             }}
                         />
                     </div>
+
+                    {canGenerate ? (
+                        <div className="f">
+                            <label>&nbsp;</label>
+                            <button
+                                type="button"
+                                className="btn"
+                                disabled={!current || current.pendingThroughCompetence === 0 || generate.isPending}
+                                title={
+                                    current && current.pendingThroughCompetence === 0
+                                        ? "Nada a gerar até esta competência."
+                                        : undefined
+                                }
+                                onClick={() => setConfirming(true)}
+                            >
+                                Gerar cobranças até {formatCompetence(competence)}
+                            </button>
+                        </div>
+                    ) : null}
                 </div>
 
+                {current && current.pendingBeforeCompetence > 0 ? (
+                    <div className="alert w">
+                        Há {current.pendingBeforeCompetence} cobrança(s) de competências anteriores ainda não
+                        gerada(s). A geração até {formatCompetence(current.competence)} inclui essas pendências.
+                    </div>
+                ) : null}
+
                 <p className="help">
-                    Adicionais, 13º, reajustes históricos e notas fiscais ainda não entram
-                    nesta prévia.
+                    Dia de vencimento 29, 30 ou 31 vira o último dia do mês quando ele não existe. Notas
+                    fiscais, retenções, reajustes automáticos e 13º ainda não entram nesta tela.
                 </p>
             </Panel>
 
-            {preview.isError ? (
+            {report.isError ? (
                 <QueryError
-                    error={preview.error}
+                    error={report.error}
                     messages={{
                         400: "Confira a competência informada.",
                         403: "Você não tem acesso aos contratos desta empresa.",
                     }}
-                    fallback="Não foi possível carregar a prévia de faturamento."
-                    onRetry={() => preview.refetch()}
+                    fallback="Não foi possível carregar o faturamento do mês."
+                    onRetry={() => report.refetch()}
                 />
             ) : null}
 
             {data ? (
-                <div style={preview.isPlaceholderData ? { opacity: 0.6 } : undefined}>
+                <div style={report.isPlaceholderData ? { opacity: 0.6 } : undefined}>
                     <div className="cards">
                         <div className="card">
-                            <div className="lb">Receitas contratuais</div>
-                            <div className="vl pos">
-                                {formatExactCurrency(data.incomeTotal)}
-                            </div>
+                            <div className="lb">Receitas geradas</div>
+                            <div className="vl pos">{formatExactCurrency(data.generatedIncome)}</div>
                         </div>
                         <div className="card">
-                            <div className="lb">Despesas contratuais</div>
-                            <div className="vl neg">
-                                {formatExactCurrency(data.expenseTotal)}
-                            </div>
+                            <div className="lb">Receitas a gerar</div>
+                            <div className="vl">{formatExactCurrency(data.pendingIncome)}</div>
                         </div>
                         <div className="card">
-                            <div className="lb">Saldo contratual</div>
-                            <div className="vl">
-                                {formatExactCurrency(data.netTotal)}
-                            </div>
+                            <div className="lb">Despesas geradas</div>
+                            <div className="vl neg">{formatExactCurrency(data.generatedExpense)}</div>
+                        </div>
+                        <div className="card">
+                            <div className="lb">Despesas a gerar</div>
+                            <div className="vl">{formatExactCurrency(data.pendingExpense)}</div>
                         </div>
                     </div>
 
                     <Panel
-                        title="Contratos da competência"
-                        help="A data de cobrança respeita o dia do contrato e é limitada ao último dia do mês."
+                        title={`Cobranças de ${formatCompetence(data.competence)}`}
+                        help="Linhas “Gerada” mostram valor e vencimento congelados na geração. Linhas “A gerar” mostram o valor atual do contrato."
                     >
                         <div className="tblwrap">
                             <table>
@@ -119,25 +186,29 @@ function MonthlyContractBillingCompanyPage() {
                                         <th>Parceiro</th>
                                         <th>Contrato</th>
                                         <th>Tipo</th>
-                                        <th>Data de cobrança</th>
+                                        <th>Periodicidade</th>
+                                        <th>Vencimento</th>
                                         <th className="n">Valor</th>
+                                        <th>Situação</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {items.map((line) => (
-                                        <tr key={line.contractId}>
+                                        <tr key={`${line.contractId}-${line.occurrenceId ?? "pending"}`}>
                                             <td>{line.businessPartnerName}</td>
                                             <td>{line.description}</td>
                                             <td>
-                                                <span
-                                                    className={`badge ${line.direction === "INCOME" ? "b-ok" : "b-bad"}`}
-                                                >
+                                                <span className={`badge ${line.direction === "INCOME" ? "b-ok" : "b-bad"}`}>
                                                     {line.direction === "INCOME" ? "Receita" : "Despesa"}
                                                 </span>
                                             </td>
-                                            <td>{formatIsoDate(line.billingDate)}</td>
-                                            <td className="n">
-                                                {formatExactCurrency(line.amount)}
+                                            <td>{billingPeriodLabel[line.billingPeriodMonths]}</td>
+                                            <td>{formatIsoDate(line.dueDate)}</td>
+                                            <td className="n">{formatExactCurrency(line.amount)}</td>
+                                            <td>
+                                                <span className={`badge ${line.status === "GENERATED" ? "b-ok" : "b-gold"}`}>
+                                                    {billingStatusLabel[line.status]}
+                                                </span>
                                             </td>
                                         </tr>
                                     ))}
@@ -145,22 +216,34 @@ function MonthlyContractBillingCompanyPage() {
                             </table>
                         </div>
 
-                        {preview.isPending && preview.fetchStatus !== "idle" ? (
-                            <div className="empty">Carregando…</div>
-                        ) : items.length === 0 ? (
+                        {items.length === 0 ? (
                             <div className="empty">
-                                Nenhum contrato ativo e vigente nesta competência.
+                                Nenhuma cobrança em {formatCompetence(data.competence)}: não há contrato ativo
+                                cujo ciclo caia nesta competência.
                             </div>
                         ) : null}
 
                         <Pager
                             page={page}
                             totalPages={data.contracts.totalPages}
-                            disabled={preview.isFetching}
+                            disabled={report.isFetching}
                             onChange={setPage}
                         />
                     </Panel>
                 </div>
+            ) : report.isPending && report.fetchStatus !== "idle" ? (
+                <div className="empty">Carregando…</div>
+            ) : null}
+
+            {confirming && current ? (
+                <ConfirmDialog
+                    title={`Gerar cobranças até ${formatCompetence(current.competence)}`}
+                    message={generationConfirmation(current)}
+                    confirmLabel="Gerar cobranças"
+                    busy={generate.isPending}
+                    onConfirm={() => generate.mutate(current.competence)}
+                    onCancel={() => setConfirming(false)}
+                />
             ) : null}
         </>
     )
