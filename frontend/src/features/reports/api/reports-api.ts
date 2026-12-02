@@ -8,6 +8,7 @@ import type {
     OpenTitlesPage,
 } from "../types/aging.types.ts"
 import type { AccountBalancesReport } from "../types/account-balances.types.ts"
+import type { MonthlyCashFlowQuery, MonthlyCashFlowStatement } from "../types/cash-flow-statement.types.ts"
 import type { CashVsDreReport } from "../types/cash-vs-dre.types.ts"
 import type { ConsistencyDiagnosticsReport } from "../types/consistency-diagnostics.types.ts"
 import type { ReceivedPaymentsByMethodReport } from "../types/received-payments.types.ts"
@@ -116,6 +117,28 @@ export async function getMonthlyCashTotals(
 
     return apiRequest<MonthlyCashTotals>(
         `${reportsPath(companyId)}/monthly-cash-totals?${params}`,
+        { cache: "no-store" },
+    )
+}
+
+/**
+ * `GET …/financial-reports/monthly-cash-flow` (#664): linhas, líquidos,
+ * saldos, total e média do Fluxo mensal, prontos para exibir.
+ */
+export async function getMonthlyCashFlowStatement(
+    companyId: string,
+    query: MonthlyCashFlowQuery,
+): Promise<MonthlyCashFlowStatement> {
+    const params = new URLSearchParams({
+        year: String(query.year),
+        fromMonth: String(query.fromMonth),
+        toMonth: String(query.toMonth),
+        mode: query.mode,
+        view: query.view,
+    })
+
+    return apiRequest<MonthlyCashFlowStatement>(
+        `${reportsPath(companyId)}/monthly-cash-flow?${params}`,
         { cache: "no-store" },
     )
 }
