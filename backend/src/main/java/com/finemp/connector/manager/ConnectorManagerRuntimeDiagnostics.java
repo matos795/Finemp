@@ -7,10 +7,12 @@ record ConnectorManagerRuntimeDiagnostics(
         Path javaExePath,
         Path connectorJarPath,
         Path logDirectory,
-        String connectorJarSha256) {
+        String connectorJarSha256,
+        ConnectorManagerLogSummary logSummary) {
 
     static ConnectorManagerRuntimeDiagnostics unavailable() {
-        return new ConnectorManagerRuntimeDiagnostics(false, null, null, null, null);
+        return new ConnectorManagerRuntimeDiagnostics(
+                false, null, null, null, null, ConnectorManagerLogSummary.unavailable());
     }
 
     @Override
