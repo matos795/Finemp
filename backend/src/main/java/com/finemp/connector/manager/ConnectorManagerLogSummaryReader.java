@@ -148,5 +148,4 @@ final class ConnectorManagerLogSummaryReader {
         }
         return content.substring(next);
     }
-    }
 }
