@@ -1,6 +1,5 @@
 package com.finemp.connector.manager;
 
-import java.util.Objects;
 import java.util.UUID;
 
 record ConnectorManagerAddConnectionProfileRequest(
@@ -20,7 +19,17 @@ record ConnectorManagerAddConnectionProfileRequest(
         }
         jdbcUrl = normalized(jdbcUrl, 2048, "jdbc:firebirdsql:");
         jdbcUser = normalized(jdbcUser, 256, null);
-        jdbcPassword = normalized(jdbcPassword, 4096, null);
+        jdbcPassword = password(jdbcPassword, 4096);
+    }
+
+    private static String password(String value, int limit) {
+        if (value == null
+                || value.isEmpty()
+                || value.length() > limit
+                || value.chars().anyMatch(character -> character < 32 || character == 127)) {
+            throw new IllegalArgumentException("Invalid Firebird connection value.");
+        }
+        return value;
     }
 
     private static String normalized(String value, int limit, String prefix) {
