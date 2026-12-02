@@ -1955,6 +1955,67 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+  /api/companies/{companyId}/financial-reports/monthly-cash-flow:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+    get:
+      tags: [Financial reports]
+      operationId: getMonthlyCashFlowStatement
+      summary: Demonstrativo do fluxo de caixa mensal pronto para exibição (#664).
+      description: >-
+        Condicional a FINEMP_FINANCE_MONTHLY_CASH_ENABLED; exige FINANCIAL_ENTRY_VIEW ou
+        FINANCIAL_ENTRY_MANAGE. Realizado pela data de pagamento e valor efetivo; em aberto
+        pelo vencimento e valor nominal (F02); ALL soma os dois. Atividade e fixo/variável
+        seguem a classificação efetiva (override do lançamento, categoria, grupo, padrão).
+        Total = soma das colunas; média = total ÷ meses do período, 2 casas HALF_UP.
+        Saldos (F01: saldo inicial das contas + realizado efetivo antes da data) só no modo
+        REALIZED e para quem também tem BANK_ACCOUNT_VIEW ou BANK_ACCOUNT_MANAGE; caso
+        contrário vêm null com balanceUnavailableReason MODE ou PERMISSION.
+      parameters:
+        - {name: year, in: query, required: true, schema: {type: integer, minimum: 1, maximum: 9999}}
+        - {name: fromMonth, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 12, default: 1}}
+        - {name: toMonth, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 12, default: 12}}
+        - {name: mode, in: query, required: false, schema: {type: string, enum: [REALIZED, OPEN, ALL], default: REALIZED}}
+        - {name: view, in: query, required: false, schema: {type: string, enum: [MONTH, QUARTER, YEAR], default: MONTH}, description: QUARTER usa trimestres civis recortados pelo período.}
+      responses:
+        '200':
+          description: Demonstrativo sem cache, valores decimais exatos em texto.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [year, fromMonth, toMonth, mode, view, columns, activities, freeCashFlow, variation]
+                properties:
+                  year: {type: integer}
+                  fromMonth: {type: integer}
+                  toMonth: {type: integer}
+                  mode: {type: string, enum: [REALIZED, OPEN, ALL]}
+                  view: {type: string, enum: [MONTH, QUARTER, YEAR]}
+                  columns:
+                    type: array
+                    items: {type: object, required: [firstMonth, lastMonth], properties: {firstMonth: {type: integer}, lastMonth: {type: integer}}}
+                  activities:
+                    type: array
+                    items:
+                      type: object
+                      required: [activity, income, expense, net, incomeFixed, incomeVariable, expenseFixed, expenseVariable]
+                      properties:
+                        activity: {type: string, enum: [OPERATING, INVESTING, FINANCING]}
+                        income: {$ref: '#/components/schemas/CashFlowStatementRow'}
+                        expense: {$ref: '#/components/schemas/CashFlowStatementRow'}
+                        net: {$ref: '#/components/schemas/CashFlowStatementRow'}
+                        incomeFixed: {$ref: '#/components/schemas/CashFlowStatementRow'}
+                        incomeVariable: {$ref: '#/components/schemas/CashFlowStatementRow'}
+                        expenseFixed: {$ref: '#/components/schemas/CashFlowStatementRow'}
+                        expenseVariable: {$ref: '#/components/schemas/CashFlowStatementRow'}
+                  freeCashFlow: {$ref: '#/components/schemas/CashFlowStatementRow'}
+                  variation: {$ref: '#/components/schemas/CashFlowStatementRow'}
+                  openingBalance: {allOf: [{$ref: '#/components/schemas/CashFlowStatementRow'}], nullable: true}
+                  closingBalance: {allOf: [{$ref: '#/components/schemas/CashFlowStatementRow'}], nullable: true}
+                  balanceUnavailableReason: {type: string, enum: [MODE, PERMISSION], nullable: true}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /api/companies/{companyId}/financial-reports/monthly-cash-totals:
     parameters:
       - $ref: '#/components/parameters/CompanyId'
@@ -4316,6 +4377,13 @@ components:
       properties:
         values: {type: array, items: {type: string, nullable: true}}
         total: {type: string, nullable: true}
+    CashFlowStatementRow:
+      type: object
+      required: [values, total]
+      properties:
+        values: {type: array, items: {type: string}, description: Um valor decimal exato por coluna.}
+        total: {type: string}
+        average: {type: string, nullable: true, description: Média mensal; null nas linhas de saldo.}
     AccountingTrialBalancePeriods:
       type: object
       required: [accountingSourceId, items]

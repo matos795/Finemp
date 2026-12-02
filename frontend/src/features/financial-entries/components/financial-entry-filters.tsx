@@ -15,7 +15,6 @@ import {
     type FinancialEntryFilter,
 } from "../types/financial-entry.types"
 
-const PENDING_TITLE = "Aguardando dado da API"
 
 interface FinancialEntryFiltersProps {
     filter: FinancialEntryFilter
@@ -23,6 +22,12 @@ interface FinancialEntryFiltersProps {
     bankAccounts: BankAccount[]
     categories: FinancialCategoryOption[]
     resultCenters: ResultCenterOption[]
+    /**
+     * Exporta todos os lançamentos do filtro atual (#662). Recebe o filtro com a
+     * busca que está digitada, mesmo antes da espera da busca terminar.
+     */
+    onExport: (filter: FinancialEntryFilter) => void
+    exporting: boolean
 }
 
 /**
@@ -35,6 +40,8 @@ export function FinancialEntryFilters({
     bankAccounts,
     categories,
     resultCenters,
+    onExport,
+    exporting,
 }: FinancialEntryFiltersProps) {
     const [searchText, setSearchText] = useState(filter.search)
 
@@ -214,10 +221,16 @@ export function FinancialEntryFilters({
             <button
                 type="button"
                 className="btn sec sm"
-                disabled
-                title={PENDING_TITLE}
+                disabled={exporting}
+                title="Todos os lançamentos do filtro atual, para abrir no Excel"
+                onClick={() => {
+                    const current = { ...filter, search: searchText }
+
+                    if (searchText !== filter.search) onChange(current)
+                    onExport(current)
+                }}
             >
-                Exportar filtro (.xlsx)
+                {exporting ? "Exportando…" : "Exportar filtro (.csv)"}
             </button>
             <button
                 type="button"
