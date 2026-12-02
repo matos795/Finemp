@@ -72,4 +72,25 @@ class ConnectorManagerAddConnectionProfileRequestFactoryTest {
         assertThat(connectorSecret).containsOnly('\0');
         assertThat(firebirdPassword).containsOnly('\0');
     }
+
+    @Test
+    void preservesFirebirdPasswordWhitespaceExactly() {
+        char[] connectorSecret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".toCharArray();
+        char[] firebirdPassword = " synthetic password ".toCharArray();
+
+        var request = ConnectorManagerAddConnectionProfileRequestFactory.create(
+                "22222222-2222-2222-2222-222222222222",
+                UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                connectorSecret,
+                "  jdbc:firebirdsql://localhost:3050/synthetic.fdb  ",
+                "  synthetic-user  ",
+                firebirdPassword);
+
+        assertThat(request.jdbcUrl()).isEqualTo("jdbc:firebirdsql://localhost:3050/synthetic.fdb");
+        assertThat(request.jdbcUser()).isEqualTo("synthetic-user");
+        assertThat(request.jdbcPassword()).isEqualTo(" synthetic password ");
+        assertThat(connectorSecret).containsOnly('\0');
+        assertThat(firebirdPassword).containsOnly('\0');
+    }
+
 }
