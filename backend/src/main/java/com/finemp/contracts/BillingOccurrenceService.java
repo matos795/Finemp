@@ -44,6 +44,8 @@ public class BillingOccurrenceService {
         this.permissions = permissions;
     }
 
+    /** Geradas e pendentes vêm do mesmo snapshot: uma geração concorrente não some do relatório. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Report report(UUID actor, UUID companyId, YearMonth competence, int page, int size) {
         requireRead(actor, companyId);
         if (competence == null || page < 0 || size < 1 || size > 100) throw invalid();
