@@ -24,14 +24,15 @@ export const dreLineLabels: Record<OperationalDreLine, string> = {
 }
 
 /**
- * Estrutura do protótipo (DRE_EST). Linhas e subtotais vêm prontos da
- * API (fórmulas F07 no backend). Cabeçalhos com soma e margens ainda não
- * vêm da API e ficam pendentes, sem cálculo no frontend.
+ * Estrutura do protótipo (DRE_EST). Linhas, subtotais (F07), cabeçalhos
+ * com soma e margens vêm prontos do demonstrativo do servidor (#666);
+ * nada é calculado no frontend.
  */
 export type DreStructureItem =
     | { type: "line"; line: OperationalDreLine; sub?: boolean }
     | { type: "subtotal"; label: string; subtotal: OperationalDreSubtotal }
-    | { type: "pending"; label: string; kind: "header" | "margin" }
+    | { type: "group"; label: string; group: "operatingExpenses" | "financialResult" }
+    | { type: "margin"; label: string; margin: "gross" | "ebitda" | "net" }
 
 export const dreStructure: DreStructureItem[] = [
     { type: "line", line: "REC" },
@@ -39,22 +40,22 @@ export const dreStructure: DreStructureItem[] = [
     { type: "subtotal", label: "= Receita líquida", subtotal: "netRevenue" },
     { type: "line", line: "CUS" },
     { type: "subtotal", label: "= Lucro bruto", subtotal: "grossProfit" },
-    { type: "pending", label: "Margem bruta", kind: "margin" },
-    { type: "pending", label: "(−) Despesas operacionais", kind: "header" },
+    { type: "margin", label: "Margem bruta", margin: "gross" },
+    { type: "group", label: "(−) Despesas operacionais", group: "operatingExpenses" },
     { type: "line", line: "DCOM", sub: true },
     { type: "line", line: "DADM", sub: true },
     { type: "line", line: "DPES", sub: true },
     { type: "line", line: "DTRI", sub: true },
     { type: "line", line: "OUT", sub: true },
     { type: "subtotal", label: "= EBITDA", subtotal: "ebitda" },
-    { type: "pending", label: "Margem EBITDA", kind: "margin" },
+    { type: "margin", label: "Margem EBITDA", margin: "ebitda" },
     { type: "line", line: "DEP" },
     { type: "subtotal", label: "= Resultado operacional (EBIT)", subtotal: "ebit" },
-    { type: "pending", label: "Resultado financeiro", kind: "header" },
+    { type: "group", label: "Resultado financeiro", group: "financialResult" },
     { type: "line", line: "RFIN", sub: true },
     { type: "line", line: "DFIN", sub: true },
     { type: "subtotal", label: "= Resultado antes do IR e CSLL", subtotal: "profitBeforeTax" },
     { type: "line", line: "IR" },
     { type: "subtotal", label: "= Resultado líquido", subtotal: "netResult" },
-    { type: "pending", label: "Margem líquida", kind: "margin" },
+    { type: "margin", label: "Margem líquida", margin: "net" },
 ]
