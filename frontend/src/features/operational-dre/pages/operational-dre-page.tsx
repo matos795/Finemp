@@ -122,7 +122,8 @@ export function OperationalDrePage() {
     }
 
     function exportCsv() {
-        if (!data) return
+        // Nunca exporta a DRE anterior enquanto a dos filtros atuais carrega.
+        if (!data || statement.isPlaceholderData) return
 
         downloadCsv(dreCsvFilename(data), dreStatementCsv(data))
         toast("DRE exportada.")
@@ -252,7 +253,7 @@ export function OperationalDrePage() {
                 <button
                     type="button"
                     className="btn sec sm"
-                    disabled={!data}
+                    disabled={!data || statement.isPlaceholderData}
                     title="Linhas, categorias, subtotais e margens do período, para abrir no Excel"
                     onClick={exportCsv}
                 >

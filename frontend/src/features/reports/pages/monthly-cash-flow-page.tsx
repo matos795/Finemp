@@ -371,10 +371,11 @@ export function MonthlyCashFlowPage() {
                 <button
                     type="button"
                     className="btn sec sm"
-                    disabled={!data}
+                    disabled={!data || statement.isPlaceholderData}
                     title="Linhas, totais e médias do período, para abrir no Excel"
                     onClick={() => {
-                        if (!data) return
+                        // Nunca exporta o relatório anterior enquanto o dos filtros atuais carrega.
+                        if (!data || statement.isPlaceholderData) return
                         downloadCsv(cashFlowCsvFilename(data), cashFlowStatementCsv(data))
                         toast("Fluxo de caixa exportado.")
                     }}

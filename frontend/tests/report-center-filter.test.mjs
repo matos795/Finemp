@@ -77,6 +77,10 @@ test("both screens filter by center scoped to the company and pass it to every d
   const dre = read("features/operational-dre/pages/operational-dre-page.tsx")
   assert.match(dre, /useResultCenterFilter\(companyId\)/)
   assert.match(dre, /resultCenterId=\{effectsTarget\.resultCenterId\}/)
+  // Exportar nunca baixa o relatório anterior enquanto o novo carrega.
+  assert.match(flow, /disabled=\{!data \|\| statement\.isPlaceholderData\}/)
+  assert.match(dre, /disabled=\{!data \|\| statement\.isPlaceholderData\}/)
+  assert.match(dre, /if \(!data \|\| statement\.isPlaceholderData\) return/)
   // Enquanto a DRE nova carrega, as células da anterior não abrem detalhes.
   assert.match(dre, /data\.view === "MONTH" && !statement\.isPlaceholderData/)
   for (const source of [flow, dre]) {
