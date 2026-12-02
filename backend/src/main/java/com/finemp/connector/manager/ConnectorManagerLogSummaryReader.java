@@ -30,7 +30,7 @@ final class ConnectorManagerLogSummaryReader {
     }
 
     ConnectorManagerLogSummary read() {
-        if (!Files.isDirectory(logDirectory)) {
+        if (Files.isSymbolicLink(logDirectory) || !Files.isDirectory(logDirectory)) {
             return ConnectorManagerLogSummary.unavailable();
         }
 
@@ -101,8 +101,11 @@ final class ConnectorManagerLogSummaryReader {
         try (var channel = Files.newByteChannel(log, StandardOpenOption.READ)) {
             channel.position(Math.max(0, size - bytes));
             var buffer = ByteBuffer.allocate(bytes);
-            while (buffer.hasRemaining() && channel.read(buffer) >= 0) {
-                // Read only the bounded tail. A partial first line cannot match an exact marker.
+            while (buffer.hasRemaining()) {
+                int read = channel.read(buffer);
+                if (read <= 0) {
+                    break;
+                }
             }
             buffer.flip();
             return StandardCharsets.UTF_8.decode(buffer).toString();
