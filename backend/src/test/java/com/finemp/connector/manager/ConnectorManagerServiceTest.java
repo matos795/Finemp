@@ -99,10 +99,6 @@ class ConnectorManagerServiceTest {
 
         var invoker = new FakeInvoker();
         invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "", ""));
-        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(
-                0,
-                "State : NotInstalled\n",
-                ""));
         var service = new ConnectorManagerService(directory, "powershell.exe", invoker);
 
         var result = service.changeRuntimeState(ConnectorManagerLifecycleAction.UNINSTALL);
@@ -110,9 +106,8 @@ class ConnectorManagerServiceTest {
         assertThat(result.success()).isTrue();
         assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.NOT_INSTALLED);
         assertThat(result.message()).contains("preservados");
-        assertThat(invoker.commands).hasSize(2);
+        assertThat(invoker.commands).hasSize(1);
         assertThat(invoker.commands.get(0)).contains("-Action", "Uninstall");
-        assertThat(invoker.commands.get(1)).contains("-Action", "Status");
         assertThat(directory.resolve("connector.properties")).exists();
         assertThat(directory.resolve("connector-secrets.clixml")).exists();
         assertThat(directory.resolve("logs")).isDirectory();
