@@ -40,11 +40,27 @@ class ConnectorManagerUpdaterTest {
     }
 
     @Test
+    void mixedDistributionIsRejectedBeforeElevation() {
+        var elevated = new CapturingInvoker();
+        var updater = ConnectorManagerUpdater.system(
+                Path.of("C:/Windows/powershell.exe"),
+                Path.of("C:/FINEMP/package/windows/connector-windows-update.ps1"),
+                Path.of("C:/ProgramData/FINEMP/Connector"),
+                elevated);
+
+        var result = updater.update(new ConnectorManagerUpdateRequest(
+                Path.of("C:/FINEMP/other/finemp-connector.jar")));
+
+        assertThat(result.exitCode()).isEqualTo(5);
+        assertThat(elevated.commands).isEmpty();
+    }
+
+    @Test
     void apostrophesInPathsAreEscapedAsPowerShellLiterals() {
         var elevated = new CapturingInvoker();
         var updater = ConnectorManagerUpdater.system(
                 Path.of("C:/Windows/powershell.exe"),
-                Path.of("C:/FINEMP/windows/connector-windows-update.ps1"),
+                Path.of("C:/O'Brien/windows/connector-windows-update.ps1"),
                 Path.of("C:/ProgramData/FINEMP/Connector"),
                 elevated);
 
