@@ -295,13 +295,20 @@ final class ConnectorManagerService {
                 "-File", runtimeRoot.resolve(CONTROL).toString(),
                 "-Action", action.scriptValue()));
 
+        if (actionResult.exitCode() == 0 && action == ConnectorManagerLifecycleAction.UNINSTALL) {
+            var uninstalled = new ConnectorManagerStatus(
+                    ConnectorManagerStatus.State.NOT_INSTALLED, null, null, runtimeRoot);
+            return new ConnectorManagerLifecycleResult(
+                    true,
+                    "Runtime desinstalado. Configuração, secrets e logs locais foram preservados.",
+                    uninstalled);
+        }
+
         var observedStatus = status();
         if (actionResult.exitCode() == 0) {
             return new ConnectorManagerLifecycleResult(
                     true,
-                    action == ConnectorManagerLifecycleAction.UNINSTALL
-                            ? "Runtime desinstalado. Configuração, secrets e logs locais foram preservados."
-                            : "Comando enviado ao Connector.",
+                    "Comando enviado ao Connector.",
                     observedStatus);
         }
 
