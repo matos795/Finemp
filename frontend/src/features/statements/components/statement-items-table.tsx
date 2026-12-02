@@ -7,6 +7,7 @@ import type { StatementItem } from "../types/statement.types"
 import { StatementCandidatesCells } from "./statement-candidates-cell"
 import { IgnoreStatementButton } from "./ignore-statement-button"
 import { RestoreStatementButton } from "./restore-statement-button"
+import { UnreconcileStatementButton } from "./unreconcile-statement-button"
 
 interface StatementItemsTableProps {
     companyId: string | undefined
@@ -121,6 +122,13 @@ export function StatementItemsTable({
                                         </td>
 
                                         <td style={{ whiteSpace: "nowrap" }}>
+                                            {item.status === "RECONCILED" && canManage && item.linkedEntryId ? (
+                                                <UnreconcileStatementButton
+                                                    companyId={companyId}
+                                                    item={item}
+                                                    onUnreconciled={onResolved}
+                                                />
+                                            ) : null}
                                             {item.status === "IGNORED" ? (
                                                 <RestoreStatementButton
                                                     companyId={companyId}

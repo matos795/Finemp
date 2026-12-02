@@ -233,6 +233,33 @@ export async function reconcileStatementItem(
     )
 }
 
+/**
+ * `POST …/statement-items/{statementId}/unreconcile` (#698): desfaz só o vínculo
+ * do movimento conciliado com o lançamento e o devolve para pendente. O
+ * lançamento, a baixa e os saldos ficam como estão (decisão da #197).
+ */
+export async function unreconcileStatementItem(
+    companyId: string,
+    statementId: string,
+    expectedStatementVersion: number,
+    entryId: string,
+    idempotencyKey: string,
+): Promise<StatementReconciliationReceipt> {
+    return apiRequest<StatementReconciliationReceipt>(
+        `/api/companies/${encodeURIComponent(companyId)}/statement-items/${encodeURIComponent(statementId)}/unreconcile`,
+        {
+            method: "POST",
+            headers: {
+                "Idempotency-Key": idempotencyKey,
+            },
+            body: JSON.stringify({
+                expectedStatementVersion,
+                entryId,
+            }),
+        },
+    )
+}
+
 export async function createEntryFromStatement(
     companyId: string,
     statementId: string,

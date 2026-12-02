@@ -212,6 +212,11 @@ export const guidedTutorials: GuidedTutorial[] = [
                 title: "Ignorar",
                 body: "Para o movimento que não deve virar financeiro. Ele pode voltar para pendente depois.",
             },
+            {
+                target: "statement-unreconcile",
+                title: "Desconciliar",
+                body: "Em um movimento conciliado, desfaz só o vínculo e o devolve para pendente. O lançamento e a baixa continuam como estão; para desfazer a baixa, use Lançamentos.",
+            },
         ],
     },
 ]

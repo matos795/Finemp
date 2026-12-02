@@ -33,6 +33,8 @@ export function ConfirmDialog({
     return (
         <div
             className="modal"
+            // Aberto de dentro de células com nowrap (ações da tabela), o texto ainda quebra linha.
+            style={{ whiteSpace: "normal" }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirm-title"
