@@ -98,8 +98,20 @@ final class ConnectorManagerLogSummaryReader {
             return "";
         }
 
+        long start = Math.max(0, size - bytes);
         try (var channel = Files.newByteChannel(log, StandardOpenOption.READ)) {
-            channel.position(Math.max(0, size - bytes));
+            boolean startsAtLineBoundary = start == 0;
+            if (start > 0) {
+                channel.position(start - 1);
+                var previous = ByteBuffer.allocate(1);
+                if (channel.read(previous) == 1) {
+                    previous.flip();
+                    byte value = previous.get();
+                    startsAtLineBoundary = value == '\n' || value == '\r';
+                }
+            }
+
+            channel.position(start);
             var buffer = ByteBuffer.allocate(bytes);
             while (buffer.hasRemaining()) {
                 int read = channel.read(buffer);
@@ -108,7 +120,33 @@ final class ConnectorManagerLogSummaryReader {
                 }
             }
             buffer.flip();
-            return StandardCharsets.UTF_8.decode(buffer).toString();
+            String decoded = StandardCharsets.UTF_8.decode(buffer).toString();
+            return startsAtLineBoundary ? decoded : discardPartialFirstLine(decoded);
         }
+    }
+
+    private String discardPartialFirstLine(String content) {
+        int lf = content.indexOf('\n');
+        int cr = content.indexOf('\r');
+        int separator;
+        if (lf < 0) {
+            separator = cr;
+        } else if (cr < 0) {
+            separator = lf;
+        } else {
+            separator = Math.min(lf, cr);
+        }
+        if (separator < 0) {
+            return "";
+        }
+
+        int next = separator + 1;
+        if (content.charAt(separator) == '\r'
+                && next < content.length()
+                && content.charAt(next) == '\n') {
+            next++;
+        }
+        return content.substring(next);
+    }
     }
 }
