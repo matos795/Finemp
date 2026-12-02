@@ -14,6 +14,8 @@ class ConnectorManagerDiagnosticsContractTest {
                 "src/main/java/com/finemp/connector/manager/ConnectorManagerFrame.java"));
         String reader = Files.readString(Path.of(
                 "src/main/java/com/finemp/connector/manager/ConnectorManagerRuntimeDiagnosticsReader.java"));
+        String service = Files.readString(Path.of(
+                "src/main/java/com/finemp/connector/manager/ConnectorManagerService.java"));
 
         assertThat(frame)
                 .contains(
@@ -22,13 +24,15 @@ class ConnectorManagerDiagnosticsContractTest {
                         "Abrir logs",
                         "Desinstalar runtime",
                         "Desktop.getDesktop().open(lastDiagnostics.logDirectory().toFile())",
-                        "Configuração, secrets DPAPI e logs locais",
                         "ConnectorManagerLifecycleAction.UNINSTALL",
                         "runtimeAllowsSourceManagement()")
                 .doesNotContain(
                         "cmd.exe",
                         "explorer.exe",
                         "Runtime.getRuntime().exec");
+
+        assertThat(service)
+                .contains("Runtime desinstalado. Configuração, secrets e logs locais foram preservados.");
 
         assertThat(reader)
                 .contains(
