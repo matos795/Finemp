@@ -24,6 +24,8 @@ interface OperationalDreEffectsDialogProps {
     month: string
     line: OperationalDreLine
     title: string
+    /** Centro de resultado da DRE exibida (inclui subcentros). */
+    resultCenterId?: string
     onClose: () => void
 }
 
@@ -33,6 +35,7 @@ export function OperationalDreEffectsDialog({
     month,
     line,
     title,
+    resultCenterId,
     onClose,
 }: OperationalDreEffectsDialogProps) {
     const [page, setPage] = useState(0)
@@ -42,6 +45,7 @@ export function OperationalDreEffectsDialog({
         line,
         page,
         size: PAGE_SIZE,
+        resultCenterId,
     })
 
     return (

@@ -24,10 +24,15 @@ public class ResultCenterSubtreeFilter {
      * Exige o parâmetro `:company` já presente na consulta.
      */
     public String condition(UUID company,UUID centerId,MapSqlParameterSource params) {
+        return condition(company,centerId,params,"financial_entries.result_center_id");
+    }
+
+    /** Mesma condição para consultas com alias (ex.: `e.result_center_id`). */
+    public String condition(UUID company,UUID centerId,MapSqlParameterSource params,String centerColumn) {
         if(centerId==null)return "";
         var code=centers.findCurrentCode(company,centerId).orElseThrow(()->new SaasResourceNotFoundException("Centro de resultado"));
         params.addValue("centerCode",code).addValue("centerPrefix",code+".%");
         return " AND EXISTS (SELECT 1 FROM operational_result_centers rc WHERE rc.company_id=:company"
-                +" AND rc.id=financial_entries.result_center_id AND (rc.code=:centerCode OR rc.code LIKE :centerPrefix))";
+                +" AND rc.id="+centerColumn+" AND (rc.code=:centerCode OR rc.code LIKE :centerPrefix))";
     }
 }

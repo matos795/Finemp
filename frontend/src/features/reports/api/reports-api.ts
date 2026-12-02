@@ -146,6 +146,10 @@ export async function getMonthlyCashFlowStatement(
         view: query.view,
     })
 
+    if (query.resultCenterId) {
+        params.set("resultCenterId", query.resultCenterId)
+    }
+
     return apiRequest<MonthlyCashFlowStatement>(
         `${reportsPath(companyId)}/monthly-cash-flow?${params}`,
         { cache: "no-store" },
@@ -183,6 +187,10 @@ function monthlyDetailParams(
 
     if (filter.categoryId) {
         params.set("categoryId", filter.categoryId)
+    }
+
+    if (filter.resultCenterId) {
+        params.set("resultCenterId", filter.resultCenterId)
     }
 
     return params

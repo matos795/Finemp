@@ -20,12 +20,16 @@ public class CashTitlesReadService {
     private static final String ACTIVITY="COALESCE(c.cash_activity,p.cash_activity,'OPERATING')";
     private final CompanyPermissionAuthorizationService permissions;
     private final NamedParameterJdbcTemplate jdbc;
-    public CashTitlesReadService(CompanyPermissionAuthorizationService permissions,NamedParameterJdbcTemplate jdbc){this.permissions=permissions;this.jdbc=jdbc;}
+    private final ResultCenterSubtreeFilter centers;
+    public CashTitlesReadService(CompanyPermissionAuthorizationService permissions,NamedParameterJdbcTemplate jdbc,ResultCenterSubtreeFilter centers){this.permissions=permissions;this.jdbc=jdbc;this.centers=centers;}
     public PagedResponse<View> list(UUID actor,UUID company,String month,FinancialDirection direction,State state,CashActivity activity,int page,int size){
         return list(actor,company,month,direction,state,activity,null,page,size);
     }
     public PagedResponse<View> list(UUID actor,UUID company,String month,FinancialDirection direction,State state,CashActivity activity,UUID categoryId,int page,int size){
-        var selection=selection(actor,company,month,direction,state,activity,page,size);var args=selection.args();String from=selection.from();
+        return list(actor,company,month,direction,state,activity,categoryId,null,page,size);
+    }
+    public PagedResponse<View> list(UUID actor,UUID company,String month,FinancialDirection direction,State state,CashActivity activity,UUID categoryId,UUID resultCenterId,int page,int size){
+        var selection=selection(actor,company,month,direction,state,activity,resultCenterId,page,size);var args=selection.args();String from=selection.from();
         if(categoryId!=null){from+=" AND e.category_id=:category";args.addValue("category",categoryId);}
         long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(*)"+from,args,Long.class));
         args.addValue("limit",size).addValue("offset",(long)page*size);
@@ -33,7 +37,10 @@ public class CashTitlesReadService {
         return new PagedResponse<>(rows,page,size,total,pages(total,size));
     }
     public PagedResponse<CategoryTotal> byCategory(UUID actor,UUID company,String month,FinancialDirection direction,State state,CashActivity activity,int page,int size){
-        var selection=selection(actor,company,month,direction,state,activity,page,size);var args=selection.args();
+        return byCategory(actor,company,month,direction,state,activity,null,page,size);
+    }
+    public PagedResponse<CategoryTotal> byCategory(UUID actor,UUID company,String month,FinancialDirection direction,State state,CashActivity activity,UUID resultCenterId,int page,int size){
+        var selection=selection(actor,company,month,direction,state,activity,resultCenterId,page,size);var args=selection.args();
         String grouped="SELECT e.category_id,c.name AS category_name,c.code AS category_code,c.sort_key,p.id AS group_id,p.name AS group_name,"+ACTIVITY+" AS activity,count(*) AS title_count,sum("+selection.amount()+") AS amount"+selection.from()+" GROUP BY e.category_id,c.name,c.code,c.sort_key,p.id,p.name,"+ACTIVITY;
         long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM ("+grouped+") g",args,Long.class));
         args.addValue("limit",size).addValue("offset",(long)page*size);
@@ -41,7 +48,7 @@ public class CashTitlesReadService {
         return new PagedResponse<>(rows,page,size,total,pages(total,size));
     }
     private static int pages(long total,int size){return (int)Math.min(Integer.MAX_VALUE,(total+size-1)/size);}
-    private Selection selection(UUID actor,UUID company,String month,FinancialDirection direction,State state,CashActivity activity,int page,int size){
+    private Selection selection(UUID actor,UUID company,String month,FinancialDirection direction,State state,CashActivity activity,UUID resultCenterId,int page,int size){
         if(actor==null || company==null || !permissions.hasFreshPermission(actor,company,CompanyPermission.FINANCIAL_ENTRY_VIEW) && !permissions.hasFreshPermission(actor,company,CompanyPermission.FINANCIAL_ENTRY_MANAGE))throw new OrganizationAccessDeniedException();
         if(month==null || !month.matches("[0-9]{4}-[0-9]{2}") || direction==null || state==null || page<0 || size<1 || size>100)throw new IllegalArgumentException("Consulta de caixa inválida.");
         YearMonth period;
@@ -53,6 +60,7 @@ public class CashTitlesReadService {
         String from=" FROM financial_entries e LEFT JOIN financial_categories c ON c.company_id=e.company_id AND c.id=e.category_id LEFT JOIN financial_categories p ON p.company_id=e.company_id AND p.id=c.parent_id WHERE e.company_id=:company AND e.direction=:direction AND "+date+" BETWEEN :from AND :to";
         if(state==State.OPEN)from+=" AND e.payment_date IS NULL";
         if(activity!=null){from+=" AND "+ACTIVITY+"=:activity";args.addValue("activity",activity.name());}
+        from+=centers.condition(company,resultCenterId,args,"e.result_center_id");
         return new Selection(from,date,amount,args);
     }
     private record Selection(String from,String date,String amount,MapSqlParameterSource args){}

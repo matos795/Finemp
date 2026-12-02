@@ -67,4 +67,6 @@ export interface DreStatementQuery {
     fromMonth: number
     toMonth: number
     view: DreView
+    /** Centro de resultado: inclui os subcentros (#674). */
+    resultCenterId?: string
 }

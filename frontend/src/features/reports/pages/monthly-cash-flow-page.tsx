@@ -14,12 +14,17 @@ import {
 } from "../components/monthly-cash-category-rows"
 import { MonthlyCashTitlesDialog } from "../components/monthly-cash-titles-dialog"
 import { useMonthlyCashFlowStatement } from "../hooks/use-cash-totals"
+import { useResultCenterFilter } from "../hooks/use-result-center-filter"
+import { useToast } from "../../../components/finemp/toast-context"
+import { downloadCsv } from "../../../lib/export/download-csv"
 import { monthLabels } from "../lib/calendar-labels"
 import {
     canDrillCategories,
     cashFlowBalanceNote,
     cashFlowColumnLabel,
     cashFlowModeNote,
+    cashFlowStatementCsv,
+    cashFlowCsvFilename,
 } from "../lib/monthly-cash-flow"
 import type {
     CashFlowActivity,
@@ -32,8 +37,6 @@ import type {
     CashDirection,
     MonthlyCashDetailFilter,
 } from "../types/cash-totals.types"
-
-const PENDING_TITLE = "Aguardando dado da API"
 
 /** Rótulos do protótipo (NOMES do renderMensal). */
 const activities: {
@@ -111,6 +114,8 @@ export function MonthlyCashFlowPage() {
     const [firstMonth, setFirstMonth] = useState(0)
     const [lastMonth, setLastMonth] = useState(11)
     const [open, setOpen] = useState<Record<string, boolean>>({})
+    const { center, setCenter, centers } = useResultCenterFilter(companyId)
+    const toast = useToast()
     const [titlesTarget, setTitlesTarget] = useState<{
         filter: MonthlyCashDetailFilter
         title: string
@@ -122,6 +127,7 @@ export function MonthlyCashFlowPage() {
         toMonth: lastMonth + 1,
         mode,
         view,
+        resultCenterId: center || undefined,
     })
 
     const data = statement.data
@@ -167,6 +173,7 @@ export function MonthlyCashFlowPage() {
                 state: mode,
                 activity,
                 categoryId: target.categoryId,
+                resultCenterId: center || undefined,
             },
             title: `${target.label} · ${monthLabels[target.monthIndex]}/${year}`,
         })
@@ -207,10 +214,20 @@ export function MonthlyCashFlowPage() {
                     <label htmlFor="fcCR">Centro de resultado</label>
                     <select
                         id="fcCR"
-                        disabled
-                        title={PENDING_TITLE}
+                        value={center}
+                        disabled={centers.isPending || centers.isError}
+                        title={centers.isError ? "Não foi possível carregar os centros de resultado." : "Inclui os subcentros"}
+                        onChange={(event) => setCenter(event.target.value)}
                     >
-                        <option>Todos</option>
+                        <option value="">Todos</option>
+                        {(centers.data ?? []).map((option) => (
+                            <option
+                                key={option.id}
+                                value={option.id}
+                            >
+                                {option.code} {option.name}
+                            </option>
+                        ))}
                     </select>
                 </div>
 
@@ -354,6 +371,19 @@ export function MonthlyCashFlowPage() {
                 <button
                     type="button"
                     className="btn sec sm"
+                    disabled={!data}
+                    title="Linhas, totais e médias do período, para abrir no Excel"
+                    onClick={() => {
+                        if (!data) return
+                        downloadCsv(cashFlowCsvFilename(data), cashFlowStatementCsv(data))
+                        toast("Fluxo de caixa exportado.")
+                    }}
+                >
+                    Exportar (.csv)
+                </button>
+                <button
+                    type="button"
+                    className="btn sec sm"
                     onClick={() => window.print()}
                 >
                     Imprimir / PDF
@@ -490,6 +520,7 @@ export function MonthlyCashFlowPage() {
                                                                 activity={activity}
                                                                 monthIndexes={columns.map((column) => column.firstMonth - 1)}
                                                                 pendingColumns={2}
+                                                                resultCenterId={center || undefined}
                                                                 onOpenTitles={(target) =>
                                                                     openTitles(activity, direction, target)
                                                                 }

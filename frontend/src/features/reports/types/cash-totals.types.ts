@@ -32,6 +32,8 @@ export interface MonthlyCashDetailFilter {
     state: CashState
     activity?: CashActivity
     categoryId?: string
+    /** Centro de resultado: inclui os subcentros (#674). */
+    resultCenterId?: string
 }
 
 /** Item de listMonthlyCashCategoryTotals: subtotal exato do servidor. */

@@ -38,25 +38,35 @@ public class MonthlyCashFlowStatementService {
     public enum Mode { REALIZED, OPEN, ALL }
     public enum View { MONTH, QUARTER, YEAR }
     /** Por que as linhas de saldo não vêm: modo sem saldo homologado ou falta de acesso a contas. */
-    public enum BalanceUnavailableReason { MODE, PERMISSION }
+    public enum BalanceUnavailableReason { MODE, PERMISSION, CENTER }
 
     private static final int SCALE=2;
 
     private final CompanyPermissionAuthorizationService permissions;
     private final NamedParameterJdbcTemplate jdbc;
+    private final ResultCenterSubtreeFilter centers;
 
-    public MonthlyCashFlowStatementService(CompanyPermissionAuthorizationService permissions,NamedParameterJdbcTemplate jdbc) {
+    public MonthlyCashFlowStatementService(CompanyPermissionAuthorizationService permissions,NamedParameterJdbcTemplate jdbc,ResultCenterSubtreeFilter centers) {
         this.permissions=permissions;
         this.jdbc=jdbc;
+        this.centers=centers;
     }
 
     public Report report(UUID actor,UUID company,int year,int fromMonth,int toMonth,Mode mode,View view) {
+        return report(actor,company,year,fromMonth,toMonth,mode,view,null);
+    }
+
+    /**
+     * Com centro (#674): só lançamentos do centro e dos subcentros. Contas bancárias
+     * não pertencem a centro, então não há saldo por centro (motivo CENTER).
+     */
+    public Report report(UUID actor,UUID company,int year,int fromMonth,int toMonth,Mode mode,View view,UUID resultCenterId) {
         if(actor==null || company==null || !can(actor,company,CompanyPermission.FINANCIAL_ENTRY_VIEW,CompanyPermission.FINANCIAL_ENTRY_MANAGE))
             throw new OrganizationAccessDeniedException();
         if(year<1 || year>9999 || fromMonth<1 || toMonth>12 || fromMonth>toMonth || mode==null || view==null)
             throw new IllegalArgumentException("Período do fluxo de caixa inválido.");
 
-        var flows=monthlyFlows(company,year);
+        var flows=monthlyFlows(company,year,resultCenterId);
         var columns=columns(fromMonth,toMonth,view);
         int monthCount=toMonth-fromMonth+1;
 
@@ -76,7 +86,8 @@ public class MonthlyCashFlowStatementService {
 
         BalanceUnavailableReason reason=null;
         Row opening=null,closing=null;
-        if(mode!=Mode.REALIZED)reason=BalanceUnavailableReason.MODE;
+        if(resultCenterId!=null)reason=BalanceUnavailableReason.CENTER;
+        else if(mode!=Mode.REALIZED)reason=BalanceUnavailableReason.MODE;
         else if(!can(actor,company,CompanyPermission.BANK_ACCOUNT_VIEW,CompanyPermission.BANK_ACCOUNT_MANAGE))reason=BalanceUnavailableReason.PERMISSION;
         else {
             var balanceBeforeYear=balanceBefore(company,LocalDate.of(year,1,1));
@@ -133,7 +144,7 @@ public class MonthlyCashFlowStatementService {
         return new Row(values,total,total.divide(BigDecimal.valueOf(monthCount),SCALE,RoundingMode.HALF_UP));
     }
 
-    private Flows monthlyFlows(UUID company,int year) {
+    private Flows monthlyFlows(UUID company,int year,UUID resultCenterId) {
         var params=new MapSqlParameterSource()
                 .addValue("company",company)
                 .addValue("from",LocalDate.of(year,1,1))
@@ -152,6 +163,7 @@ public class MonthlyCashFlowStatementService {
             WHERE e.company_id=:company AND
                 ((e.payment_date IS NOT NULL AND e.payment_date BETWEEN :from AND :to)
                  OR (e.payment_date IS NULL AND e.due_date BETWEEN :from AND :to))
+            """+centers.condition(company,resultCenterId,params,"e.result_center_id")+"""
             GROUP BY 1,2,3,4,5
             """;
         var flows=new Flows();

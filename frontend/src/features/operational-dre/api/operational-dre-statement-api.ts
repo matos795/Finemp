@@ -13,6 +13,10 @@ export function getOperationalDreStatement(
         view: query.view,
     })
 
+    if (query.resultCenterId) {
+        params.set("resultCenterId", query.resultCenterId)
+    }
+
     return apiRequest<OperationalDreStatement>(
         `/api/companies/${encodeURIComponent(companyId)}/financial-reports/operational-dre/statement?${params}`,
         { cache: "no-store" },

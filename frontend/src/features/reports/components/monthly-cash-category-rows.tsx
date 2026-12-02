@@ -22,6 +22,8 @@ interface MonthlyCashCategoryRowsProps {
     monthIndexes: number[]
     /** Colunas extras (Total e Média) que seguem pendentes. */
     pendingColumns: number
+    /** Centro de resultado da tela (inclui subcentros). */
+    resultCenterId?: string
     onOpenTitles: (target: CategoryCellTarget) => void
 }
 
@@ -52,6 +54,7 @@ export function MonthlyCashCategoryRows({
     activity,
     monthIndexes,
     pendingColumns,
+    resultCenterId,
     onOpenTitles,
 }: MonthlyCashCategoryRowsProps) {
     const months = useMonthlyCashCategoryTotals(
@@ -61,6 +64,7 @@ export function MonthlyCashCategoryRows({
         state,
         activity,
         true,
+        resultCenterId,
     )
 
     const columns = monthIndexes.length + 1 + pendingColumns

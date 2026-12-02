@@ -74,6 +74,7 @@ async function listAllMonthlyCashCategoryTotals(
         direction: CashDirection
         state: CashState
         activity: CashActivity
+        resultCenterId?: string
     },
 ): Promise<MonthlyCashCategoryTotal[]> {
     const first = await listMonthlyCashCategoryTotals(
@@ -110,6 +111,7 @@ export function useMonthlyCashCategoryTotals(
     state: CashState,
     activity: CashActivity,
     enabled: boolean,
+    resultCenterId?: string,
 ) {
     return useQueries({
         queries: Array.from({ length: 12 }, (_, index) => {
@@ -121,12 +123,12 @@ export function useMonthlyCashCategoryTotals(
                     companyId,
                     "financial-reports",
                     "monthly-cash-by-category",
-                    { month, direction, state, activity },
+                    { month, direction, state, activity, resultCenterId },
                 ],
                 queryFn: () =>
                     listAllMonthlyCashCategoryTotals(
                         companyId!,
-                        { month, direction, state, activity },
+                        { month, direction, state, activity, resultCenterId },
                     ),
                 enabled: enabled && Boolean(companyId),
             }
