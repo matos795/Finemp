@@ -51,7 +51,7 @@ $installerRequired = @(
     'Copy-Item -LiteralPath $config -Destination $runtimePropertiesPath -Force',
     'connectorJarPath = $runtimeJarPath',
     'connectorPropertiesPath = $runtimePropertiesPath',
-    'Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -eq $TaskName }',
+    'Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue',
     'Protect-DirectoryForCurrentAccount $RuntimeRoot $currentIdentity',
     'Protect-FileForCurrentAccount $runnerPath $currentIdentity',
     '*S-1-5-32-544:(F)'
@@ -309,7 +309,7 @@ foreach ($action in @('"Start"', '"Stop"', '"Restart"', '"Status"', '"Uninstall"
 }
 
 $controlSafetyRequired = @(
-    'Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue',
+    'Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -eq $TaskName }',
     'State = "NotInstalled"',
     'if ($task.State -eq "Running")',
     'Stop-ScheduledTask -TaskName $TaskName',
