@@ -288,6 +288,7 @@ $updaterRequired = @(
     '$runnerSource = Join-Path $distributionRoot "connector-windows-run.ps1"',
     '$controlSource = Join-Path $distributionRoot "connector-windows-control.ps1"',
     'Distribuição incompleta: scripts de runtime Windows ausentes.',
+    'Selecione o Connector JAR da mesma distribuição aberta no Connector Manager.',
     'Copy-Item -LiteralPath $currentJar -Destination $jarBackup -Force',
     'Copy-Item -LiteralPath $currentRunner -Destination $runnerBackup -Force',
     'Copy-Item -LiteralPath $currentControl -Destination $controlBackup -Force',
