@@ -11,6 +11,7 @@ import com.finemp.accountingfirm.*;
 import com.finemp.client.*;
 import com.finemp.company.*;
 import com.finemp.connector.*;
+import com.finemp.connector.presence.*;
 import com.finemp.identity.OpaqueAccountToken;
 import com.finemp.security.UserAccountPrincipal;
 import jakarta.persistence.EntityManager;
@@ -37,6 +38,7 @@ class ConnectorTransportIntegrationTest {
     @Autowired private AccountingSourceRepository sources;
     @Autowired private CompanyAccessGrantRepository grants;
     @Autowired private AccountingFirmAccessGrantRepository memberships;
+    @Autowired private ConnectorPresenceStore presence;
     @Autowired private EntityManager entities;
     private UserAccount actor;
     private UUID firmId, companyId, sourceId;
@@ -70,6 +72,39 @@ class ConnectorTransportIntegrationTest {
         mvc.perform(post(route).secure(true).header("Authorization", "Bearer " + issued.secret()))
                 .andExpect(status().isMethodNotAllowed()); // Auth passed without browser CSRF; no write handler exists.
     }
+    @Test void shouldPublishPresenceOnlyAfterAValidAuthenticatedSession() throws Exception {
+        String adminRoute = "/api/admin/accounting-firms/" + firmId
+                + "/accounting-sources/" + sourceId + "/connector-presence";
+
+        mvc.perform(get(adminRoute).with(user(new UserAccountPrincipal(actor))))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.status").value("NEVER_CONNECTED"))
+                .andExpect(jsonPath("$.lastSeenAt").doesNotExist())
+                .andExpect(jsonPath("$.lastActivity").doesNotExist())
+                .andExpect(jsonPath("$.protocolVersion").doesNotExist());
+
+        mvc.perform(get(route).secure(true)
+                .header("Authorization", "Bearer " + OpaqueAccountToken.generate().rawValue()))
+                .andExpect(status().isUnauthorized());
+        assertThat(presence.find(sourceId)).isEmpty();
+
+        mvc.perform(get(route).secure(true).header("Authorization", "Bearer " + issued.secret()))
+                .andExpect(status().isOk());
+
+        assertThat(presence.find(sourceId)).get().satisfies(value -> {
+            assertThat(value.accountingSourceId()).isEqualTo(sourceId);
+            assertThat(value.lastActivity()).isEqualTo(ConnectorPresenceActivity.POLL);
+            assertThat(value.protocolVersion()).isEqualTo(1);
+        });
+        mvc.perform(get(adminRoute).with(user(new UserAccountPrincipal(actor))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ONLINE"))
+                .andExpect(jsonPath("$.lastSeenAt").isString())
+                .andExpect(jsonPath("$.lastActivity").value("POLL"))
+                .andExpect(jsonPath("$.protocolVersion").value(1));
+    }
+
     @Test void shouldRejectBrowserOnlyPlainHttpSpoofedForwardingAndQueryTokens() throws Exception {
         mvc.perform(get(route).secure(true).with(user(new UserAccountPrincipal(actor))))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("CONNECTOR_UNAUTHORIZED"));
