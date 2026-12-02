@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.*;
 @ConditionalOnProperty(prefix="finemp.finance.open-titles",name="enabled",havingValue="true")
 @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,timeout=5)
 public class OpenTitlesReadService {
-    private final CompanyPermissionAuthorizationService permissions;private final NamedParameterJdbcTemplate jdbc;
-    public OpenTitlesReadService(CompanyPermissionAuthorizationService permissions,NamedParameterJdbcTemplate jdbc){this.permissions=permissions;this.jdbc=jdbc;}
+    private final CompanyPermissionAuthorizationService permissions;private final NamedParameterJdbcTemplate jdbc;private final ResultCenterSubtreeFilter centers;
+    public OpenTitlesReadService(CompanyPermissionAuthorizationService permissions,NamedParameterJdbcTemplate jdbc,ResultCenterSubtreeFilter centers){this.permissions=permissions;this.jdbc=jdbc;this.centers=centers;}
     public PagedResponse<View> list(UUID actor,UUID company,FinancialDirection direction,LocalDate asOf,OpenTitlesAgingService.Scope scope,int page,int size){
         return list(actor,company,direction,asOf,scope,null,page,size);
     }
@@ -26,7 +26,10 @@ public class OpenTitlesReadService {
         return list(actor,company,direction,asOf,scope,band,null,false,page,size);
     }
     public PagedResponse<View> list(UUID actor,UUID company,FinancialDirection direction,LocalDate asOf,OpenTitlesAgingService.Scope scope,OpenTitlesAgingService.Band band,UUID partnerId,boolean unassignedPartner,int page,int size){
-        var selection=selection(actor,company,direction,asOf,scope,band,page,size);var args=selection.args();String where=selection.where();
+        return list(actor,company,direction,asOf,scope,band,partnerId,unassignedPartner,null,page,size);
+    }
+    public PagedResponse<View> list(UUID actor,UUID company,FinancialDirection direction,LocalDate asOf,OpenTitlesAgingService.Scope scope,OpenTitlesAgingService.Band band,UUID partnerId,boolean unassignedPartner,UUID resultCenterId,int page,int size){
+        var selection=selection(actor,company,direction,asOf,scope,band,resultCenterId,page,size);var args=selection.args();String where=selection.where();
         if(partnerId!=null && unassignedPartner)throw new IllegalArgumentException("Filtros de parceiro incompatíveis.");
         if(partnerId!=null){where+=" AND partner_id=:partner";args.addValue("partner",partnerId);}
         if(unassignedPartner)where+=" AND partner_id IS NULL";
@@ -35,7 +38,10 @@ public class OpenTitlesReadService {
         return new PagedResponse<>(rows,page,size,total,(int)Math.min(Integer.MAX_VALUE,(total+size-1)/size));
     }
     public PagedResponse<PartnerTotal> byPartner(UUID actor,UUID company,FinancialDirection direction,LocalDate asOf,OpenTitlesAgingService.Scope scope,OpenTitlesAgingService.Band band,int page,int size){
-        var selection=selection(actor,company,direction,asOf,scope,band,page,size);var args=selection.args();
+        return byPartner(actor,company,direction,asOf,scope,band,null,page,size);
+    }
+    public PagedResponse<PartnerTotal> byPartner(UUID actor,UUID company,FinancialDirection direction,LocalDate asOf,OpenTitlesAgingService.Scope scope,OpenTitlesAgingService.Band band,UUID resultCenterId,int page,int size){
+        var selection=selection(actor,company,direction,asOf,scope,band,resultCenterId,page,size);var args=selection.args();
         String grouped="SELECT partner_id,count(*) AS title_count,sum(nominal_amount) AS amount"+selection.where()+" GROUP BY partner_id";
         long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM ("+grouped+") g",args,Long.class));
         args.addValue("limit",size).addValue("offset",(long)page*size);
@@ -43,12 +49,13 @@ public class OpenTitlesReadService {
                 (rs,n)->new PartnerTotal(rs.getObject("partner_id",UUID.class),rs.getString("partner_name"),rs.getLong("title_count"),rs.getBigDecimal("amount")));
         return new PagedResponse<>(rows,page,size,total,(int)Math.min(Integer.MAX_VALUE,(total+size-1)/size));
     }
-    private Selection selection(UUID actor,UUID company,FinancialDirection direction,LocalDate asOf,OpenTitlesAgingService.Scope scope,OpenTitlesAgingService.Band band,int page,int size){
+    private Selection selection(UUID actor,UUID company,FinancialDirection direction,LocalDate asOf,OpenTitlesAgingService.Scope scope,OpenTitlesAgingService.Band band,UUID resultCenterId,int page,int size){
         if(actor==null || company==null || !permissions.hasFreshPermission(actor,company,CompanyPermission.FINANCIAL_ENTRY_VIEW) && !permissions.hasFreshPermission(actor,company,CompanyPermission.FINANCIAL_ENTRY_MANAGE))throw new OrganizationAccessDeniedException();
         if(direction==null || asOf==null || asOf.getYear()<1 || asOf.getYear()>9999 || scope==null || page<0 || size<1 || size>100)throw new IllegalArgumentException("Consulta de títulos inválida.");
         var args=new MapSqlParameterSource().addValue("company",company).addValue("direction",direction.name()).addValue("asOf",asOf).addValue("competence",YearMonth.from(asOf).toString());
         String where=" FROM financial_entries WHERE company_id=:company AND direction=:direction AND (payment_date IS NULL OR payment_date>CAST(:asOf AS date))"+(scope==OpenTitlesAgingService.Scope.COMPETENCE?" AND competence<=:competence":"");
         if(band!=null){where+=" AND (CAST(:asOf AS date)-due_date) BETWEEN :minDays AND :maxDays";args.addValue("minDays",band.minDays()).addValue("maxDays",band.maxDays());}
+        where+=centers.condition(company,resultCenterId,args);
         return new Selection(where,args);
     }
     private record Selection(String where,MapSqlParameterSource args){}

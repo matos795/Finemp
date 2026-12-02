@@ -2054,6 +2054,7 @@ paths:
         contam grupos, não títulos. Ordena pela chave de nome do catálogo e ID;
         grupo sem parceiro ao final. Não reconstrói alterações históricas.
       parameters:
+        - {name: resultCenterId, in: query, required: false, schema: {type: string, format: uuid}, description: Centro de resultado; inclui os subcentros pelo prefixo do código. Centro de outra empresa retorna 404.}
         - name: direction
           in: query
           required: true
@@ -2117,6 +2118,7 @@ paths:
         títulos sem parceiro. Não combinar ambos. Identificador externo retorna
         página vazia sem revelar dados de outra Company.
       parameters:
+        - {name: resultCenterId, in: query, required: false, schema: {type: string, format: uuid}, description: Centro de resultado; inclui os subcentros pelo prefixo do código. Centro de outra empresa retorna 404.}
         - name: direction
           in: query
           required: true
@@ -2200,6 +2202,7 @@ paths:
         data-base; não reconstrói alterações e estornos históricos. Não escolhe
         período padrão e não calcula números no frontend.
       parameters:
+        - {name: resultCenterId, in: query, required: false, schema: {type: string, format: uuid}, description: Centro de resultado; inclui os subcentros pelo prefixo do código. Centro de outra empresa retorna 404.}
         - name: direction
           in: query
           required: true
@@ -2227,6 +2230,7 @@ paths:
                   totalAmount: {type: string}
                   overdueCount: {type: integer, format: int64}
                   overdueAmount: {type: string}
+                  overduePercent: {type: string, nullable: true, description: Vencidos ÷ total × 100 com 1 casa HALF_UP; null sem títulos.}
                   dueWithin30Count: {type: integer, format: int64}
                   dueWithin30Amount: {type: string}
                   bands:

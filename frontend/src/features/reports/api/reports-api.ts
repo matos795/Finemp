@@ -34,8 +34,13 @@ export async function getOpenTitlesAging(
     direction: AgingDirection,
     asOf: string,
     scope: AgingScope,
+    resultCenterId?: string,
 ): Promise<OpenTitlesAging> {
     const params = new URLSearchParams({ direction, asOf, scope })
+
+    if (resultCenterId) {
+        params.set("resultCenterId", resultCenterId)
+    }
 
     return apiRequest<OpenTitlesAging>(
         `${reportsPath(companyId)}/open-titles/aging?${params}`,
@@ -57,6 +62,10 @@ function openTitlesParams(
 
     if (filter.band) {
         params.set("band", filter.band)
+    }
+
+    if (filter.resultCenterId) {
+        params.set("resultCenterId", filter.resultCenterId)
     }
 
     return params

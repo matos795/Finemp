@@ -33,6 +33,8 @@ export interface AgingReport {
   totalCount: number
   totalAmount: DecimalText
   overdueCount: number
+  /** Vencidos ÷ total × 100 (1 casa), calculado no servidor; null sem títulos. */
+  overduePercent?: string | null
   overdueAmount: DecimalText
   dueWithin30Count: number
   dueWithin30Amount: DecimalText

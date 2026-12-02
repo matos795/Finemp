@@ -1,4 +1,6 @@
 import { useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { listAllResultCenters } from "../../financial-entries/api/financial-catalogs-api"
 import { Pager } from "../../../components/finemp/pager"
 import { Panel } from "../../../components/finemp/panel"
 import { QueryError } from "../../../components/finemp/query-error"
@@ -67,7 +69,7 @@ const TITLES_PAGE_SIZE = 50
  * Relatórios › Contas a receber / a pagar em aberto (relRec/relPag do
  * protótipo). Totais, vencidos, a vencer em 30 dias, faixas, subtotais por
  * parceiro, dias de atraso e a lista vêm do backend. Percentuais, prazo
- * médio e centro de resultado seguem pendentes (PA13). A exportação (.csv,
+ * médio segue pendente (PA13). O filtro por centro inclui os subcentros (#668). A exportação (.csv,
  * #617) leva todos os títulos do filtro atual, como o servidor os envia.
  * "Receber"/"Pagar" abre a mesma baixa de Lançamentos (#330), só com
  * FINANCIAL_ENTRY_MANAGE; depois dela o relatório é recarregado.
@@ -104,6 +106,7 @@ export function OpenTitlesPage({
     const [asOf, setAsOf] = useState(todayIso)
     const [scope, setScope] = useState<AgingScope>("ALL")
     const [band, setBand] = useState<AgingBandCode | "">("")
+    const [center, setCenter] = useState("")
     const [grouped, setGrouped] = useState(true)
     const [exporting, setExporting] = useState(false)
     const toast = useToast()
@@ -113,7 +116,15 @@ export function OpenTitlesPage({
         asOf,
         scope,
         band: band || undefined,
+        resultCenterId: center || undefined,
     }
+
+    // Mesmo catálogo de centros de Lançamentos (o centro inclui os subcentros no servidor).
+    const centers = useQuery({
+        queryKey: ["companies", companyId, "result-centers", "all"],
+        queryFn: () => listAllResultCenters(companyId!),
+        enabled: Boolean(companyId),
+    })
 
     const [page, setPage] = useCompanyPage(
         companyId,
@@ -121,7 +132,7 @@ export function OpenTitlesPage({
     )
 
     const aging =
-        useOpenTitlesAging(companyId, direction, asOf, scope)
+        useOpenTitlesAging(companyId, direction, asOf, scope, center || undefined)
 
     const groups = useOpenTitlePartnerTotals(
         companyId,
@@ -226,10 +237,20 @@ export function OpenTitlesPage({
                     <label htmlFor="ttCR">Centro de resultado</label>
                     <select
                         id="ttCR"
-                        disabled
-                        title={PENDING_TITLE}
+                        value={center}
+                        disabled={centers.isPending || centers.isError}
+                        title={centers.isError ? "Não foi possível carregar os centros de resultado." : "Inclui os subcentros"}
+                        onChange={(event) => setCenter(event.target.value)}
                     >
-                        <option>Todos</option>
+                        <option value="">Todos</option>
+                        {(centers.data ?? []).map((option) => (
+                            <option
+                                key={option.id}
+                                value={option.id}
+                            >
+                                {option.code} {option.name}
+                            </option>
+                        ))}
                     </select>
                 </div>
 
@@ -314,11 +335,10 @@ export function OpenTitlesPage({
                             <div className={hasOverdue ? "vl neg" : "vl"}>
                                 {overdueAmount !== undefined ? formatExactCurrency(overdueAmount) : "—"}
                             </div>
-                            <div
-                                className="sub"
-                                title={PENDING_TITLE}
-                            >
-                                — do total
+                            <div className="sub">
+                                {!band && data?.overduePercent
+                                    ? `${data.overduePercent.replace(".", ",")}% do total`
+                                    : "— do total"}
                             </div>
                         </div>
 

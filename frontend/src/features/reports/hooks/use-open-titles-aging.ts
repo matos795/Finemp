@@ -13,6 +13,7 @@ export function useOpenTitlesAging(
     direction: AgingDirection,
     asOf: string,
     scope: AgingScope,
+    resultCenterId?: string,
 ) {
     return useQuery({
         queryKey: [
@@ -20,10 +21,10 @@ export function useOpenTitlesAging(
             companyId,
             "financial-reports",
             "aging",
-            { direction, asOf, scope },
+            { direction, asOf, scope, resultCenterId },
         ],
         queryFn: () =>
-            getOpenTitlesAging(companyId!, direction, asOf, scope),
+            getOpenTitlesAging(companyId!, direction, asOf, scope, resultCenterId),
         enabled: Boolean(companyId && asOf),
         placeholderData: (previousData, previousQuery) =>
             previousQuery?.queryKey[1] === companyId
