@@ -35,6 +35,33 @@ export function formatExactDecimal(
     return `${isZero ? "" : sign}${grouped},${fraction}`
 }
 
+const preciseDecimalPattern =
+    /^(-?)(\d+)(?:\.(\d+))?$/
+
+/**
+ * Formata um decimal exato com qualquer escala (ex.: metas em NUMERIC(19,4), "1234.5000")
+ * no padrão pt-BR, sem arredondar: mantém ao menos duas casas e remove zeros à direita
+ * além delas ("1.234,50", "0,1235").
+ */
+export function formatPreciseDecimal(
+    value: string,
+) {
+    const match =
+        preciseDecimalPattern.exec(value.trim())
+
+    if (!match) {
+        return value
+    }
+
+    const [, sign, integerPart, fractionPart = ""] = match
+    const integer = integerPart.replace(/^0+(?=\d)/, "")
+    const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+    const fraction = fractionPart.replace(/0+$/, "").padEnd(2, "0")
+    const isZero = /^0+$/.test(integer + fraction)
+
+    return `${isZero ? "" : sign}${grouped},${fraction}`
+}
+
 const isoDatePattern =
     /^(\d{4})-(\d{2})-(\d{2})$/
 

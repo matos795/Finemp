@@ -1,6 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { formatPreciseDecimal } from "../src/lib/formatters/decimal.ts"
 
 // Auditoria: datas ISO cruas, decimais com ponto, códigos técnicos e texto de erro bruto.
 
@@ -13,10 +14,10 @@ test("planning shows dates as dd/mm/aaaa and decimals with comma", () => {
   const actions = read("features/planning/pages/planning-actions-page.tsx")
   assert.doesNotMatch(actions, /<td>\{item\.dueOn \?\? "—"\}<\/td>|` · \$\{item\.dueOn\}`/)
   const goals = read("features/planning/pages/planning-goals-page.tsx")
-  assert.match(goals, /formatExactDecimal\(goal\.baselineValue\)/)
+  assert.match(goals, /formatPreciseDecimal\(goal\.baselineValue\)/)
   assert.match(goals, /formatIsoDate\(goal\.dueOn\)/)
   assert.match(goals, /formatIsoDate\(item\.measuredOn\)/)
-  assert.match(goals, /formatExactDecimal\(item\.measuredValue\)/)
+  assert.match(goals, /formatPreciseDecimal\(item\.measuredValue\)/)
   assert.doesNotMatch(goals, /medido em \$\{goal\.currentMeasuredOn\}/)
 })
 
@@ -31,4 +32,13 @@ test("service invoice errors never pass server or network text straight to the u
   assert.doesNotMatch(page, /setError\(caught instanceof Error \? caught\.message/)
   assert.match(page, /Sua sessão expirou/)
   assert.doesNotMatch(page, /"b-warn"/)
+})
+
+test("goal values keep their four-decimal precision without rounding", () => {
+  assert.equal(formatPreciseDecimal("1234.5000"), "1.234,50")
+  assert.equal(formatPreciseDecimal("0.1235"), "0,1235")
+  assert.equal(formatPreciseDecimal("-12.3400"), "-12,34")
+  assert.equal(formatPreciseDecimal("1000000"), "1.000.000,00")
+  assert.equal(formatPreciseDecimal("-0.0000"), "0,00")
+  assert.equal(formatPreciseDecimal("abc"), "abc")
 })
