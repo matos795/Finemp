@@ -173,6 +173,7 @@ $jarBackup = "$currentJar.previous"
 $runnerBackup = "$currentRunner.previous"
 $controlBackup = "$currentControl.previous"
 $wasRunning = $false
+$swapStarted = $false
 $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
 if ($task.State -eq "Running") {
     $wasRunning = $true
@@ -185,6 +186,7 @@ try {
     Copy-Item -LiteralPath $currentRunner -Destination $runnerBackup -Force
     Copy-Item -LiteralPath $currentControl -Destination $controlBackup -Force
 
+    $swapStarted = $true
     Copy-Item -LiteralPath $newJar -Destination $currentJar -Force
     Copy-Item -LiteralPath $runnerSource -Destination $currentRunner -Force
     Copy-Item -LiteralPath $controlSource -Destination $currentControl -Force
@@ -204,7 +206,7 @@ try {
     Remove-Item -LiteralPath $controlBackup -Force -ErrorAction SilentlyContinue
     Write-Host "FINEMP Connector e scripts de runtime atualizados com sucesso."
 } catch {
-    $rollbackConfirmed = $true
+    $rollbackConfirmed = -not $swapStarted
 
     if ($wasRunning) {
         try {
@@ -215,24 +217,25 @@ try {
         }
     }
 
-    try {
-        if (-not (Test-Path -LiteralPath $jarBackup -PathType Leaf) -or
-            -not (Test-Path -LiteralPath $runnerBackup -PathType Leaf) -or
-            -not (Test-Path -LiteralPath $controlBackup -PathType Leaf)) {
-            $rollbackConfirmed = $false
-        } else {
-            Copy-Item -LiteralPath $jarBackup -Destination $currentJar -Force
-            Copy-Item -LiteralPath $runnerBackup -Destination $currentRunner -Force
-            Copy-Item -LiteralPath $controlBackup -Destination $currentControl -Force
-
-            if (-not (Test-SameFile $jarBackup $currentJar) -or
-                -not (Test-SameFile $runnerBackup $currentRunner) -or
-                -not (Test-SameFile $controlBackup $currentControl)) {
+    if ($swapStarted) {
+        try {
+            if (-not (Test-Path -LiteralPath $jarBackup -PathType Leaf) -or
+                -not (Test-Path -LiteralPath $runnerBackup -PathType Leaf) -or
+                -not (Test-Path -LiteralPath $controlBackup -PathType Leaf)) {
                 $rollbackConfirmed = $false
+            } else {
+                Copy-Item -LiteralPath $jarBackup -Destination $currentJar -Force
+                Copy-Item -LiteralPath $runnerBackup -Destination $currentRunner -Force
+                Copy-Item -LiteralPath $controlBackup -Destination $currentControl -Force
+
+                $rollbackConfirmed =
+                        (Test-SameFile $jarBackup $currentJar) -and
+                        (Test-SameFile $runnerBackup $currentRunner) -and
+                        (Test-SameFile $controlBackup $currentControl)
             }
+        } catch {
+            $rollbackConfirmed = $false
         }
-    } catch {
-        $rollbackConfirmed = $false
     }
 
     if ($wasRunning) {
