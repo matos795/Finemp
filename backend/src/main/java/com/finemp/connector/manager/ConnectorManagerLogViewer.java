@@ -11,6 +11,12 @@ import java.nio.file.StandardOpenOption;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * Reads the protected runtime logs inside the Manager process.
+ *
+ * <p>Keeping the viewer in-process avoids delegating the protected directory to Explorer,
+ * whose desktop shell may run with a different Windows access token.</p>
+ */
 final class ConnectorManagerLogViewer {
 
     static final int MAX_BYTES = 128 * 1024;
