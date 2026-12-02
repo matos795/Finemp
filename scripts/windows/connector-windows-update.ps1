@@ -52,6 +52,17 @@ function Wait-TaskRunning([string]$Name) {
     throw "O FINEMP Connector não voltou a executar após a atualização."
 }
 
+function Test-SameFile([string]$Expected, [string]$Actual) {
+    if (-not (Test-Path -LiteralPath $Expected -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $Actual -PathType Leaf)) { return $false }
+    $expectedHash = (Get-FileHash -LiteralPath $Expected -Algorithm SHA256).Hash
+    $actualHash = (Get-FileHash -LiteralPath $Actual -Algorithm SHA256).Hash
+    return [string]::Equals(
+        $expectedHash,
+        $actualHash,
+        [System.StringComparison]::OrdinalIgnoreCase)
+}
+
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw "A atualização automática do FINEMP Connector exige Windows."
 }
@@ -193,22 +204,53 @@ try {
     Remove-Item -LiteralPath $controlBackup -Force -ErrorAction SilentlyContinue
     Write-Host "FINEMP Connector e scripts de runtime atualizados com sucesso."
 } catch {
-    if (Test-Path -LiteralPath $jarBackup -PathType Leaf) {
-        Copy-Item -LiteralPath $jarBackup -Destination $currentJar -Force
+    $rollbackConfirmed = $true
+
+    if ($wasRunning) {
+        try {
+            Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+            Wait-TaskNotRunning $TaskName
+        } catch {
+            $rollbackConfirmed = $false
+        }
     }
-    if (Test-Path -LiteralPath $runnerBackup -PathType Leaf) {
-        Copy-Item -LiteralPath $runnerBackup -Destination $currentRunner -Force
-    }
-    if (Test-Path -LiteralPath $controlBackup -PathType Leaf) {
-        Copy-Item -LiteralPath $controlBackup -Destination $currentControl -Force
+
+    try {
+        if (-not (Test-Path -LiteralPath $jarBackup -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $runnerBackup -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $controlBackup -PathType Leaf)) {
+            $rollbackConfirmed = $false
+        } else {
+            Copy-Item -LiteralPath $jarBackup -Destination $currentJar -Force
+            Copy-Item -LiteralPath $runnerBackup -Destination $currentRunner -Force
+            Copy-Item -LiteralPath $controlBackup -Destination $currentControl -Force
+
+            if (-not (Test-SameFile $jarBackup $currentJar) -or
+                -not (Test-SameFile $runnerBackup $currentRunner) -or
+                -not (Test-SameFile $controlBackup $currentControl)) {
+                $rollbackConfirmed = $false
+            }
+        }
+    } catch {
+        $rollbackConfirmed = $false
     }
 
     if ($wasRunning) {
-        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        try {
+            Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+            Wait-TaskRunning $TaskName
+        } catch {
+            $rollbackConfirmed = $false
+        }
     }
 
-    Remove-Item -LiteralPath $jarBackup -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $runnerBackup -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $controlBackup -Force -ErrorAction SilentlyContinue
-    throw "A atualização falhou e o runtime anterior foi restaurado."
+    if ($rollbackConfirmed) {
+        Remove-Item -LiteralPath $jarBackup -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $runnerBackup -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $controlBackup -Force -ErrorAction SilentlyContinue
+        throw "A atualização falhou e o runtime anterior foi restaurado."
+    }
+
+    # Preserve *.previous when automatic rollback cannot be confirmed.
+    throw "A atualização falhou e a restauração automática não pôde ser confirmada. Backups locais foram preservados."
 }
