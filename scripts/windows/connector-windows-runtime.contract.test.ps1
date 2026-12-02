@@ -285,9 +285,18 @@ if ($runner.IndexOf($validateOnly, [System.StringComparison]::Ordinal) -lt 0 -or
 
 $updaterRequired = @(
     '--validate $config',
-    'Copy-Item -LiteralPath $currentJar -Destination $backup -Force',
+    '$runnerSource = Join-Path $distributionRoot "connector-windows-run.ps1"',
+    '$controlSource = Join-Path $distributionRoot "connector-windows-control.ps1"',
+    'Distribuição incompleta: scripts de runtime Windows ausentes.',
+    'Copy-Item -LiteralPath $currentJar -Destination $jarBackup -Force',
+    'Copy-Item -LiteralPath $currentRunner -Destination $runnerBackup -Force',
+    'Copy-Item -LiteralPath $currentControl -Destination $controlBackup -Force',
     'Copy-Item -LiteralPath $newJar -Destination $currentJar -Force',
-    'Copy-Item -LiteralPath $backup -Destination $currentJar -Force',
+    'Copy-Item -LiteralPath $runnerSource -Destination $currentRunner -Force',
+    'Copy-Item -LiteralPath $controlSource -Destination $currentControl -Force',
+    'Copy-Item -LiteralPath $jarBackup -Destination $currentJar -Force',
+    'Copy-Item -LiteralPath $runnerBackup -Destination $currentRunner -Force',
+    'Copy-Item -LiteralPath $controlBackup -Destination $currentControl -Force',
     'Start-ScheduledTask -TaskName $TaskName',
     'SHA-256 do Connector JAR não confere',
     'Import-Clixml -LiteralPath $secretsPath',
@@ -307,6 +316,21 @@ if ($updater.Contains('$javaProbe = (& $java -version 2>&1 | Out-String)')) {
 }
 if ($updater -match '(?i)FINEMP_CONNECTOR_[A-Z0-9_]+\s*=|password\s*=') {
     throw "Updater must not embed or transport connector secrets."
+}
+
+if ($updater -match '(?i)Copy-Item.*(?:connector\.properties|connector-secrets|logs)') {
+    throw "Updater must preserve installed configuration, DPAPI secrets and logs."
+}
+$jarSwap = $updater.IndexOf('Copy-Item -LiteralPath $newJar -Destination $currentJar -Force', [System.StringComparison]::Ordinal)
+$runnerSwap = $updater.IndexOf('Copy-Item -LiteralPath $runnerSource -Destination $currentRunner -Force', [System.StringComparison]::Ordinal)
+$controlSwap = $updater.IndexOf('Copy-Item -LiteralPath $controlSource -Destination $currentControl -Force', [System.StringComparison]::Ordinal)
+$taskStop = $updater.IndexOf('Stop-ScheduledTask -TaskName $TaskName', [System.StringComparison]::Ordinal)
+$taskStart = $updater.IndexOf('Start-ScheduledTask -TaskName $TaskName', [System.StringComparison]::Ordinal)
+if ($taskStop -lt 0 -or $jarSwap -lt $taskStop -or $runnerSwap -lt $taskStop -or $controlSwap -lt $taskStop) {
+    throw "Runtime JAR and scripts must be swapped only after the scheduled task stops."
+}
+if ($taskStart -lt $jarSwap -or $taskStart -lt $runnerSwap -or $taskStart -lt $controlSwap) {
+    throw "Runtime must restart only after JAR and scripts are swapped together."
 }
 
 foreach ($action in @('"Start"', '"Stop"', '"Restart"', '"Status"', '"Uninstall"')) {
