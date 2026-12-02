@@ -204,11 +204,16 @@ if ($profileAdder -notmatch '(?s)if \(\$rollbackConfirmed\).*Remove-Item -Litera
     throw "Profile add must delete backups only after rollback/success is confirmed."
 }
 
-$probeInvocation = '$probe.Arguments = ''-jar "' + $jar + '" --probe "'
+$probeArgumentsWrite = '$probe.Arguments ='
+$probeFlag = '--probe "'
 $configBackupWrite = 'Copy-Item -LiteralPath $config -Destination $configBackup -Force'
-if ($profileAdder.IndexOf($probeInvocation, [System.StringComparison]::Ordinal) -lt 0 -or
-    $profileAdder.IndexOf($probeInvocation, [System.StringComparison]::Ordinal) -gt
-    $profileAdder.IndexOf($configBackupWrite, [System.StringComparison]::Ordinal)) {
+$probeArgumentsIndex = $profileAdder.IndexOf($probeArgumentsWrite, [System.StringComparison]::Ordinal)
+$probeFlagIndex = $profileAdder.IndexOf($probeFlag, [System.StringComparison]::Ordinal)
+$configBackupIndex = $profileAdder.IndexOf($configBackupWrite, [System.StringComparison]::Ordinal)
+if ($probeArgumentsIndex -lt 0 -or
+    $probeFlagIndex -lt $probeArgumentsIndex -or
+    $configBackupIndex -lt 0 -or
+    $probeArgumentsIndex -gt $configBackupIndex) {
     throw "Dedicated Firebird probe must happen before any installed config/secrets backup or swap."
 }
 
