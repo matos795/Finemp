@@ -56,6 +56,16 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw "A atualização automática do FINEMP Connector exige Windows."
 }
 
+$distributionRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$runnerSource = Join-Path $distributionRoot "connector-windows-run.ps1"
+$controlSource = Join-Path $distributionRoot "connector-windows-control.ps1"
+if (-not (Test-Path -LiteralPath $runnerSource -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $controlSource -PathType Leaf)) {
+    throw "Distribuição incompleta: scripts de runtime Windows ausentes."
+}
+$runnerSource = Resolve-FullPath $runnerSource
+$controlSource = Resolve-FullPath $controlSource
+
 $newJar = Resolve-FullPath $ConnectorJarPath
 $runtimeConfigPath = Join-Path $RuntimeRoot "connector-windows-runtime.json"
 if (-not (Test-Path -LiteralPath $runtimeConfigPath -PathType Leaf)) {
@@ -74,9 +84,15 @@ $java = Resolve-FullPath $runtime.javaExePath
 $currentJar = [System.IO.Path]::GetFullPath($runtime.connectorJarPath)
 $config = Resolve-FullPath $runtime.connectorPropertiesPath
 $secretsPath = Resolve-FullPath $runtime.secretsPath
+$currentRunner = Join-Path $RuntimeRoot "connector-windows-run.ps1"
+$currentControl = Join-Path $RuntimeRoot "connector-windows-control.ps1"
 
 if (-not (Test-Path -LiteralPath $currentJar -PathType Leaf)) {
     throw "JAR atual do Connector não encontrado."
+}
+if (-not (Test-Path -LiteralPath $currentRunner -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $currentControl -PathType Leaf)) {
+    throw "Scripts instalados do FINEMP Connector não foram encontrados."
 }
 if ([string]::Equals($newJar, $currentJar, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Selecione um Connector JAR fora do diretório de runtime instalado."
@@ -134,7 +150,9 @@ try {
     Clear-ProcessSecrets $secretNames
 }
 
-$backup = "$currentJar.previous"
+$jarBackup = "$currentJar.previous"
+$runnerBackup = "$currentRunner.previous"
+$controlBackup = "$currentControl.previous"
 $wasRunning = $false
 $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
 if ($task.State -eq "Running") {
@@ -144,8 +162,13 @@ if ($task.State -eq "Running") {
 }
 
 try {
-    Copy-Item -LiteralPath $currentJar -Destination $backup -Force
+    Copy-Item -LiteralPath $currentJar -Destination $jarBackup -Force
+    Copy-Item -LiteralPath $currentRunner -Destination $runnerBackup -Force
+    Copy-Item -LiteralPath $currentControl -Destination $controlBackup -Force
+
     Copy-Item -LiteralPath $newJar -Destination $currentJar -Force
+    Copy-Item -LiteralPath $runnerSource -Destination $currentRunner -Force
+    Copy-Item -LiteralPath $controlSource -Destination $currentControl -Force
 
     if ($wasRunning) {
         Start-ScheduledTask -TaskName $TaskName
@@ -157,17 +180,27 @@ try {
         }
     }
 
-    Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
-    Write-Host "FINEMP Connector atualizado com sucesso."
+    Remove-Item -LiteralPath $jarBackup -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $runnerBackup -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $controlBackup -Force -ErrorAction SilentlyContinue
+    Write-Host "FINEMP Connector e scripts de runtime atualizados com sucesso."
 } catch {
-    if (Test-Path -LiteralPath $backup -PathType Leaf) {
-        Copy-Item -LiteralPath $backup -Destination $currentJar -Force
+    if (Test-Path -LiteralPath $jarBackup -PathType Leaf) {
+        Copy-Item -LiteralPath $jarBackup -Destination $currentJar -Force
+    }
+    if (Test-Path -LiteralPath $runnerBackup -PathType Leaf) {
+        Copy-Item -LiteralPath $runnerBackup -Destination $currentRunner -Force
+    }
+    if (Test-Path -LiteralPath $controlBackup -PathType Leaf) {
+        Copy-Item -LiteralPath $controlBackup -Destination $currentControl -Force
     }
 
     if ($wasRunning) {
         Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     }
 
-    Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
-    throw "A atualização falhou e o JAR anterior foi restaurado."
+    Remove-Item -LiteralPath $jarBackup -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $runnerBackup -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $controlBackup -Force -ErrorAction SilentlyContinue
+    throw "A atualização falhou e o runtime anterior foi restaurado."
 }
