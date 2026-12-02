@@ -39,7 +39,7 @@ class ConnectorTransportIntegrationTest {
     @Autowired private AccountingFirmAccessGrantRepository memberships;
     @Autowired private EntityManager entities;
     private UserAccount actor;
-    private UUID firmId, sourceId;
+    private UUID firmId, companyId, sourceId;
     private ConnectorSecretResponse issued;
     private final String route = "/api/connector/v1/session";
     @BeforeEach void prepare() {
@@ -47,6 +47,7 @@ class ConnectorTransportIntegrationTest {
         var firm = firms.saveAndFlush(new AccountingFirm("Synthetic Transport Firm", true)); firmId = firm.getId();
         var client = clients.saveAndFlush(new Client(firm, "Synthetic Transport Client", true));
         var company = companies.saveAndFlush(new Company(client, "Synthetic Transport Company", "46464646000146"));
+        companyId = company.getId();
         sourceId = sources.saveAndFlush(new AccountingSource(company, AccountingSourceType.QUESTOR, "synthetic", true)).getId();
         memberships.saveAndFlush(new AccountingFirmAccessGrant(actor, firm, Set.of(AccountingFirmPermission.CONNECTOR_MANAGE)));
         grants.saveAndFlush(new CompanyAccessGrant(actor, company, CompanyAccessRole.CUSTOM, CostCenterScope.ALL, Set.of(CompanyPermission.QUESTOR_SYNC)));
@@ -59,6 +60,10 @@ class ConnectorTransportIntegrationTest {
                 .andExpect(jsonPath("$.credentialId").value(issued.credential().id().toString()))
                 .andExpect(jsonPath("$.accountingFirmId").value(firmId.toString()))
                 .andExpect(jsonPath("$.accountingSourceId").value(sourceId.toString()))
+                .andExpect(jsonPath("$.companyId").value(companyId.toString()))
+                .andExpect(jsonPath("$.sourceType").value("QUESTOR"))
+                .andExpect(jsonPath("$.externalCompanyReference").value("synthetic"))
+                .andExpect(jsonPath("$.expectedCompanyCnpj").value("46464646000146"))
                 .andExpect(jsonPath("$.issuedByUserId").doesNotExist()).andExpect(jsonPath("$.secret").doesNotExist()).andReturn();
         assertThat(result.getRequest().getSession(false)).isNull();
         assertThat(result.getResponse().getContentAsString()).doesNotContain(issued.secret(), OpaqueAccountToken.hash(issued.secret()));
