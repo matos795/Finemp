@@ -1,6 +1,7 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { QueryError } from "../../../components/finemp/query-error"
+import { formatIsoDate } from "../../../lib/formatters/decimal"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import {
     getSalesProfile,
@@ -9,9 +10,21 @@ import {
 
 export function SalesPortfolioPage() {
     const { selectedCompany } = useCompanyAccess()
+    // Trocar de empresa recomeça a tela: o cliente escolhido pertence à empresa anterior.
+    return <CompanyPortfolio key={selectedCompany?.id ?? "no-company"} />
+}
+
+function CompanyPortfolio() {
+    const { selectedCompany } = useCompanyAccess()
     const companyId = selectedCompany?.id
+    const [searchText, setSearchText] = useState("")
     const [search, setSearch] = useState("")
     const [partnerId, setPartnerId] = useState("")
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => setSearch(searchText.trim()), 350)
+        return () => window.clearTimeout(timer)
+    }, [searchText])
 
     const partners = useQuery({
         queryKey: ["sales-portfolio-partners", companyId, search] as const,
@@ -40,8 +53,8 @@ export function SalesPortfolioPage() {
                         type="search"
                         maxLength={100}
                         placeholder="Nome do cliente…"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
+                        value={searchText}
+                        onChange={(event) => setSearchText(event.target.value)}
                     />
                 </div>
 
@@ -61,6 +74,13 @@ export function SalesPortfolioPage() {
                     </select>
                 </div>
             </div>
+
+            {partners.data && partners.data.totalItems > partners.data.items.length ? (
+                <p className="help">
+                    Mostrando {partners.data.items.length} de {partners.data.totalItems} clientes. Use a busca
+                    para encontrar os demais.
+                </p>
+            ) : null}
 
             {partners.isError ? (
                 <QueryError
@@ -98,7 +118,7 @@ export function SalesPortfolioPage() {
                             <div>
                                 <h2>{data.businessPartnerName}</h2>
                                 <p className="help">
-                                    Visão CRM em {data.asOf}. Dados financeiros e contratuais
+                                    Visão CRM em {formatIsoDate(data.asOf)}. Dados financeiros e contratuais
                                     não são expostos sem as permissões desses módulos.
                                 </p>
                             </div>

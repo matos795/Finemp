@@ -34,7 +34,7 @@ const dueLabel = {
 
 const dueBadge = {
     OVERDUE: "b-bad",
-    TODAY: "b-warn",
+    TODAY: "b-gold",
     UPCOMING: "b-neu",
     COMPLETED: "b-ok",
 } as const
@@ -94,6 +94,12 @@ function CompanyActivities() {
                 queryKey: ["sales-activities", companyId],
             })
             toast("Follow-up atualizado.")
+        },
+        onError: async () => {
+            // Recarrega para a próxima tentativa usar a versão atual.
+            await queryClient.invalidateQueries({
+                queryKey: ["sales-activities", companyId],
+            })
         },
     })
 
@@ -263,7 +269,7 @@ function CompanyActivities() {
 
             {completion.isError ? (
                 <div className="alert e">
-                    Não foi possível atualizar o follow-up. A versão pode ter mudado.
+                    Não foi possível atualizar o follow-up: ele pode ter sido alterado por outro usuário. A lista foi recarregada; confira e tente de novo.
                 </div>
             ) : null}
 
@@ -532,7 +538,7 @@ function ActivityDialog({
                 {error ? <div className="alert e">{error}</div> : null}
 
                 <div className="ma">
-                    <button className="btn sec" type="button" onClick={onClose}>
+                    <button className="btn sec" type="button" disabled={save.isPending} onClick={onClose}>
                         Cancelar
                     </button>
                     <button
