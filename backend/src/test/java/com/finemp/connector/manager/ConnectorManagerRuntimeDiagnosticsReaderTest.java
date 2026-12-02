@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -69,6 +70,31 @@ class ConnectorManagerRuntimeDiagnosticsReaderTest {
                   "logDirectory": "%s"
                 }
                 """.formatted(json(java), json(externalJar), json(externalLogs)));
+
+        assertThat(new ConnectorManagerRuntimeDiagnosticsReader(runtime).read().available()).isFalse();
+    }
+
+    @Test
+    void refusesLogDirectorySymlinkThatEscapesTheProtectedRuntimeRoot() throws Exception {
+        Path runtime = Files.createDirectories(directory.resolve("runtime"));
+        Path java = Files.writeString(directory.resolve("java.exe"), "synthetic-java");
+        Path jar = Files.writeString(runtime.resolve("finemp-connector.jar"), "synthetic-connector");
+        Path externalLogs = Files.createDirectories(directory.resolve("external-logs"));
+        Path logs = runtime.resolve("logs");
+        try {
+            Files.createSymbolicLink(logs, externalLogs);
+        } catch (Exception unsupported) {
+            Assumptions.abort("Symbolic links are unavailable in this test environment.");
+        }
+
+        Files.writeString(runtime.resolve("connector-windows-runtime.json"), """
+                {
+                  "version": 1,
+                  "javaExePath": "%s",
+                  "connectorJarPath": "%s",
+                  "logDirectory": "%s"
+                }
+                """.formatted(json(java), json(jar), json(logs)));
 
         assertThat(new ConnectorManagerRuntimeDiagnosticsReader(runtime).read().available()).isFalse();
     }
