@@ -38,7 +38,44 @@ class InventoryValuationCalculatorTest {
                 movement("2026-01-01", "-5", "20"),
                 movement("2026-01-02", "10", "10")));
 
+        assertThat(result.quantity()).isEqualByComparingTo("5");
+        assertThat(result.inventoryValue()).isEqualByComparingTo("50");
+        assertThat(result.averageUnitCost()).isEqualByComparingTo("10");
         assertThat(result.minimumQuantity()).isEqualByComparingTo("-5");
+    }
+
+    @Test
+    void zeroCostReceiptReusesTheCurrentAverage() {
+        var result = InventoryValuationCalculator.calculate(List.of(
+                movement("2026-01-01", "10", "10"),
+                movement("2026-01-02", "10", "0")));
+
+        assertThat(result.quantity()).isEqualByComparingTo("20");
+        assertThat(result.inventoryValue()).isEqualByComparingTo("200");
+        assertThat(result.averageUnitCost()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void missingCostReceiptAlsoReusesTheCurrentAverage() {
+        var result = InventoryValuationCalculator.calculate(List.of(
+                movement("2026-01-01", "10", "10"),
+                new InventoryValuationCalculator.Movement(
+                        LocalDate.of(2026, 1, 2), new BigDecimal("5"), null)));
+
+        assertThat(result.inventoryValue()).isEqualByComparingTo("150");
+        assertThat(result.averageUnitCost()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void outflowBelowZeroKeepsValuationAtZeroAndPreservesAverage() {
+        var result = InventoryValuationCalculator.calculate(List.of(
+                movement("2026-01-01", "2", "10"),
+                movement("2026-01-02", "-5", "999")));
+
+        assertThat(result.quantity()).isEqualByComparingTo("-3");
+        assertThat(result.inventoryValue()).isEqualByComparingTo("0");
+        assertThat(result.averageUnitCost()).isEqualByComparingTo("10");
+        assertThat(result.minimumQuantity()).isEqualByComparingTo("-3");
     }
 
     @Test
@@ -72,11 +109,6 @@ class InventoryValuationCalculatorTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Movimento de estoque inválido.");
 
-        assertThatThrownBy(() -> InventoryValuationCalculator.calculate(List.of(
-                new InventoryValuationCalculator.Movement(
-                        LocalDate.of(2026, 1, 1), BigDecimal.ONE, null))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Movimento de estoque inválido.");
     }
 
     private static InventoryValuationCalculator.Movement movement(
