@@ -1,11 +1,11 @@
 package com.finemp.connector.manager;
 
 import java.awt.BorderLayout;
-import java.awt.Desktop;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
@@ -543,17 +543,39 @@ final class ConnectorManagerFrame extends JFrame {
             message.setText("O diretório local de logs não está disponível.");
             return;
         }
-        try {
-            if (!Desktop.isDesktopSupported()
-                    || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
-                message.setText("Este Windows não permite abrir a pasta de logs automaticamente.");
-                return;
-            }
-            Desktop.getDesktop().open(lastDiagnostics.logDirectory().toFile());
-            message.setText("Pasta de logs aberta.");
-        } catch (Exception unavailable) {
-            message.setText("Não foi possível abrir a pasta de logs.");
+
+        var logs = new ConnectorManagerLogViewer().read(lastDiagnostics.logDirectory());
+        if (logs.isEmpty()) {
+            message.setText("Nenhum log do Connector está disponível.");
+            return;
         }
+
+        var selector = new JComboBox<>(logs.stream()
+                .map(ConnectorManagerLogViewer.LogFile::name)
+                .toArray(String[]::new));
+        var area = new JTextArea(logs.getFirst().content(), 24, 88);
+        area.setEditable(false);
+        area.setLineWrap(false);
+        area.setCaretPosition(0);
+
+        selector.addActionListener(event -> {
+            int index = selector.getSelectedIndex();
+            if (index >= 0 && index < logs.size()) {
+                area.setText(logs.get(index).content());
+                area.setCaretPosition(0);
+            }
+        });
+
+        var viewer = new JPanel(new BorderLayout(8, 8));
+        viewer.add(selector, BorderLayout.NORTH);
+        viewer.add(new JScrollPane(area), BorderLayout.CENTER);
+
+        JOptionPane.showMessageDialog(
+                this,
+                viewer,
+                "Logs do FINEMP Connector",
+                JOptionPane.INFORMATION_MESSAGE);
+        message.setText("Logs exibidos no Manager.");
     }
 
     private boolean runtimeAllowsSourceManagement() {
