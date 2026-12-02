@@ -60,6 +60,7 @@ final class ConnectorManagerUpdateCredentialDialog extends JDialog {
         for (var configuredSource : configuredSources) {
             source.addItem(new SourceOption(configuredSource));
         }
+        source.setSelectedIndex(-1);
 
         var form = new JPanel(new GridBagLayout());
         form.setBorder(BorderFactory.createEmptyBorder(4, 16, 4, 16));
