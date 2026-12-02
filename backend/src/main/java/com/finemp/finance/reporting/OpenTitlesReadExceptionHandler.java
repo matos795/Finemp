@@ -9,6 +9,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice(assignableTypes=OpenTitlesReadController.class)
 public class OpenTitlesReadExceptionHandler {
     @ExceptionHandler({IllegalArgumentException.class,MissingServletRequestParameterException.class,MethodArgumentTypeMismatchException.class}) ResponseEntity<?> invalid(){return result(HttpStatus.BAD_REQUEST,"INVALID_OPEN_TITLES");}
+    @ExceptionHandler(com.finemp.administration.SaasResourceNotFoundException.class) ResponseEntity<?> notFound(){return result(HttpStatus.NOT_FOUND,"OPEN_TITLES_CENTER_NOT_FOUND");}
     @ExceptionHandler(OrganizationAccessDeniedException.class) ResponseEntity<?> denied(){return result(HttpStatus.FORBIDDEN,"OPEN_TITLES_ACCESS_DENIED");}
     private ResponseEntity<?> result(HttpStatus status,String code){return ResponseEntity.status(status).cacheControl(CacheControl.noStore()).body(java.util.Map.of("code",code));}
 }

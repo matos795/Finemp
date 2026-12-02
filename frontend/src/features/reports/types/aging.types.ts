@@ -31,6 +31,8 @@ export interface OpenTitlesFilter {
     asOf: string
     scope: AgingScope
     band?: AgingBandCode
+    /** Centro de resultado: inclui os subcentros (#668). */
+    resultCenterId?: string
 }
 
 /** Item de listOpenTitlesAsOf. Dias de atraso e faixa vêm do servidor. */

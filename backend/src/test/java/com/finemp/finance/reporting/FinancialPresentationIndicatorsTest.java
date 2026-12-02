@@ -44,7 +44,7 @@ class FinancialPresentationIndicatorsTest {
         for(int m=1;m<=12;m++)months.add(new MonthlyCashTotalsService.Month(m,m==7?new BigDecimal(income):zero,m==7?new BigDecimal(expense):zero,zero,zero));
         return new MonthlyCashTotalsService.Report(2026,months,List.of());
     }
-    private OpenTitlesAgingService.Report receivables(String total,String overdue){return new OpenTitlesAgingService.Report(LocalDate.of(2026,7,31),FinancialDirection.INCOME,OpenTitlesAgingService.Scope.ALL,1,new BigDecimal(total),1,new BigDecimal(overdue),0,new BigDecimal("0.00"),List.of());}
+    private OpenTitlesAgingService.Report receivables(String total,String overdue){return new OpenTitlesAgingService.Report(LocalDate.of(2026,7,31),FinancialDirection.INCOME,OpenTitlesAgingService.Scope.ALL,1,new BigDecimal(total),1,new BigDecimal(overdue),0,new BigDecimal("0.00"),List.of(),null);}
     private OperationalDreMonthlyReadService.Report dre(String revenue,String costs,String admin,String tax){
         var amounts=Map.of(OperationalDreLine.REC,revenue,OperationalDreLine.CUS,costs,OperationalDreLine.DADM,admin,OperationalDreLine.IR,tax);
         var lines=Arrays.stream(OperationalDreLine.values()).filter(l->l!=OperationalDreLine.NAO).map(l->{var amount=new BigDecimal(amounts.getOrDefault(l,"0.00"));return new OperationalDreMonthlyReadService.Line(l,amount,new BigDecimal("0.00"),amount);}).toList();
