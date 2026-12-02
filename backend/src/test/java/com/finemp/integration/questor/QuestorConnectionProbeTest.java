@@ -63,7 +63,8 @@ class QuestorConnectionProbeTest {
                 30)
                 .verify(request("57", "57575757000157")))
                 .isInstanceOf(AccountingIdentityMismatchException.class)
-                .hasMessageNotContaining("99999999000199", "57575757000157");
+                .hasMessageNotContaining("99999999000199")
+                .hasMessageNotContaining("57575757000157");
 
         verify(fixture.connection).rollback();
         verify(fixture.connection).close();
