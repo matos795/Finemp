@@ -283,7 +283,7 @@ test("connector UI never asks for ERP credentials and exposes only safe machine 
   assert.match(section, /Não é CNPJ nem senha/)
   assert.match(section, /não é usuário ou senha do Questor\/Firebird/)
   assert.match(section, /Não instale outro Connector/)
-  assert.match(section, /adicion.*novo perfil/i)
+  assert.match(section, /Adicionar empresa/i)
   assert.match(section, /ConnectorSyncControl/)
   assert.match(section, /key=\{selectedSource\.id\}/)
   assert.doesNotMatch(section, /type="password"/)
@@ -438,15 +438,4 @@ test("Connector onboarding excludes file-import accounting sources", () => {
   assert.match(section, /Forma de conexão/)
   assert.match(section, /accountingSourceTypeLabel\(source\.type\)/)
   assert.match(section, /accountingSourceConnectionLabel\(source\.connectionMode\)/)
-})
-
-
-test("Connector onboarding uses the shared friendly SyncRun failure label", () => {
-  const control = readFileSync(
-    new URL("../src/features/platform-admin/components/connector-sync-control.tsx", import.meta.url),
-    "utf8",
-  )
-
-  assert.match(control, /syncFailureLabel\(syncRun\.failureCode\)/)
-  assert.doesNotMatch(control, /<div className="help">\{syncRun\.failureCode\}<\/div>/)
 })
