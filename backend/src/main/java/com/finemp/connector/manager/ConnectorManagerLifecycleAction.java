@@ -3,7 +3,8 @@ package com.finemp.connector.manager;
 enum ConnectorManagerLifecycleAction {
     START("Start"),
     STOP("Stop"),
-    RESTART("Restart");
+    RESTART("Restart"),
+    UNINSTALL("Uninstall");
 
     private final String scriptValue;
 

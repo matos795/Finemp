@@ -308,4 +308,26 @@ foreach ($action in @('"Start"', '"Stop"', '"Restart"', '"Status"', '"Uninstall"
     }
 }
 
+$controlSafetyRequired = @(
+    'Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -eq $TaskName }',
+    'State = "NotInstalled"',
+    'if ($task.State -eq "Running")',
+    'Stop-ScheduledTask -TaskName $TaskName',
+    'Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false',
+    'Configuração, secrets DPAPI e logs locais foram preservados'
+)
+foreach ($needle in $controlSafetyRequired) {
+    if (-not $control.Contains($needle)) {
+        throw "Control safety contract missing: $needle"
+    }
+}
+$stopIndex = $control.IndexOf('Stop-ScheduledTask -TaskName $TaskName', [System.StringComparison]::Ordinal)
+$unregisterIndex = $control.IndexOf('Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false', [System.StringComparison]::Ordinal)
+if ($stopIndex -lt 0 -or $unregisterIndex -lt 0 -or $stopIndex -gt $unregisterIndex) {
+    throw "Runtime uninstall must stop the scheduled task before unregistering it."
+}
+if ($control -match '(?i)Remove-Item.*(?:connector\.properties|connector-secrets|logs)') {
+    throw "Runtime uninstall must preserve configuration, DPAPI secrets and logs."
+}
+
 Write-Host "Windows Connector runtime contract OK."

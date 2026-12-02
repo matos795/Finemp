@@ -74,6 +74,46 @@ class ConnectorManagerServiceTest {
     }
 
     @Test
+    void preservedRuntimeFilesWithMissingTaskAreReportedAsNotInstalled() throws Exception {
+        installedRuntime();
+        var invoker = new FakeInvoker();
+        invoker.next = new ConnectorManagerProcessInvoker.Result(
+                0,
+                "State : NotInstalled\n",
+                "");
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker);
+
+        var status = service.status();
+
+        assertThat(status.state()).isEqualTo(ConnectorManagerStatus.State.NOT_INSTALLED);
+        assertThat(status.lastRunTime()).isNull();
+        assertThat(status.lastTaskResult()).isNull();
+    }
+
+    @Test
+    void uninstallDelegatesToWindowsControlAndPreservesLocalRuntimeFiles() throws Exception {
+        installedRuntime();
+        Files.writeString(directory.resolve("connector.properties"), "synthetic-config");
+        Files.writeString(directory.resolve("connector-secrets.clixml"), "synthetic-sealed");
+        Files.createDirectories(directory.resolve("logs"));
+
+        var invoker = new FakeInvoker();
+        invoker.enqueue(new ConnectorManagerProcessInvoker.Result(0, "", ""));
+        var service = new ConnectorManagerService(directory, "powershell.exe", invoker);
+
+        var result = service.changeRuntimeState(ConnectorManagerLifecycleAction.UNINSTALL);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.status().state()).isEqualTo(ConnectorManagerStatus.State.NOT_INSTALLED);
+        assertThat(result.message()).contains("preservados");
+        assertThat(invoker.commands).hasSize(1);
+        assertThat(invoker.commands.get(0)).contains("-Action", "Uninstall");
+        assertThat(directory.resolve("connector.properties")).exists();
+        assertThat(directory.resolve("connector-secrets.clixml")).exists();
+        assertThat(directory.resolve("logs")).isDirectory();
+    }
+
+    @Test
     void nonZeroLastTaskResultIsReportedAsFailedWhenTaskIsNotRunning() throws Exception {
         installedRuntime();
         var invoker = new FakeInvoker();

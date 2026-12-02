@@ -18,6 +18,7 @@ class ConnectorManagerControlAvailabilityTest {
         assertThat(controls.startEnabled()).isFalse();
         assertThat(controls.stopEnabled()).isTrue();
         assertThat(controls.restartEnabled()).isTrue();
+        assertThat(controls.uninstallEnabled()).isTrue();
     }
 
     @Test
@@ -32,6 +33,7 @@ class ConnectorManagerControlAvailabilityTest {
             assertThat(controls.startEnabled()).isTrue();
             assertThat(controls.stopEnabled()).isFalse();
             assertThat(controls.restartEnabled()).isTrue();
+            assertThat(controls.uninstallEnabled()).isTrue();
         }
     }
 
@@ -44,6 +46,7 @@ class ConnectorManagerControlAvailabilityTest {
         assertThat(controls.startEnabled()).isFalse();
         assertThat(controls.stopEnabled()).isFalse();
         assertThat(controls.restartEnabled()).isTrue();
+        assertThat(controls.uninstallEnabled()).isFalse();
     }
 
     @Test
@@ -55,6 +58,7 @@ class ConnectorManagerControlAvailabilityTest {
         assertThat(controls.startEnabled()).isFalse();
         assertThat(controls.stopEnabled()).isFalse();
         assertThat(controls.restartEnabled()).isFalse();
+        assertThat(controls.uninstallEnabled()).isFalse();
     }
 
     @Test
@@ -70,6 +74,7 @@ class ConnectorManagerControlAvailabilityTest {
         assertThat(controls.startEnabled()).isFalse();
         assertThat(controls.stopEnabled()).isFalse();
         assertThat(controls.restartEnabled()).isFalse();
+        assertThat(controls.uninstallEnabled()).isFalse();
     }
 
     @Test
@@ -83,6 +88,7 @@ class ConnectorManagerControlAvailabilityTest {
         assertThat(controls.startEnabled()).isFalse();
         assertThat(controls.stopEnabled()).isFalse();
         assertThat(controls.restartEnabled()).isFalse();
+        assertThat(controls.uninstallEnabled()).isFalse();
     }
 
     private static ConnectorManagerStatus status(ConnectorManagerStatus.State state) {

@@ -211,6 +211,10 @@ final class ConnectorManagerService {
         return runtimeRoot;
     }
 
+    ConnectorManagerRuntimeDiagnostics runtimeDiagnostics() {
+        return new ConnectorManagerRuntimeDiagnosticsReader(runtimeRoot).read();
+    }
+
     ConnectorManagerStatus status() {
         if (!runtimeFilesPresent()) {
             return new ConnectorManagerStatus(
@@ -290,6 +294,15 @@ final class ConnectorManagerService {
                 "-ExecutionPolicy", "Bypass",
                 "-File", runtimeRoot.resolve(CONTROL).toString(),
                 "-Action", action.scriptValue()));
+
+        if (actionResult.exitCode() == 0 && action == ConnectorManagerLifecycleAction.UNINSTALL) {
+            var uninstalled = new ConnectorManagerStatus(
+                    ConnectorManagerStatus.State.NOT_INSTALLED, null, null, runtimeRoot);
+            return new ConnectorManagerLifecycleResult(
+                    true,
+                    "Runtime desinstalado. Configuração, secrets e logs locais foram preservados.",
+                    uninstalled);
+        }
 
         var observedStatus = status();
         if (actionResult.exitCode() == 0) {
@@ -709,6 +722,7 @@ final class ConnectorManagerService {
         }
 
         return switch (rawState.trim().toLowerCase(Locale.ROOT)) {
+            case "notinstalled" -> ConnectorManagerStatus.State.NOT_INSTALLED;
             case "running" -> ConnectorManagerStatus.State.RUNNING;
             case "ready", "disabled" ->
                     lastTaskResult != null && lastTaskResult != 0
