@@ -22,6 +22,15 @@ public class StatementReconciliationController {
                 input.expectedStatementVersion(),input.entryId(),input.expectedEntryVersion()));
     }
 
+    /** Desconcilia (#698): só remove o vínculo; lançamento e baixa ficam como estão. */
+    @PostMapping(path="/unreconcile",consumes=MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<StatementReconciliationCommandService.Receipt> unreconcile(@AuthenticationPrincipal UserAccountPrincipal actor,@PathVariable UUID companyId,
+            @PathVariable UUID statementId,@RequestHeader("Idempotency-Key") UUID command,@RequestBody byte[] body) {
+        var input=decoder.unreconcile(body);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(commands.unreconcile(actor.getUserAccountId(),companyId,command,statementId,
+                input.expectedStatementVersion(),input.entryId()));
+    }
+
     @PostMapping(path="/create-entry",consumes=MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<StatementReconciliationCommandService.Receipt> createEntry(@AuthenticationPrincipal UserAccountPrincipal actor,@PathVariable UUID companyId,
             @PathVariable UUID statementId,@RequestHeader("Idempotency-Key") UUID command,@RequestBody byte[] body) {

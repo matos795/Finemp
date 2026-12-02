@@ -20,6 +20,11 @@ public class StatementReconciliationJsonDecoder {
         return new ReconcileInput(version(root,"expectedStatementVersion"),uuid(root,"entryId",false),version(root,"expectedEntryVersion"));
     }catch(RuntimeException invalid){throw invalid();}}
 
+    public UnreconcileInput unreconcile(byte[] body){try{
+        var root=object(body);allow(root,Set.of("expectedStatementVersion","entryId"));
+        return new UnreconcileInput(version(root,"expectedStatementVersion"),uuid(root,"entryId",false));
+    }catch(RuntimeException invalid){throw invalid();}}
+
     public CreateInput create(byte[] body){try{
         var root=object(body);allow(root,Set.of("expectedStatementVersion","values"));
         var values=root.get("values");if(values==null || !values.isObject())throw invalid();
@@ -43,5 +48,6 @@ public class StatementReconciliationJsonDecoder {
     private static CostBehavior cost(JsonNode node,String name){String value=text(node,name,true);if(value.isBlank())return null;try{return CostBehavior.valueOf(value);}catch(IllegalArgumentException invalid){throw invalid();}}
     private static IllegalArgumentException invalid(){return new IllegalArgumentException("Comando de conciliação inválido.");}
     public record ReconcileInput(long expectedStatementVersion,UUID entryId,long expectedEntryVersion){}
+    public record UnreconcileInput(long expectedStatementVersion,UUID entryId){}
     public record CreateInput(long expectedStatementVersion,StatementReconciliationCommandService.CreateEntryData values){}
 }
