@@ -58,6 +58,9 @@ public final class InventoryValuationCalculator {
                         delta.abs().multiply(average, MC).negate(),
                         MC);
                 quantity = quantity.add(delta);
+                if (quantity.signum() == 0) {
+                    inventoryValue = BigDecimal.ZERO;
+                }
             }
 
             if (quantity.compareTo(minimumQuantity) < 0) {
