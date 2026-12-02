@@ -602,6 +602,41 @@ class BankStatementPersistenceIntegrationTest {
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
     }
     private com.finemp.finance.reporting.OperationalDreMonthlyReadService.Line dreLine(com.finemp.finance.reporting.OperationalDreMonthlyReadService.Report report,OperationalDreLine line){return report.lines().stream().filter(l->l.line()==line).findFirst().orElseThrow();}
+    @Test void openTitlesFilterByResultCenterSubtreeAcrossAgingListAndPartnerTotals()throws Exception{
+        var root=UUID.randomUUID();var child=UUID.randomUUID();var sibling=UUID.randomUUID();var foreignCenter=UUID.randomUUID();var base=LocalDate.of(2026,7,1);
+        jdbc.update("INSERT INTO operational_result_centers(id,company_id,parent_id,code,name,search_name,sort_key,active,version,type) VALUES(?,?,NULL,'1','Synthetic Root','synthetic root','0001',true,0,'GROUP')",root,owner.getId());
+        jdbc.update("INSERT INTO operational_result_centers(id,company_id,parent_id,code,name,search_name,sort_key,active,version,type) VALUES(?,?,?,'1.1','Synthetic Child','synthetic child','0001.0001',true,0,'ANALYTICAL')",child,owner.getId(),root);
+        jdbc.update("INSERT INTO operational_result_centers(id,company_id,parent_id,code,name,search_name,sort_key,active,version,type) VALUES(?,?,NULL,'10','Synthetic Sibling','synthetic sibling','0010',true,0,'ANALYTICAL')",sibling,owner.getId());
+        jdbc.update("INSERT INTO operational_result_centers(id,company_id,parent_id,code,name,search_name,sort_key,active,version,type) VALUES(?,?,NULL,'1','Synthetic Foreign','synthetic foreign','0001',true,0,'ANALYTICAL')",foreignCenter,other.getId());
+        var inChild=entry(owner,bank);var inSibling=entry(owner,bank);
+        jdbc.update("UPDATE financial_entries SET result_center_id=?,nominal_amount=10.00,due_date=? WHERE id=?",child,base.minusDays(5),inChild.getId());
+        jdbc.update("UPDATE financial_entries SET result_center_id=?,nominal_amount=7.00,due_date=? WHERE id=?",sibling,base.plusDays(5),inSibling.getId());
+        var all=com.finemp.finance.reporting.OpenTitlesAgingService.Scope.ALL;
+        // "1" inclui "1.1", mas não "10" (prefixo com ponto), nem títulos sem centro.
+        var aging=this.aging.report(actor.getId(),owner.getId(),FinancialDirection.EXPENSE,base,all,root);
+        assertThat(aging.totalCount()).isEqualTo(1);assertThat(aging.totalAmount()).isEqualByComparingTo("10.00");
+        assertThat(aging.overduePercent()).isEqualByComparingTo("100.0");
+        var list=openTitles.list(actor.getId(),owner.getId(),FinancialDirection.EXPENSE,base,all,null,null,false,root,0,10);
+        assertThat(list.items()).extracting(com.finemp.finance.reporting.OpenTitlesReadService.View::id).containsExactly(inChild.getId());
+        assertThat(openTitles.byPartner(actor.getId(),owner.getId(),FinancialDirection.EXPENSE,base,all,null,root,0,10).items().getFirst().nominalAmount()).isEqualByComparingTo("10.00");
+        assertThat(this.aging.report(actor.getId(),owner.getId(),FinancialDirection.EXPENSE,base,all,sibling).totalAmount()).isEqualByComparingTo("7.00");
+        assertThat(this.aging.report(actor.getId(),owner.getId(),FinancialDirection.EXPENSE,base,all,sibling).overduePercent()).isEqualByComparingTo("0.0");
+        // Sem centro: tudo, com o percentual de vencidos do total (10,00 + 1,00 sem centro vencido) ÷ 18,00.
+        var unfiltered=this.aging.report(actor.getId(),owner.getId(),FinancialDirection.EXPENSE,base,all);
+        assertThat(unfiltered.totalAmount()).isEqualByComparingTo("18.00");
+        assertThat(unfiltered.overduePercent()).isEqualByComparingTo(unfiltered.overdueAmount().multiply(new BigDecimal("100")).divide(new BigDecimal("18.00"),1,java.math.RoundingMode.HALF_UP));
+        assertThatThrownBy(()->this.aging.report(actor.getId(),owner.getId(),FinancialDirection.EXPENSE,base,all,foreignCenter)).isInstanceOf(SaasResourceNotFoundException.class);
+        assertThat(this.aging.report(actor.getId(),owner.getId(),FinancialDirection.INCOME,base,all).overduePercent()).isNull();
+        var route="/api/companies/"+owner.getId()+"/financial-reports/open-titles";
+        var principal=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(new com.finemp.security.UserAccountPrincipal(actor));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(route+"/aging").with(principal).param("direction","EXPENSE").param("asOf","2026-07-01").param("resultCenterId",root.toString()))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalAmount").value("10.00"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.overduePercent").value("100.0"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(route).with(principal).param("direction","EXPENSE").param("asOf","2026-07-01").param("resultCenterId",sibling.toString()))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].id").value(inSibling.getId().toString()));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(route+"/by-partner").with(principal).param("direction","EXPENSE").param("asOf","2026-07-01").param("resultCenterId",foreignCenter.toString()))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNotFound());
+    }
     @Test void openTitlesListCarriesPartnerAndResultCenterNamesOfTheSameCompany()throws Exception{
         var named=partners.saveAndFlush(new BusinessPartner(owner,new BusinessPartnerProfile(PartnerPersonType.LEGAL_ENTITY,"12ABC34501DE35","Synthetic Legal Name","Synthetic Trade",PartnerRole.BOTH,"","","","","","","","","","","","","","",true)));
         var plain=partner(owner,"98ZYX76543WV39",true);var center=UUID.randomUUID();var base=LocalDate.of(2026,7,1);
