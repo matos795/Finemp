@@ -1,11 +1,18 @@
 package com.finemp.connector.manager;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+
 record ConnectorManagerLogSummary(
         boolean available,
         State state,
         String observedAt,
         Integer exitCode,
         String logFileName) {
+
+    private static final DateTimeFormatter DISPLAY_TIME =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
     enum State {
         STARTED,
@@ -21,13 +28,22 @@ record ConnectorManagerLogSummary(
         if (!available || state == null || observedAt == null) {
             return "—";
         }
+        String time = displayTime(observedAt);
         return switch (state) {
-            case STARTED -> "Runtime iniciado em " + observedAt;
+            case STARTED -> "Runtime iniciado em " + time;
             case EXITED -> exitCode != null && exitCode == 0
-                    ? "Runtime encerrado normalmente em " + observedAt
-                    : "Runtime encerrou com código " + exitCode + " em " + observedAt;
-            case RUNTIME_FAILED -> "Falha local do runtime em " + observedAt;
+                    ? "Runtime encerrado normalmente em " + time
+                    : "Runtime encerrou com código " + exitCode + " em " + time;
+            case RUNTIME_FAILED -> "Falha local do runtime em " + time;
         };
+    }
+
+    private static String displayTime(String value) {
+        try {
+            return LocalDateTime.parse(value).format(DISPLAY_TIME);
+        } catch (DateTimeParseException invalid) {
+            return value;
+        }
     }
 
     @Override
