@@ -439,3 +439,14 @@ test("Connector onboarding excludes file-import accounting sources", () => {
   assert.match(section, /accountingSourceTypeLabel\(source\.type\)/)
   assert.match(section, /accountingSourceConnectionLabel\(source\.connectionMode\)/)
 })
+
+
+test("Connector onboarding uses the shared friendly SyncRun failure label", () => {
+  const control = readFileSync(
+    new URL("../src/features/platform-admin/components/connector-sync-control.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(control, /syncFailureLabel\(syncRun\.failureCode\)/)
+  assert.doesNotMatch(control, /<div className="help">\{syncRun\.failureCode\}<\/div>/)
+})
