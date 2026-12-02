@@ -211,6 +211,10 @@ final class ConnectorManagerService {
         return runtimeRoot;
     }
 
+    ConnectorManagerRuntimeDiagnostics runtimeDiagnostics() {
+        return new ConnectorManagerRuntimeDiagnosticsReader(runtimeRoot).read();
+    }
+
     ConnectorManagerStatus status() {
         if (!runtimeFilesPresent()) {
             return new ConnectorManagerStatus(
@@ -295,7 +299,9 @@ final class ConnectorManagerService {
         if (actionResult.exitCode() == 0) {
             return new ConnectorManagerLifecycleResult(
                     true,
-                    "Comando enviado ao Connector.",
+                    action == ConnectorManagerLifecycleAction.UNINSTALL
+                            ? "Runtime desinstalado. Configuração, secrets e logs locais foram preservados."
+                            : "Comando enviado ao Connector.",
                     observedStatus);
         }
 
@@ -709,6 +715,7 @@ final class ConnectorManagerService {
         }
 
         return switch (rawState.trim().toLowerCase(Locale.ROOT)) {
+            case "notinstalled" -> ConnectorManagerStatus.State.NOT_INSTALLED;
             case "running" -> ConnectorManagerStatus.State.RUNNING;
             case "ready", "disabled" ->
                     lastTaskResult != null && lastTaskResult != 0
