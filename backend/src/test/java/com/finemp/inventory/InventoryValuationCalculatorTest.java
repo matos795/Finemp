@@ -54,6 +54,18 @@ class InventoryValuationCalculatorTest {
     }
 
     @Test
+    void zeroFinalQuantityAlsoZerosInventoryValue() {
+        var result = InventoryValuationCalculator.calculate(List.of(
+                movement("2026-01-01", "1", "1"),
+                movement("2026-01-01", "2", "0"),
+                movement("2026-01-02", "-3", "99")));
+
+        assertThat(result.quantity()).isEqualByComparingTo("0");
+        assertThat(result.inventoryValue()).isEqualByComparingTo("0");
+        assertThat(result.averageUnitCost()).isEqualByComparingTo("0");
+    }
+
+    @Test
     void inputRequiresANonNegativeUnitCost() {
         assertThatThrownBy(() -> InventoryValuationCalculator.calculate(List.of(
                 movement("2026-01-01", "1", "-0.01"))))
