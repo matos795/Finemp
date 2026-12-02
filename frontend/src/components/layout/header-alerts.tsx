@@ -31,9 +31,12 @@ export function HeaderAlerts() {
         })),
     })
 
-    const alerts = overdueAlerts(payables.data, receivables.data)
-    const badge = alertBadge(alerts)
     const failed = payables.isError || receivables.isError
+    // Só com permissão e as duas consultas concluídas: nada de cache de outra sessão
+    // nem total parcial quando uma direção falhou.
+    const ready = Boolean(companyId) && allowed && payables.isSuccess && receivables.isSuccess
+    const alerts = ready ? overdueAlerts(payables.data, receivables.data) : []
+    const badge = alertBadge(alerts)
     const unavailable = [payables.error, receivables.error].some((error) => apiErrorStatus(error) === 404)
 
     return (

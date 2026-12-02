@@ -46,6 +46,9 @@ test("the action bar has no disabled 'em breve' buttons anymore", () => {
   const alerts = read("components/layout/header-alerts.tsx")
   assert.match(alerts, /getOpenTitlesAging\(companyId!, direction, asOf, "ALL"\)/)
   assert.match(alerts, /enabled: Boolean\(companyId\) && allowed/)
+  // O contador só usa dados com permissão e com as duas direções carregadas.
+  assert.match(alerts, /const ready = Boolean\(companyId\) && allowed && payables\.isSuccess && receivables\.isSuccess/)
+  assert.match(alerts, /const alerts = ready \? overdueAlerts\(payables\.data, receivables\.data\) : \[\]/)
   for (const match of alerts.matchAll(/<button\b[\s\S]*?>/g)) {
     assert.match(match[0], /onClick=|type="submit"|disabled(?!=\{false\})/, match[0])
   }
