@@ -360,7 +360,10 @@ $controlSafetyRequired = @(
     'if ($task.State -eq "Running")',
     'Stop-ScheduledTask -TaskName $TaskName',
     'Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false',
-    'Configuração, secrets DPAPI e logs locais foram preservados'
+    'Configuração, secrets DPAPI e logs locais foram preservados',
+    'Wait-TaskStableRunning $TaskName',
+    'Wait-TaskNotRunning $TaskName',
+    'O FINEMP Connector iniciou, mas não permaneceu em execução.'
 )
 foreach ($needle in $controlSafetyRequired) {
     if (-not $control.Contains($needle)) {
