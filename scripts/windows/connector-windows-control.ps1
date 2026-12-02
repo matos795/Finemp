@@ -25,7 +25,18 @@ switch ($Action) {
         Write-Host "FINEMP Connector reiniciado."
     }
     "Status" {
-        $task = Get-ScheduledTask -TaskName $TaskName
+        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        if ($null -eq $task) {
+            [pscustomobject]@{
+                TaskName = $TaskName
+                State = "NotInstalled"
+                LastRunTime = $null
+                LastTaskResult = $null
+                NextRunTime = $null
+            } | Format-List
+            break
+        }
+
         $info = Get-ScheduledTaskInfo -TaskName $TaskName
         [pscustomobject]@{
             TaskName = $TaskName
@@ -36,8 +47,21 @@ switch ($Action) {
         } | Format-List
     }
     "Uninstall" {
-        Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+        $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        if ($null -ne $task) {
+            if ($task.State -eq "Running") {
+                Stop-ScheduledTask -TaskName $TaskName
+                for ($attempt = 0; $attempt -lt 30; $attempt++) {
+                    Start-Sleep -Milliseconds 500
+                    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+                    if ($null -eq $task -or $task.State -ne "Running") { break }
+                }
+                if ($null -ne $task -and $task.State -eq "Running") {
+                    throw "O runtime atual do FINEMP Connector não encerrou com segurança."
+                }
+            }
+            Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+        }
         Write-Host "Task removida. Configuração, secrets DPAPI e logs locais foram preservados para rollback/auditoria."
     }
 }
