@@ -2320,6 +2320,7 @@ paths:
                         band: {type: string, enum: [DUE_0_30, DUE_31_60, DUE_61_90, DUE_OVER_90, OVERDUE_1_30, OVERDUE_31_60, OVERDUE_61_90, OVERDUE_OVER_90]}
                         count: {type: integer, format: int64}
                         amount: {type: string}
+                        percent: {type: string, nullable: true, description: Valor da faixa ÷ total em aberto × 100, 1 casa HALF_UP; null sem títulos.}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
