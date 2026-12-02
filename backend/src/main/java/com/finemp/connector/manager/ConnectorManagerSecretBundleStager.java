@@ -86,7 +86,7 @@ interface ConnectorManagerSecretBundleStager {
     }
 
     record StagedSecretBundle(Path path) implements AutoCloseable {
-        StagedSecretBundle {
+        public StagedSecretBundle {
             if (path == null) {
                 throw new IllegalArgumentException("Staged secret bundle path is required.");
             }
