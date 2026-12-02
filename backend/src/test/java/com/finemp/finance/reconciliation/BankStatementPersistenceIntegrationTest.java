@@ -831,6 +831,156 @@ class BankStatementPersistenceIntegrationTest {
         assertThat(entries.findById(entry.getId()).orElseThrow().getValues().paymentDate()).isNull();
     }
 
+    // #698: desconciliar remove só o vínculo e preserva lançamento, baixa e saldos (decisão homologada na #197).
+    String entrySnapshot(UUID id){return jdbc.queryForObject("SELECT to_jsonb(e)::text FROM financial_entries e WHERE id=?",String.class,id);}
+    long entryEvents(UUID id){return jdbc.queryForObject("SELECT count(*) FROM financial_entry_events WHERE entry_id=?",Long.class,id);}
+    String statementStatus(UUID id){return jdbc.queryForObject("SELECT status FROM financial_bank_statement_items WHERE id=?",String.class,id);}
+    UUID statementLink(UUID id){return jdbc.queryForObject("SELECT linked_entry_id FROM financial_bank_statement_items WHERE id=?",UUID.class,id);}
+
+    @Test void unreconcileKeepsAnEntryThatWasAlreadyPaidExactlyAsItIs() {
+        var paid=entry(owner,bank);jdbc.update("UPDATE financial_entries SET payment_date=DATE '2026-07-01',actual_paid_amount=1.00 WHERE id=?",paid.getId());
+        var statement=save(owner,bank,value("-1.00","Paid before","unrec-paid"));
+        var linked=reconciliations.reconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),0L,paid.getId(),0L);
+        var before=entrySnapshot(paid.getId());long events=entryEvents(paid.getId());
+
+        var result=reconciliations.unreconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),linked.itemVersion(),paid.getId());
+
+        assertThat(statementStatus(statement.getId())).isEqualTo("PENDING");
+        assertThat(statementLink(statement.getId())).isNull();
+        assertThat(result.itemVersion()).isEqualTo(linked.itemVersion()+1);
+        assertThat(result.entryId()).isEqualTo(paid.getId());
+        assertThat(entrySnapshot(paid.getId())).isEqualTo(before);
+        assertThat(entryEvents(paid.getId())).isEqualTo(events);
+    }
+
+    @Test void unreconcileKeepsTheSettlementMadeByTheReconciliationAndNeverReversesIt() {
+        var open=entry(owner,bank);var statement=save(owner,bank,value("-1.00","Settled by reconciliation","unrec-open"));
+        var linked=reconciliations.reconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),0L,open.getId(),0L);
+        assertThat(linked.entryVersion()).isEqualTo(1);
+        var before=entrySnapshot(open.getId());long events=entryEvents(open.getId());
+
+        var result=reconciliations.unreconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),linked.itemVersion(),open.getId());
+
+        assertThat(statementStatus(statement.getId())).isEqualTo("PENDING");
+        assertThat(statementLink(statement.getId())).isNull();
+        assertThat(entries.findById(open.getId()).orElseThrow().getValues().paymentDate()).isEqualTo(LocalDate.of(2026,7,1));
+        assertThat(entrySnapshot(open.getId())).isEqualTo(before);
+        assertThat(entryEvents(open.getId())).isEqualTo(events);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM financial_entry_events WHERE entry_id=? AND action='SETTLEMENT_REVERSED'",Long.class,open.getId())).isZero();
+        assertThat(result.entryVersion()).isEqualTo(linked.entryVersion());
+        // Sem vínculo, o movimento pode ser conciliado de novo com o mesmo lançamento (já pago).
+        var again=reconciliations.reconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),result.itemVersion(),open.getId(),linked.entryVersion());
+        assertThat(statementLink(statement.getId())).isEqualTo(open.getId());
+        assertThat(again.entryVersion()).isEqualTo(linked.entryVersion());
+    }
+
+    @Test void unreconcileIsIdempotentVersionedAndOnlyForReconciledItemsOfTheSameLink() {
+        var statement=save(owner,bank,value("-1.00","Replay","unrec-replay"));
+        var linked=reconciliations.reconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),0L,entry.getId(),0L);
+        var command=UUID.randomUUID();
+        var result=reconciliations.unreconcile(actor.getId(),owner.getId(),command,statement.getId(),linked.itemVersion(),entry.getId());
+        assertThat(reconciliations.unreconcile(actor.getId(),owner.getId(),command,statement.getId(),linked.itemVersion(),entry.getId())).isEqualTo(result);
+        assertThatThrownBy(()->reconciliations.unreconcile(actor.getId(),owner.getId(),command,statement.getId(),result.itemVersion(),entry.getId()))
+                .isInstanceOfSatisfying(StatementActionConflictException.class,e->assertThat(e.getReason()).isEqualTo(StatementActionConflictException.Reason.IDEMPOTENCY_MISMATCH));
+        // Já pendente: estado inválido; versão desatualizada: conflito.
+        assertThatThrownBy(()->reconciliations.unreconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),result.itemVersion(),entry.getId()))
+                .isInstanceOfSatisfying(StatementActionConflictException.class,e->assertThat(e.getReason()).isEqualTo(StatementActionConflictException.Reason.INVALID_STATE));
+        var relinked=reconciliations.reconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),result.itemVersion(),entry.getId(),1L);
+        assertThatThrownBy(()->reconciliations.unreconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),linked.itemVersion(),entry.getId()))
+                .isInstanceOfSatisfying(StatementActionConflictException.class,e->assertThat(e.getReason()).isEqualTo(StatementActionConflictException.Reason.STALE_VERSION));
+        // O vínculo informado precisa ser o atual.
+        var otherEntry=entry(owner,bank);
+        assertThatThrownBy(()->reconciliations.unreconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),relinked.itemVersion(),otherEntry.getId()))
+                .isInstanceOfSatisfying(StatementActionConflictException.class,e->assertThat(e.getReason()).isEqualTo(StatementActionConflictException.Reason.STALE_VERSION));
+        assertThat(statementLink(statement.getId())).isEqualTo(entry.getId());
+        // Ignorado também não desconcilia.
+        var ignoredItem=save(owner,bank,value("-9.00","Ignored","unrec-ignored"));var ignored=ignores.ignore(actor.getId(),owner.getId(),UUID.randomUUID(),ignoredItem.getId(),0L);
+        assertThatThrownBy(()->reconciliations.unreconcile(actor.getId(),owner.getId(),UUID.randomUUID(),ignoredItem.getId(),ignored.version(),entry.getId()))
+                .isInstanceOfSatisfying(StatementActionConflictException.class,e->assertThat(e.getReason()).isEqualTo(StatementActionConflictException.Reason.INVALID_STATE));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM access_audit_events WHERE company_id=? AND action='FINANCIAL_STATEMENT_UNRECONCILED'",Long.class,owner.getId())).isEqualTo(1);
+    }
+
+    @Test void unreconcileIsIsolatedRequiresFreshPermissionAndFailsClosedOnClosedPeriods() {
+        var statement=save(owner,bank,value("-1.00","Guards","unrec-guards"));
+        var linked=reconciliations.reconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),0L,entry.getId(),0L);
+        // Outra Company: sem acesso; item de outra Company: inexistente para quem pede.
+        assertThatThrownBy(()->reconciliations.unreconcile(actor.getId(),other.getId(),UUID.randomUUID(),statement.getId(),linked.itemVersion(),entry.getId())).isInstanceOf(OrganizationAccessDeniedException.class);
+        var foreign=save(other,foreignBank,value("-1.00","Foreign","unrec-foreign"));
+        jdbc.update("UPDATE financial_bank_statement_items SET status='RECONCILED',linked_entry_id=? WHERE id=?",foreignEntry.getId(),foreign.getId());
+        assertThatThrownBy(()->reconciliations.unreconcile(actor.getId(),owner.getId(),UUID.randomUUID(),foreign.getId(),0L,foreignEntry.getId())).isInstanceOf(SaasResourceNotFoundException.class);
+        assertThat(statementLink(foreign.getId())).isEqualTo(foreignEntry.getId());
+
+        // Período fechado (mês do extrato e da baixa): nada muda.
+        var period=UUID.randomUUID();
+        jdbc.update("INSERT INTO financial_periods(id,company_id,period,closed,version,updated_by,updated_at) VALUES(?,?,'2026-07',true,0,?,now())",period,owner.getId(),actor.getId());
+        assertThatThrownBy(()->reconciliations.unreconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),linked.itemVersion(),entry.getId()))
+                .isInstanceOf(com.finemp.finance.period.FinancialPeriodClosedException.class);
+        assertThat(statementStatus(statement.getId())).isEqualTo("RECONCILED");
+        jdbc.update("DELETE FROM financial_periods WHERE id=?",period);
+
+        // Baixa em outro mês fechado também bloqueia.
+        var paidLater=entry(owner,bank);jdbc.update("UPDATE financial_entries SET payment_date=DATE '2026-08-03',actual_paid_amount=1.00 WHERE id=?",paidLater.getId());
+        var lateItem=save(owner,bank,value("-1.00","Paid later","unrec-late"));
+        jdbc.update("UPDATE financial_bank_statement_items SET status='RECONCILED',linked_entry_id=? WHERE id=?",paidLater.getId(),lateItem.getId());
+        jdbc.update("INSERT INTO financial_periods(id,company_id,period,closed,version,updated_by,updated_at) VALUES(?,?,'2026-08',true,0,?,now())",UUID.randomUUID(),owner.getId(),actor.getId());
+        assertThatThrownBy(()->reconciliations.unreconcile(actor.getId(),owner.getId(),UUID.randomUUID(),lateItem.getId(),0L,paidLater.getId()))
+                .isInstanceOf(com.finemp.finance.period.FinancialPeriodClosedException.class);
+        assertThat(statementLink(lateItem.getId())).isEqualTo(paidLater.getId());
+
+        // Permissão revogada na mesma sessão.
+        jdbc.update("DELETE FROM company_access_grant_permissions WHERE company_access_grant_id IN (SELECT id FROM company_access_grants WHERE company_id=? AND user_account_id=?) AND permission='FINANCIAL_ENTRY_MANAGE'",owner.getId(),actor.getId());
+        assertThatThrownBy(()->reconciliations.unreconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),linked.itemVersion(),entry.getId())).isInstanceOf(OrganizationAccessDeniedException.class);
+        assertThat(statementStatus(statement.getId())).isEqualTo("RECONCILED");
+    }
+
+    @Test void unreconcileAuditKeepsOnlyStatusLinkAndVersion() {
+        var statement=save(owner,bank,value("-1.00","Memo sintético confidencial","unrec-audit"));
+        var linked=reconciliations.reconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),0L,entry.getId(),0L);
+        var command=UUID.randomUUID();
+        var result=reconciliations.unreconcile(actor.getId(),owner.getId(),command,statement.getId(),linked.itemVersion(),entry.getId());
+        var row=jdbc.queryForMap("SELECT resource_type,resource_id,command_id,before_state::text AS before_state,after_state::text AS after_state FROM access_audit_events WHERE id=?",result.auditEventId());
+        assertThat(row.get("resource_type")).isEqualTo("FINANCIAL_STATEMENT_ITEM");
+        assertThat(row.get("resource_id")).isEqualTo(statement.getId());
+        assertThat(row.get("command_id")).isEqualTo(command);
+        assertThat(row.get("before_state").toString()).contains("RECONCILED").contains(entry.getId().toString());
+        assertThat(row.get("after_state").toString()).contains("PENDING").doesNotContain(entry.getId().toString());
+        for(var state:List.of(row.get("before_state").toString(),row.get("after_state").toString())){
+            assertThat(state).doesNotContain("Memo").doesNotContain("1.00").doesNotContain("unrec-audit");
+        }
+    }
+
+    @Test void unreconcileHttpRequiresCsrfStrictBodyAndReturnsTheReceipt() throws Exception {
+        var statement=save(owner,bank,value("-1.00","Http","unrec-http"));
+        var linked=reconciliations.reconcile(actor.getId(),owner.getId(),UUID.randomUUID(),statement.getId(),0L,entry.getId(),0L);
+        var route="/api/companies/"+owner.getId()+"/statement-items/"+statement.getId()+"/unreconcile";
+        var principal=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(new com.finemp.security.UserAccountPrincipal(actor));
+        var csrf=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf();
+        var body="{\"expectedStatementVersion\":"+linked.itemVersion()+",\"entryId\":\""+entry.getId()+"\"}";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(route).with(principal)
+                .header("Idempotency-Key",UUID.randomUUID()).contentType("application/json").content(body))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(route).with(principal).with(csrf)
+                .header("Idempotency-Key",UUID.randomUUID()).contentType("application/json").content(body.replace("}",",\"expectedEntryVersion\":0}")))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(route).with(principal).with(csrf)
+                .contentType("application/json").content(body))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(route).with(principal).with(csrf)
+                .header("Idempotency-Key",UUID.randomUUID()).contentType("application/json").content(body))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.itemVersion").value(linked.itemVersion()+1))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.entryId").value(entry.getId().toString()));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(route).with(principal).with(csrf)
+                .header("Idempotency-Key",UUID.randomUUID()).contentType("application/json").content(body))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isConflict())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value("STALE_VERSION"));
+        // Permissão revogada na mesma sessão: 403.
+        jdbc.update("DELETE FROM company_access_grant_permissions WHERE company_access_grant_id IN (SELECT id FROM company_access_grants WHERE company_id=? AND user_account_id=?) AND permission='FINANCIAL_ENTRY_MANAGE'",owner.getId(),actor.getId());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(route).with(principal).with(csrf)
+                .header("Idempotency-Key",UUID.randomUUID()).contentType("application/json").content(body))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+    }
+
     void receipt(Company company,BankAccount bank,UUID command){jdbc.update("INSERT INTO financial_statement_import_receipts(company_id,actor_id,command_id,bank_account_id,fingerprint,result_state,committed_at) VALUES (?,?,?,?,?,?::text,now())",company.getId(),actor.getId(),command,bank.getId(),"a".repeat(64),"{}");}
     void fails(String sql,Object...args){assertThatThrownBy(()->new TransactionTemplate(transactions).execute(status->jdbc.update(sql,args))).isInstanceOf(DataIntegrityViolationException.class);}
     BankStatementItem save(Company company,BankAccount bank,StatementValues values){return statements.saveAndFlush(new BankStatementItem(company,bank,values,actor.getId()));}
