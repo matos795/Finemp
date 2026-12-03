@@ -191,10 +191,11 @@ public class AccountingPublicationTransaction {
                 || !Objects.equals(source.getCompany().getCnpj(), claim.request().expectedCompanyCnpj())) {
             throw rejected(SyncFailureCode.IDENTITY_MISMATCH);
         }
-        if (!permissions.hasFreshPermission(
-                run.getRequestedByUserId(),
-                source.getCompany().getId(),
-                CompanyPermission.QUESTOR_SYNC)) {
+        if (!run.isSystemRequested()
+                && !permissions.hasFreshPermission(
+                        run.getRequestedByUserId(),
+                        source.getCompany().getId(),
+                        CompanyPermission.QUESTOR_SYNC)) {
             throw rejected(SyncFailureCode.ACCESS_REVOKED);
         }
         if (claim.agent().isConnector()
