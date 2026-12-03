@@ -200,7 +200,7 @@ class AccountingMovementSearchHttpIntegrationTest {
         mvc.perform(march().with(as(reader))
                         .param("accountingSourceId", sourceA.getId().toString())
                         .param("classificationPrefix", "3")
-                        .param("originCode", "FP"))
+                        .param("originCode", "ZZ"))
                 .andExpect(jsonPath("$.items", hasSize(0)))
                 .andExpect(jsonPath("$.totalItems").value(0))
                 .andExpect(jsonPath("$.totals.debit").value("0.0000"))
