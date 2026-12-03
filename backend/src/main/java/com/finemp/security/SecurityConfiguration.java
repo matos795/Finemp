@@ -78,7 +78,8 @@ public class SecurityConfiguration {
                                                 .access(questorImportAuthorizationManager)
 
                                                 .requestMatchers(
-                                                                "/api/accounting-sources/{accountingSourceId}/sync-runs/**")
+                                                                "/api/accounting-sources/{accountingSourceId}/sync-runs/**",
+                                                                "/api/accounting-sources/{accountingSourceId}/sync-schedule")
                                                 .access(questorImportAuthorizationManager)
 
                                                 .requestMatchers(
