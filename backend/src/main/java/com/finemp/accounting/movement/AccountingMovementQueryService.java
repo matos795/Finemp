@@ -71,6 +71,31 @@ public class AccountingMovementQueryService {
             UUID accountingSourceId,
             UUID accountId,
             String classificationPrefix,
+            int page,
+            int size) {
+        return search(
+                companyId,
+                startDate,
+                endDate,
+                accountingSourceId,
+                accountId,
+                classificationPrefix,
+                null,
+                null,
+                null,
+                page,
+                size);
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public AccountingMovementSearchResponse search(
+            UUID companyId,
+            LocalDate startDate,
+            LocalDate endDate,
+            UUID accountingSourceId,
+            UUID accountId,
+            String classificationPrefix,
             String batchCode,
             String documentNumber,
             String originCode,
