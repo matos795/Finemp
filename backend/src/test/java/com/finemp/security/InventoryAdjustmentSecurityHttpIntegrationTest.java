@@ -237,6 +237,41 @@ class InventoryAdjustmentSecurityHttpIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void creatingNewAdjustmentForInactiveProductIsRejectedButHistoryRemainsReadable() throws Exception {
+        var actor = actor("inventory-adjustment-inactive@example.invalid");
+        var company = company("Synthetic Inactive Adjustment Company", "55555555000124");
+        grant(actor, company, CompanyPermission.INVENTORY_MANAGE);
+        UUID productId = createProduct(actor, company, "INACTIVE-1");
+
+        createAdjustment(actor, company, inboundJson(
+                productId, "2026-05-01", "2.000", "1.0000", null));
+
+        Long productVersion = jdbc.queryForObject(
+                "select version from inventory_products where id = ?",
+                Long.class,
+                productId);
+
+        mvc.perform(post("/api/companies/{companyId}/inventory/products/{productId}/deactivate",
+                        company.getId(), productId)
+                        .param("expectedVersion", String.valueOf(productVersion))
+                        .with(user(new UserAccountPrincipal(actor))).with(csrf()))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/api/companies/{companyId}/inventory/adjustments", company.getId())
+                        .with(user(new UserAccountPrincipal(actor))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(inboundJson(productId, "2026-05-02", "1.000", "1.0000", null)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVENTORY_ADJUSTMENT_INACTIVE_PRODUCT"));
+
+        mvc.perform(get("/api/companies/{companyId}/inventory/adjustments", company.getId())
+                        .param("productId", productId.toString())
+                        .with(user(new UserAccountPrincipal(actor))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1));
+    }
+
     @AfterEach
     void cleanupSyntheticInventoryFixtures() {
         jdbc.update("""
