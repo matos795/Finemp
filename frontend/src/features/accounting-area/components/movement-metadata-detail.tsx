@@ -5,6 +5,7 @@ interface MovementMetadataDetailProps {
     item: MovementMetadataCarrier
     /** Catálogo técnico de origem (código → descrição técnica), quando publicado. */
     originDescriptions?: Map<string, string>
+    onFilter?: (field: "batchCode" | "documentNumber", value: string) => void
 }
 
 /**
@@ -12,7 +13,7 @@ interface MovementMetadataDetailProps {
  * origem, com "vazio na origem" para null. Caso contrário, diz que ainda não
  * foram importados. Nenhum código é interpretado.
  */
-export function MovementMetadataDetail({ item, originDescriptions }: MovementMetadataDetailProps) {
+export function MovementMetadataDetail({ item, originDescriptions, onFilter }: MovementMetadataDetailProps) {
     const view = movementMetadataView(item)
 
     if (!view.synchronized) {
@@ -32,6 +33,15 @@ export function MovementMetadataDetail({ item, originDescriptions }: MovementMet
                         ) : field.key === "originCode" ? (
                             // Código cru primeiro; a descrição técnica do catálogo só complementa.
                             originLabel(field.value, originDescriptions)
+                        ) : (field.key === "batchCode" || field.key === "documentNumber") && onFilter ? (
+                            <button
+                                type="button"
+                                className="lnk mono"
+                                title={`Filtrar movimentos por ${field.label.toLowerCase()}`}
+                                onClick={() => onFilter(field.key, field.value as string)}
+                            >
+                                {field.value}
+                            </button>
                         ) : (
                             field.value
                         )}
