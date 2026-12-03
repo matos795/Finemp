@@ -25,7 +25,8 @@ import { buildDreMatrix, trailingMonths } from "../lib/dre-matrix"
 import { formatExactDecimal, isNegativeDecimal } from "../lib/exact-decimal"
 import { accountingQueryKey } from "../lib/query-keys"
 import { InfoButton } from "../components/accounting-info"
-import { ScreenHeader, SoonPanel, type AccountingScreenPageProps } from "./accounting-screen-page"
+import { PreCloseBaseIssuesPanel } from "../components/preclose-base-issues-panel"
+import { ScreenHeader, type AccountingScreenPageProps } from "./accounting-screen-page"
 
 const MONTHS = 7
 
@@ -521,7 +522,12 @@ export function CfpreScreen(props: AccountingScreenPageProps) {
         <section id={`p-${screen.id}`} className="grid" style={{ gap: 18 }} data-handoff={screen.handoffSection}>
             <ScreenHeader {...props} baseText={baseText} />
             <CoveragePanel dre={dre} competence={competence} />
-            <SoonPanel title="Alertas e recomendações" />
+            <PreCloseBaseIssuesPanel
+                competence={competence}
+                currentDre={dre.data[MONTHS - 1]}
+                currentDreLoading={dre.results[MONTHS - 1]?.isLoading ?? false}
+                currentDreError={dre.results[MONTHS - 1]?.error}
+            />
             <DrePanel dre={dre} />
             <TrialBalancePanel competence={competence} />
         </section>
