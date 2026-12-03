@@ -1,5 +1,6 @@
 package com.finemp.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -33,8 +34,8 @@ class InventoryProductSecurityHttpIntegrationTest {
     @Test
     void viewerReadsButCannotCreateAndManagerCanCreate() throws Exception {
         var company = company("Synthetic Inventory Company", "66666666000215");
-        var viewer = user("inventory-viewer@example.invalid");
-        var manager = user("inventory-manager@example.invalid");
+        var viewer = actor("inventory-viewer@example.invalid");
+        var manager = actor("inventory-manager@example.invalid");
 
         grant(viewer, company, CompanyPermission.INVENTORY_VIEW);
         grant(manager, company, CompanyPermission.INVENTORY_MANAGE);
@@ -65,7 +66,7 @@ class InventoryProductSecurityHttpIntegrationTest {
 
     @Test
     void skuIsUniqueInsideCompanyButReusableAcrossCompanies() throws Exception {
-        var actor = user("inventory-sku@example.invalid");
+        var actor = actor("inventory-sku@example.invalid");
         var first = company("Synthetic Inventory First", "66666666000207");
         var second = company("Synthetic Inventory Second", "66666666000142");
         grant(actor, first, CompanyPermission.INVENTORY_MANAGE);
@@ -93,7 +94,7 @@ class InventoryProductSecurityHttpIntegrationTest {
 
     @Test
     void updateAndDeactivateRequireCurrentVersion() throws Exception {
-        var actor = user("inventory-version@example.invalid");
+        var actor = actor("inventory-version@example.invalid");
         var company = company("Synthetic Inventory Version", "66666666000134");
         grant(actor, company, CompanyPermission.INVENTORY_MANAGE);
 
@@ -104,7 +105,9 @@ class InventoryProductSecurityHttpIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
 
-        String id = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body).get("id").asText();
+        var idMatcher = java.util.regex.Pattern.compile("\\\"id\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").matcher(body);
+        assertThat(idMatcher.find()).isTrue();
+        String id = idMatcher.group(1);
 
         mvc.perform(put("/api/companies/{companyId}/inventory/products/{productId}", company.getId(), id)
                         .with(user(new UserAccountPrincipal(actor))).with(csrf())
@@ -130,7 +133,7 @@ class InventoryProductSecurityHttpIntegrationTest {
 
     @Test
     void foreignCompanyAndFreshPermissionRevocationFailClosed() throws Exception {
-        var actor = user("inventory-scope@example.invalid");
+        var actor = actor("inventory-scope@example.invalid");
         var owned = company("Synthetic Inventory Owned", "66666666000126");
         var foreign = company("Synthetic Inventory Foreign", "66666666000118");
         var access = grant(actor, owned, CompanyPermission.INVENTORY_MANAGE);
@@ -151,7 +154,7 @@ class InventoryProductSecurityHttpIntegrationTest {
 
     @Test
     void invalidScaleAndNegativeValuesAreRejected() throws Exception {
-        var actor = user("inventory-invalid@example.invalid");
+        var actor = actor("inventory-invalid@example.invalid");
         var company = company("Synthetic Inventory Invalid", "66666666000100");
         grant(actor, company, CompanyPermission.INVENTORY_MANAGE);
 
@@ -168,7 +171,7 @@ class InventoryProductSecurityHttpIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
-    private UserAccount user(String email) {
+    private UserAccount actor(String email) {
         return users.saveAndFlush(new UserAccount("Synthetic Inventory User", email, "hash"));
     }
 
