@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiErrorStatus } from "../../../lib/api/api-errors"
 import {
@@ -28,56 +28,10 @@ export function SyncSchedulePanel({
     sourceActive: boolean
 }) {
     const userId = useSessionUserId()
-    const queryClient = useQueryClient()
-    const [enabled, setEnabled] = useState(false)
-    const [localTime, setLocalTime] = useState(DEFAULT_TIME)
-    const [zoneId, setZoneId] = useState(DEFAULT_ZONE)
-    const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
-
     const schedule = useQuery({
         queryKey: accountingQueryKey(userId, "sync-schedule", sourceId),
         queryFn: () => getSourceSyncSchedule(sourceId),
         retry: false,
-    })
-
-    useEffect(() => {
-        if (!schedule.data) return
-
-        setEnabled(schedule.data.enabled)
-        setLocalTime(schedule.data.localTime ?? DEFAULT_TIME)
-        setZoneId(schedule.data.zoneId ?? DEFAULT_ZONE)
-        setMessage(null)
-    }, [schedule.data])
-
-    const save = useMutation({
-        mutationFn: () =>
-            saveSourceSyncSchedule(sourceId, {
-                enabled,
-                localTime,
-                zoneId: zoneId.trim(),
-                expectedVersion: schedule.data?.version ?? null,
-            }),
-        onSuccess: async (saved) => {
-            queryClient.setQueryData<AccountingSyncSchedule>(
-                accountingQueryKey(userId, "sync-schedule", sourceId),
-                saved,
-            )
-            setMessage({
-                text: saved.enabled
-                    ? "Sincronização programada atualizada."
-                    : "Sincronização programada desativada.",
-                error: false,
-            })
-            await queryClient.invalidateQueries({ queryKey: accountingQueryKey(userId, "sync-status") })
-        },
-        onError: async (error) => {
-            const status = apiErrorStatus(error)
-            setMessage({ text: scheduleMessage(status), error: true })
-
-            if (status === 409) {
-                await schedule.refetch()
-            }
-        },
     })
 
     if (schedule.isLoading) {
@@ -105,7 +59,84 @@ export function SyncSchedulePanel({
         )
     }
 
-    const current = schedule.data
+    const current = schedule.data ?? {
+        accountingSourceId: sourceId,
+        configured: false,
+        enabled: false,
+        localTime: null,
+        zoneId: null,
+        windowStrategy: "CURRENT_MONTH_TO_TODAY" as const,
+        nextRunAt: null,
+        lastEnqueuedAt: null,
+        version: null,
+    }
+
+    return (
+        <SyncScheduleForm
+            key={`${sourceId}:${current.version ?? "new"}`}
+            sourceId={sourceId}
+            sourceActive={sourceActive}
+            current={current}
+            onReload={() => schedule.refetch()}
+        />
+    )
+}
+
+function SyncScheduleForm({
+    sourceId,
+    sourceActive,
+    current,
+    onReload,
+}: {
+    sourceId: string
+    sourceActive: boolean
+    current: AccountingSyncSchedule
+    onReload: () => Promise<unknown>
+}) {
+    const userId = useSessionUserId()
+    const queryClient = useQueryClient()
+    const [enabled, setEnabled] = useState(current.enabled)
+    const [localTime, setLocalTime] = useState(current.localTime ?? DEFAULT_TIME)
+    const [zoneId, setZoneId] = useState(current.zoneId ?? DEFAULT_ZONE)
+    const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
+
+    const save = useMutation({
+        mutationFn: (submitted: {
+            sourceId: string
+            enabled: boolean
+            localTime: string
+            zoneId: string
+            expectedVersion: number | null
+        }) =>
+            saveSourceSyncSchedule(submitted.sourceId, {
+                enabled: submitted.enabled,
+                localTime: submitted.localTime,
+                zoneId: submitted.zoneId,
+                expectedVersion: submitted.expectedVersion,
+            }),
+        onSuccess: async (saved, submitted) => {
+            queryClient.setQueryData<AccountingSyncSchedule>(
+                accountingQueryKey(userId, "sync-schedule", submitted.sourceId),
+                saved,
+            )
+            setMessage({
+                text: saved.enabled
+                    ? "Sincronização programada atualizada."
+                    : "Sincronização programada desativada.",
+                error: false,
+            })
+            await queryClient.invalidateQueries({ queryKey: accountingQueryKey(userId, "sync-status") })
+        },
+        onError: async (error) => {
+            const status = apiErrorStatus(error)
+            setMessage({ text: scheduleMessage(status), error: true })
+
+            if (status === 409) {
+                await onReload()
+            }
+        },
+    })
+
     const invalid = localTime === "" || zoneId.trim() === "" || (enabled && !sourceActive)
 
     return (
@@ -159,7 +190,13 @@ export function SyncSchedulePanel({
                     disabled={invalid || save.isPending}
                     onClick={() => {
                         setMessage(null)
-                        save.mutate()
+                        save.mutate({
+                            sourceId,
+                            enabled,
+                            localTime,
+                            zoneId: zoneId.trim(),
+                            expectedVersion: current.version,
+                        })
                     }}
                 >
                     {save.isPending ? "Salvando…" : "Salvar programação"}
@@ -179,7 +216,7 @@ export function SyncSchedulePanel({
             <div className="ctb-cov">
                 <span className="ctb-cov-l">Próxima execução prevista</span>
                 <span className="ctb-cov-v">
-                    {current?.configured && current.enabled && current.nextRunAt
+                    {current.configured && current.enabled && current.nextRunAt
                         ? formatInstant(current.nextRunAt)
                         : "—"}
                 </span>
@@ -187,7 +224,7 @@ export function SyncSchedulePanel({
             <div className="ctb-cov">
                 <span className="ctb-cov-l">Última solicitação automática</span>
                 <span className="ctb-cov-v">
-                    {current?.lastEnqueuedAt ? formatInstant(current.lastEnqueuedAt) : "Nenhuma"}
+                    {current.lastEnqueuedAt ? formatInstant(current.lastEnqueuedAt) : "Nenhuma"}
                 </span>
             </div>
 
