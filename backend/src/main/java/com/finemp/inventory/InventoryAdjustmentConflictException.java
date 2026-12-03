@@ -5,7 +5,8 @@ public class InventoryAdjustmentConflictException extends RuntimeException {
     public enum Reason {
         STALE_VERSION,
         NEGATIVE_HISTORY,
-        COST_HISTORY_INVALID
+        COST_HISTORY_INVALID,
+        INACTIVE_PRODUCT
     }
 
     private final Reason reason;
