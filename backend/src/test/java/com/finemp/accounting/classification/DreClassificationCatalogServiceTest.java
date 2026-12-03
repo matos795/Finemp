@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.finemp.access.CompanyPermission;
 import com.finemp.access.CompanyPermissionAuthorizationService;
 import com.finemp.administration.OrganizationAccessDeniedException;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,47 @@ class DreClassificationCatalogServiceTest {
         assertThat(result.dreClassification()).isEqualTo("RESULTADO");
         verify(catalog, never()).insertIfAbsent(any(), anyString(), anyString(), anyString());
     }
+
+
+    @Test
+    void viewerCanListOnlyActiveCatalogEntries() {
+        UUID actor = UUID.randomUUID();
+        UUID company = UUID.randomUUID();
+        var active = new DreClassification("EBITDA", "RECEITA BRUTA", "SERVICOS");
+
+        when(permissions.hasFreshPermission(actor, company, CompanyPermission.ACCOUNT_CLASSIFICATION_VIEW))
+                .thenReturn(true);
+        when(catalog.findAllByActiveOrderByDreClassificationAscDreOpenClassificationAscEbitdaClassificationAsc(true))
+                .thenReturn(List.of(active));
+
+        var result = service.list(actor, company, true);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.getFirst().active()).isTrue();
+        verify(catalog).findAllByActiveOrderByDreClassificationAscDreOpenClassificationAscEbitdaClassificationAsc(true);
+    }
+
+    @Test
+    void creatingAnExistingInactiveTripleReactivatesItInsteadOfDuplicating() {
+        UUID actor = UUID.randomUUID();
+        UUID company = UUID.randomUUID();
+        var existing = new DreClassification("EBITDA", "RECEITA BRUTA", "SERVICOS");
+        existing.deactivate();
+
+        when(permissions.hasFreshPermission(actor, company, CompanyPermission.ACCOUNT_CLASSIFICATION_MANAGE))
+                .thenReturn(true);
+        when(catalog.findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
+                "EBITDA", "RECEITA BRUTA", "SERVICOS"))
+                .thenReturn(Optional.of(existing));
+
+        var result = service.createOrGet(actor, company,
+                new DreClassificationCreateRequest("EBITDA", "RECEITA BRUTA", "SERVICOS"));
+
+        assertThat(result.active()).isTrue();
+        verify(catalog).flush();
+        verify(catalog, never()).insertIfAbsent(any(), anyString(), anyString(), anyString());
+    }
+
 
     @Test
     void failsClosedWhenPermissionWasRevoked() {
