@@ -141,6 +141,28 @@ public interface AccountingMovementRepository
               and (attributes.classificationCode = :classificationPrefix
                    or attributes.classificationCode like concat(:classificationPrefix, '.%'))
             """)
+    default org.springframework.data.domain.Page<AccountingMovement> searchByCompanySourceAndClassificationHierarchy(
+            UUID companyId,
+            LocalDate startDate,
+            LocalDate endDate,
+            UUID sourceId,
+            String classificationPrefix,
+            org.springframework.data.domain.Pageable pageable) {
+        return searchByCompanySourceAndClassificationHierarchy(
+                companyId,
+                startDate,
+                endDate,
+                sourceId,
+                classificationPrefix,
+                true,
+                "",
+                true,
+                "",
+                true,
+                "",
+                pageable);
+    }
+
     org.springframework.data.domain.Page<AccountingMovement> searchByCompanySourceAndClassificationHierarchy(
             @Param("companyId") UUID companyId,
             @Param("startDate") LocalDate startDate,
@@ -176,6 +198,26 @@ public interface AccountingMovementRepository
               and (attributes.classificationCode = :classificationPrefix
                    or attributes.classificationCode like concat(:classificationPrefix, '.%'))
             """)
+    default AccountingMovementTotals totalsByCompanySourceAndClassificationHierarchy(
+            UUID companyId,
+            LocalDate startDate,
+            LocalDate endDate,
+            UUID sourceId,
+            String classificationPrefix) {
+        return totalsByCompanySourceAndClassificationHierarchy(
+                companyId,
+                startDate,
+                endDate,
+                sourceId,
+                classificationPrefix,
+                true,
+                "",
+                true,
+                "",
+                true,
+                "");
+    }
+
     AccountingMovementTotals totalsByCompanySourceAndClassificationHierarchy(
             @Param("companyId") UUID companyId,
             @Param("startDate") LocalDate startDate,
