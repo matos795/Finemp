@@ -32,12 +32,27 @@ public class SyncRun {
 
     protected SyncRun() { }
     public SyncRun(AccountingSource source, UUID actor, UUID key, SyncRunMode mode, LocalDate start, LocalDate end, Instant now) {
+        this(source, Objects.requireNonNull(actor), key, mode, start, end, now, false);
+    }
+
+    private SyncRun(AccountingSource source, UUID actor, UUID key, SyncRunMode mode, LocalDate start, LocalDate end, Instant now, boolean systemRequested) {
         accountingSource = Objects.requireNonNull(source);
-        requestedByUserId = Objects.requireNonNull(actor);
+        if (!systemRequested && actor == null) throw new NullPointerException("actor");
+        requestedByUserId = actor;
         idempotencyKey = Objects.requireNonNull(key);
         this.mode = Objects.requireNonNull(mode);
         if (start == null || end == null || start.isAfter(end)) throw new IllegalArgumentException("Invalid sync period.");
         startDate = start; endDate = end; requestedAt = Objects.requireNonNull(now); status = SyncRunStatus.REQUESTED;
+    }
+
+    public static SyncRun scheduled(
+            AccountingSource source,
+            UUID key,
+            SyncRunMode mode,
+            LocalDate start,
+            LocalDate end,
+            Instant now) {
+        return new SyncRun(source, null, key, mode, start, end, now, true);
     }
 
     public void start(Instant now) {
