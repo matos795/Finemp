@@ -187,13 +187,24 @@ class AccountingMovementSearchHttpIntegrationTest {
         mvc.perform(march().with(as(reader))
                         .param("accountingSourceId", sourceA.getId().toString())
                         .param("classificationPrefix", "3")
-                        .param("originCode", "FI"))
+                        .param("originCode", "FI")
+                        .param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].sourceEntryKey", contains("L2")))
                 .andExpect(jsonPath("$.items[*].side", contains("CREDIT")))
                 .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
                 .andExpect(jsonPath("$.totals.debit").value("0.0000"))
                 .andExpect(jsonPath("$.totals.credit").value("100.0001"));
+
+        mvc.perform(march().with(as(reader))
+                        .param("accountingSourceId", sourceA.getId().toString())
+                        .param("classificationPrefix", "3")
+                        .param("originCode", "FP"))
+                .andExpect(jsonPath("$.items", hasSize(0)))
+                .andExpect(jsonPath("$.totalItems").value(0))
+                .andExpect(jsonPath("$.totals.debit").value("0.0000"))
+                .andExpect(jsonPath("$.totals.credit").value("0.0000"));
     }
 
     @Test
