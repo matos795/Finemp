@@ -1,6 +1,16 @@
 ALTER TABLE sync_runs
     ALTER COLUMN requested_by_user_id DROP NOT NULL;
 
+ALTER TABLE sync_runs
+    ADD COLUMN request_actor_type VARCHAR(20) NOT NULL DEFAULT 'USER';
+
+ALTER TABLE sync_runs
+    ADD CONSTRAINT ck_sync_run_request_actor
+    CHECK (
+        (request_actor_type = 'USER' AND requested_by_user_id IS NOT NULL)
+        OR (request_actor_type = 'SYSTEM' AND requested_by_user_id IS NULL)
+    );
+
 CREATE TABLE accounting_sync_schedules (
     id UUID PRIMARY KEY,
     accounting_source_id UUID NOT NULL REFERENCES accounting_sources(id),
