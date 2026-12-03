@@ -14,7 +14,10 @@ public class SyncRun {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "accounting_source_id", nullable = false, updatable = false)
     private AccountingSource accountingSource;
-    @Column(name = "requested_by_user_id", nullable = false, updatable = false) private UUID requestedByUserId;
+    @Column(name = "requested_by_user_id", updatable = false) private UUID requestedByUserId;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "request_actor_type", nullable = false, length = 20, updatable = false)
+    private SyncRunActorType requestActorType;
     @Column(name = "idempotency_key", nullable = false, updatable = false) private UUID idempotencyKey;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30, updatable = false) private SyncRunMode mode;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30) private SyncRunStatus status;
@@ -32,12 +35,28 @@ public class SyncRun {
 
     protected SyncRun() { }
     public SyncRun(AccountingSource source, UUID actor, UUID key, SyncRunMode mode, LocalDate start, LocalDate end, Instant now) {
+        this(source, Objects.requireNonNull(actor), key, mode, start, end, now, false);
+    }
+
+    private SyncRun(AccountingSource source, UUID actor, UUID key, SyncRunMode mode, LocalDate start, LocalDate end, Instant now, boolean systemRequested) {
         accountingSource = Objects.requireNonNull(source);
-        requestedByUserId = Objects.requireNonNull(actor);
+        if (!systemRequested && actor == null) throw new NullPointerException("actor");
+        requestedByUserId = actor;
+        requestActorType = systemRequested ? SyncRunActorType.SYSTEM : SyncRunActorType.USER;
         idempotencyKey = Objects.requireNonNull(key);
         this.mode = Objects.requireNonNull(mode);
         if (start == null || end == null || start.isAfter(end)) throw new IllegalArgumentException("Invalid sync period.");
         startDate = start; endDate = end; requestedAt = Objects.requireNonNull(now); status = SyncRunStatus.REQUESTED;
+    }
+
+    public static SyncRun scheduled(
+            AccountingSource source,
+            UUID key,
+            SyncRunMode mode,
+            LocalDate start,
+            LocalDate end,
+            Instant now) {
+        return new SyncRun(source, null, key, mode, start, end, now, true);
     }
 
     public void start(Instant now) {
@@ -84,6 +103,8 @@ public class SyncRun {
     public int getAttemptNumber() { return attemptNumber; }
     public AccountingSource getAccountingSource() { return accountingSource; }
     public UUID getRequestedByUserId() { return requestedByUserId; }
+    public SyncRunActorType getRequestActorType() { return requestActorType; }
+    public boolean isSystemRequested() { return requestActorType == SyncRunActorType.SYSTEM; }
     public UUID getIdempotencyKey() { return idempotencyKey; }
     public SyncRunMode getMode() { return mode; }
     public SyncRunStatus getStatus() { return status; }

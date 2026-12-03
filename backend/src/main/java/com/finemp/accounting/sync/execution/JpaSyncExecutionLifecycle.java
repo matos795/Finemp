@@ -74,7 +74,7 @@ public class JpaSyncExecutionLifecycle implements SyncExecutionLifecycle {
         if (!source.isActive() || source.getType() != AccountingSourceType.QUESTOR) {
             reject(run, SyncFailureCode.SOURCE_NOT_AVAILABLE, now); return Optional.empty();
         }
-        if (!permissions.hasFreshPermission(run.getRequestedByUserId(), source.getCompany().getId(), CompanyPermission.QUESTOR_SYNC)) {
+        if (!requestStillAuthorized(run, source)) {
             reject(run, SyncFailureCode.ACCESS_REVOKED, now); return Optional.empty();
         }
         if (run.getMode() != SyncRunMode.INITIAL) {
@@ -130,8 +130,8 @@ public class JpaSyncExecutionLifecycle implements SyncExecutionLifecycle {
         if (locked.isEmpty()) return false;
         var source = locked.get().source(); var run = locked.get().run(); Instant now = clock.instant();
         var attempt = currentAttempt(run, claim, now);
-        if (attempt.isEmpty() || !agentIsCurrent(claim.agent(), source) || !source.isActive() || !permissions.hasFreshPermission(run.getRequestedByUserId(),
-                source.getCompany().getId(), CompanyPermission.QUESTOR_SYNC)) return false;
+        if (attempt.isEmpty() || !agentIsCurrent(claim.agent(), source) || !source.isActive()
+                || !requestStillAuthorized(run, source)) return false;
         attempt.get().renew(now, retry.leaseDuration());
         return true;
     }
@@ -142,6 +142,14 @@ public class JpaSyncExecutionLifecycle implements SyncExecutionLifecycle {
         return attempts.findBySyncRunIdAndFenceVersion(run.getId(), claim.version())
                 .filter(attempt -> attempt.getAgent().equals(claim.agent()) && attempt.isLive(now));
     }
+    private boolean requestStillAuthorized(SyncRun run, AccountingSource source) {
+        return run.isSystemRequested()
+                || permissions.hasFreshPermission(
+                        run.getRequestedByUserId(),
+                        source.getCompany().getId(),
+                        CompanyPermission.QUESTOR_SYNC);
+    }
+
     private boolean agentIsCurrent(SyncClaimAgent agent, AccountingSource source) {
         if (!agent.isConnector()) return source.getConnectionMode() == AccountingConnectionMode.DIRECT;
         var authorization = agents.getIfUnique();
