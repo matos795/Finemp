@@ -1,0 +1,62 @@
+import { apiRequest } from "../../../lib/api/api-client.ts"
+import type {
+    InventoryProduct,
+    InventoryProductPage,
+    InventoryProductValues,
+} from "../types/inventory-product.types.ts"
+
+export const INVENTORY_PRODUCTS_PAGE_SIZE = 50
+
+function path(companyId: string) {
+    return `/api/companies/${encodeURIComponent(companyId)}/inventory/products`
+}
+
+export function listInventoryProducts(
+    companyId: string,
+    filters: { search: string; active: "" | "true" | "false" },
+    page: number,
+    signal?: AbortSignal,
+) {
+    const params = new URLSearchParams({
+        page: String(page),
+        size: String(INVENTORY_PRODUCTS_PAGE_SIZE),
+    })
+
+    if (filters.search.trim()) params.set("search", filters.search.trim())
+    if (filters.active) params.set("active", filters.active)
+
+    return apiRequest<InventoryProductPage>(`${path(companyId)}?${params}`, {
+        signal,
+        cache: "no-store",
+    })
+}
+
+export function createInventoryProduct(companyId: string, values: InventoryProductValues) {
+    return apiRequest<InventoryProduct>(path(companyId), {
+        method: "POST",
+        body: JSON.stringify({ ...values, expectedVersion: null }),
+    })
+}
+
+export function updateInventoryProduct(
+    companyId: string,
+    product: InventoryProduct,
+    values: InventoryProductValues,
+) {
+    return apiRequest<InventoryProduct>(
+        `${path(companyId)}/${encodeURIComponent(product.id)}`,
+        {
+            method: "PUT",
+            body: JSON.stringify({ ...values, expectedVersion: product.version }),
+        },
+    )
+}
+
+export function deactivateInventoryProduct(companyId: string, product: InventoryProduct) {
+    const params = new URLSearchParams({ expectedVersion: String(product.version) })
+
+    return apiRequest<InventoryProduct>(
+        `${path(companyId)}/${encodeURIComponent(product.id)}/deactivate?${params}`,
+        { method: "POST" },
+    )
+}
