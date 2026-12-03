@@ -140,6 +140,9 @@ public interface AccountingMovementRepository
               and movement.accountingDate between :startDate and :endDate
               and (attributes.classificationCode = :classificationPrefix
                    or attributes.classificationCode like concat(:classificationPrefix, '.%'))
+              and (:allBatchCodes = true or metadata.batchCode = :batchCode)
+              and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
+              and (:allOriginCodes = true or metadata.originCode = :originCode)
             """)
     default org.springframework.data.domain.Page<AccountingMovement> searchByCompanySourceAndClassificationHierarchy(
             UUID companyId,
@@ -197,6 +200,9 @@ public interface AccountingMovementRepository
               and movement.accountingDate between :startDate and :endDate
               and (attributes.classificationCode = :classificationPrefix
                    or attributes.classificationCode like concat(:classificationPrefix, '.%'))
+              and (:allBatchCodes = true or metadata.batchCode = :batchCode)
+              and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
+              and (:allOriginCodes = true or metadata.originCode = :originCode)
             """)
     default AccountingMovementTotals totalsByCompanySourceAndClassificationHierarchy(
             UUID companyId,
@@ -241,10 +247,16 @@ public interface AccountingMovementRepository
             from AccountingMovement movement
             join movement.account account
             join account.accountingSource source
+            left join com.finemp.accounting.canonical.persistence.AccountingEntrySourceMetadata metadata
+              on metadata.accountingSourceId = source.id
+             and metadata.sourceEntryKey = movement.sourceEntryKey
             where source.company.id = :companyId
               and movement.accountingDate between :startDate and :endDate
               and (:allSources = true or source.id = :sourceId)
               and (:allAccounts = true or account.id = :accountId)
+              and (:allBatchCodes = true or metadata.batchCode = :batchCode)
+              and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
+              and (:allOriginCodes = true or metadata.originCode = :originCode)
             """)
     AccountingMovementTotals totalsByCompanyAndPeriod(
             @Param("companyId") UUID companyId,
