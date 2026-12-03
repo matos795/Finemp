@@ -36,8 +36,8 @@ function AccountingAccountRow({
     const [message, setMessage] = useState("")
 
     const classificationsQuery = useQuery({
-        queryKey: ["dre-classifications"] as const,
-        queryFn: listDreClassifications,
+        queryKey: ["dre-classifications", companyId, "active"] as const,
+        queryFn: () => listDreClassifications(companyId),
         enabled: canManage,
         staleTime: 5 * 60_000,
         retry: false,
