@@ -5,7 +5,10 @@ import java.util.Map;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
-@RestControllerAdvice(assignableTypes = CompanyDreClassificationController.class)
+@RestControllerAdvice(assignableTypes = {
+        CompanyDreClassificationController.class,
+        AccountingAccountClassificationController.class
+})
 public class DreClassificationCatalogExceptionHandler {
 
     @ExceptionHandler(OrganizationAccessDeniedException.class)
