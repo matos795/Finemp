@@ -76,3 +76,36 @@ export function cancelSyncRun(sourceId: string, runId: string) {
         { method: "DELETE" },
     )
 }
+
+
+export interface AccountingSyncSchedule {
+    accountingSourceId: string
+    configured: boolean
+    enabled: boolean
+    localTime: string | null
+    zoneId: string | null
+    windowStrategy: "CURRENT_MONTH_TO_TODAY"
+    nextRunAt: string | null
+    lastEnqueuedAt: string | null
+    version: number | null
+}
+
+/** Agenda server-side de SyncRun; não executa o Connector diretamente. */
+export function getSourceSyncSchedule(sourceId: string) {
+    return apiRequest<AccountingSyncSchedule>(
+        `/api/accounting-sources/${encodeURIComponent(sourceId)}/sync-schedule`,
+    )
+}
+
+export function saveSourceSyncSchedule(
+    sourceId: string,
+    values: { enabled: boolean; localTime: string; zoneId: string; expectedVersion: number | null },
+) {
+    return apiRequest<AccountingSyncSchedule>(
+        `/api/accounting-sources/${encodeURIComponent(sourceId)}/sync-schedule`,
+        {
+            method: "PUT",
+            body: JSON.stringify(values),
+        },
+    )
+}
