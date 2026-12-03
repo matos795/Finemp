@@ -95,6 +95,57 @@ class AccountingAccountClassificationServiceTest {
                                 .isSameAs(globalClassification);
         }
 
+
+        @Test
+        void shouldRejectNewLinkToInactiveGlobalClassification() {
+
+                UUID accountId = UUID.randomUUID();
+                UUID classificationId = UUID.randomUUID();
+                UUID companyId = UUID.randomUUID();
+
+                Company company = mock(Company.class);
+                when(company.getId()).thenReturn(companyId);
+
+                AccountingSource source = new AccountingSource(
+                                company,
+                                AccountingSourceType.QUESTOR,
+                                "company-example",
+                                true);
+
+                AccountingAccount account = new AccountingAccount(
+                                source,
+                                "100",
+                                "1.1.01.100",
+                                "Conta exemplo");
+
+                DreClassification inactive = new DreClassification(
+                                "EBITDA",
+                                "RECEITA BRUTA",
+                                "LOCAÇÃO");
+                inactive.deactivate();
+
+                when(accountingAccountRepository.findById(accountId))
+                                .thenReturn(Optional.of(account));
+                when(dreClassificationRepository.findById(classificationId))
+                                .thenReturn(Optional.of(inactive));
+
+                AccountingAccountClassificationService service = new AccountingAccountClassificationService(
+                                accountingAccountRepository,
+                                classificationRepository,
+                                dreClassificationRepository);
+
+                assertThatThrownBy(() -> service.classifyAccount(
+                                companyId,
+                                accountId,
+                                classificationId))
+                                .isInstanceOf(DreClassificationConflictException.class)
+                                .extracting("reason")
+                                .isEqualTo(DreClassificationConflictException.Reason.INACTIVE_CLASSIFICATION);
+
+                verify(classificationRepository, never()).save(any());
+        }
+
+
         @Test
         void shouldRejectClassificationWhenAccountingAccountDoesNotExist() {
 
