@@ -158,13 +158,13 @@ class InventoryProductSecurityHttpIntegrationTest {
         mvc.perform(post("/api/companies/{companyId}/inventory/products", company.getId())
                         .with(user(new UserAccountPrincipal(actor))).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(productJson("BAD-1", null).replace("\\\"3.000\\\"", "\\\"3.0001\\\"")))
+                        .content(productJson("BAD-1", null).replace("\"3.000\"", "\"3.0001\"")))
                 .andExpect(status().isBadRequest());
 
         mvc.perform(post("/api/companies/{companyId}/inventory/products", company.getId())
                         .with(user(new UserAccountPrincipal(actor))).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(productJson("BAD-2", null).replace("\\\"12.50\\\"", "\\\"-1.00\\\"")))
+                        .content(productJson("BAD-2", null).replace("\"12.50\"", "\"-1.00\"")))
                 .andExpect(status().isBadRequest());
     }
 
