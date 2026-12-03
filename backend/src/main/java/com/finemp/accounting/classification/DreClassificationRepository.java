@@ -1,20 +1,22 @@
 package com.finemp.accounting.classification;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.*;
+import org.springframework.data.repository.query.Param;
 
-public interface DreClassificationRepository
-        extends JpaRepository<DreClassification, UUID> {
+public interface DreClassificationRepository extends JpaRepository<DreClassification, UUID> {
 
     Optional<DreClassification> findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
             String dreClassification,
             String dreOpenClassification,
             String ebitdaClassification);
+
+    List<DreClassification> findAllByActiveOrderByDreClassificationAscDreOpenClassificationAscEbitdaClassificationAsc(
+            boolean active);
+
+    List<DreClassification> findAllByOrderByDreClassificationAscDreOpenClassificationAscEbitdaClassificationAsc();
 
     @Modifying(flushAutomatically = true)
     @Query(value = """
@@ -22,12 +24,18 @@ public interface DreClassificationRepository
                 id,
                 dre_classification,
                 dre_open_classification,
-                ebitda_classification
+                ebitda_classification,
+                active,
+                system_seed,
+                version
             ) VALUES (
                 :id,
                 :dre,
                 :dreOpen,
-                :ebitda
+                :ebitda,
+                TRUE,
+                FALSE,
+                0
             )
             ON CONFLICT (
                 dre_classification,
