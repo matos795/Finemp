@@ -94,6 +94,8 @@ test("changing metadata filters invalidates paging and previous-filter placehold
 test("batch and document metadata can apply their exact value as a filter", () => {
   const detail = read("features/accounting-area/components/movement-metadata-detail.tsx")
   assert.match(detail, /onFilter\?:/)
-  assert.match(detail, /field\.key === "batchCode" \|\| field\.key === "documentNumber"/)
-  assert.match(detail, /onFilter\(field\.key, field\.value/)
+  assert.match(detail, /const filterField =/)
+  assert.match(detail, /field\.key === "batchCode"/)
+  assert.match(detail, /field\.key === "documentNumber"/)
+  assert.match(detail, /onFilter\(filterField, field\.value/)
 })
