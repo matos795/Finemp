@@ -35,6 +35,7 @@ class AccountingSyncScheduleConfigurationServiceTest {
         allow(actor, sourceId, companyId);
         when(sources.findLockedForSyncById(sourceId)).thenReturn(Optional.of(source));
         when(schedules.findLockedByAccountingSourceId(sourceId)).thenReturn(Optional.empty());
+        when(schedules.findByAccountingSourceId(sourceId)).thenReturn(Optional.empty());
         when(schedules.saveAndFlush(any(AccountingSyncSchedule.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -73,6 +74,26 @@ class AccountingSyncScheduleConfigurationServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(schedules);
+    }
+
+    @Test
+    void concurrentFirstCreationIsReportedAsStaleInsteadOfIntegrityFailure() {
+        UUID actor = UUID.randomUUID();
+        UUID sourceId = UUID.randomUUID();
+        UUID companyId = UUID.randomUUID();
+        AccountingSource source = source(sourceId, companyId, true, AccountingSourceType.QUESTOR);
+        AccountingSyncSchedule concurrent = mock(AccountingSyncSchedule.class);
+
+        allow(actor, sourceId, companyId);
+        when(schedules.findLockedByAccountingSourceId(sourceId)).thenReturn(Optional.empty());
+        when(sources.findLockedForSyncById(sourceId)).thenReturn(Optional.of(source));
+        when(schedules.findByAccountingSourceId(sourceId)).thenReturn(Optional.of(concurrent));
+
+        assertThatThrownBy(() -> service.save(actor, sourceId,
+                new AccountingSyncScheduleRequest(true, "20:00", "America/Sao_Paulo", null)))
+                .isInstanceOf(AccountingSyncScheduleConflictException.class);
+
+        verify(schedules, never()).saveAndFlush(any(AccountingSyncSchedule.class));
     }
 
     @Test
