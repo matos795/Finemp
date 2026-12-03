@@ -90,6 +90,7 @@ public final class WorkingCapitalNeedCalculator {
         // ---- prazos e volumes da janela (cicloPeriodo) ----
         int days = baseMonths * 30;
         LocalDate from = asOf.minusDays(days - 1L);
+        // ehVenda da referência filtra só pela linha DRE (REC); ehCompra também exige atividade operacional.
         Side sales = side(items, from, asOf, days, item -> item.direction() == FinancialDirection.INCOME && SALES.contains(item.dre()));
         Side purchases = side(items, from, asOf, days, item -> item.direction() == FinancialDirection.EXPENSE
                 && item.activity() == CashActivity.OPERATING && PURCHASES.contains(item.dre()));

@@ -120,6 +120,17 @@ class WorkingCapitalNeedCalculatorTest {
     }
 
     @Test
+    void salesFollowTheReferenceEhVendaWhichFiltersOnlyByDreLine() {
+        // Referência: ehVenda = l => l.tipo === 'E' && LIN_VENDA.includes(dreDe(l.cat)) — sem filtro de atividade.
+        // Uma receita REC de financiamento conta como venda no ciclo, mas não entra em contas a receber.
+        var items = new ArrayList<>(scenario());
+        items.add(item(INCOME, "300.00", "2026-03-10", "2026-04-09", null, null, FINANCING, REC));
+        var r = WorkingCapitalNeedCalculator.calculate(AS_OF, 1, new BigDecimal("10000.00"), items, 20, null, false);
+        assertThat(r.dailySales()).isEqualByComparingTo("160.00");
+        assertThat(r.receivables()).isEqualByComparingTo("3600.00");
+    }
+
+    @Test
     void rejectsUnsupportedBaseWindow() {
         for (int months : new int[] {0, 2, 24}) {
             assertThatThrownBy(() -> WorkingCapitalNeedCalculator.calculate(AS_OF, months, BigDecimal.ZERO, List.of(), null, null, false))
