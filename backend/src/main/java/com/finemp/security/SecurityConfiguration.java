@@ -293,7 +293,9 @@ public class SecurityConfiguration {
                                                 .requestMatchers(
                                                                 "/api/companies/{companyId}/inventory/products",
                                                                 "/api/companies/{companyId}/inventory/products/{productId}",
-                                                                "/api/companies/{companyId}/inventory/products/{productId}/deactivate")
+                                                                "/api/companies/{companyId}/inventory/products/{productId}/deactivate",
+                                                                "/api/companies/{companyId}/inventory/adjustments",
+                                                                "/api/companies/{companyId}/inventory/adjustments/{adjustmentId}")
                                                 .authenticated()
 
                                                 .requestMatchers(
