@@ -60,13 +60,14 @@ test("DRE catalog API is company-scoped and supports lifecycle with optimistic v
   await setDreClassificationActive("c1", "d1", false, 4)
 
   assert.equal(calls[0].path, "/api/companies/c1/dre-classifications?active=true")
-  assert.equal(calls[1].path, "/api/companies/c1/dre-classifications")
-  assert.equal(calls[1].init.method, "POST")
-  assert.equal(calls[2].path, "/api/companies/c1/dre-classifications/d1")
-  assert.equal(calls[2].init.method, "PUT")
-  assert.match(calls[2].init.body, /"expectedVersion":3/)
-  assert.equal(calls[3].path, "/api/companies/c1/dre-classifications/d1/deactivate?expectedVersion=4")
-  assert.equal(calls[3].init.method, "POST")
+  assert.equal(calls[1].path, "/api/auth/csrf")
+  assert.equal(calls[2].path, "/api/companies/c1/dre-classifications")
+  assert.equal(calls[2].init.method, "POST")
+  assert.equal(calls[3].path, "/api/companies/c1/dre-classifications/d1")
+  assert.equal(calls[3].init.method, "PUT")
+  assert.match(calls[3].init.body, /"expectedVersion":3/)
+  assert.equal(calls[4].path, "/api/companies/c1/dre-classifications/d1/deactivate?expectedVersion=4")
+  assert.equal(calls[4].init.method, "POST")
 })
 
 test("De-Para requests only active classifications and points empty catalog to maintenance", () => {
