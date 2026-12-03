@@ -121,12 +121,6 @@ public interface AccountingMovementRepository
               and (:allBatchCodes = true or metadata.batchCode = :batchCode)
               and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
               and (:allOriginCodes = true or metadata.originCode = :originCode)
-              and (:allBatchCodes = true or metadata.batchCode = :batchCode)
-              and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
-              and (:allOriginCodes = true or metadata.originCode = :originCode)
-              and (:allBatchCodes = true or metadata.batchCode = :batchCode)
-              and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
-              and (:allOriginCodes = true or metadata.originCode = :originCode)
             order by movement.accountingDate asc, source.id asc, movement.sourceEntryKey asc,
                      movement.side asc, movement.id asc
             """,
