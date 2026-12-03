@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -24,14 +25,17 @@ public class InventoryAdjustmentService {
     private final InventoryAdjustmentRepository adjustments;
     private final InventoryProductRepository products;
     private final CompanyPermissionAuthorizationService permissions;
+    private final EntityManager entityManager;
 
     public InventoryAdjustmentService(
             InventoryAdjustmentRepository adjustments,
             InventoryProductRepository products,
-            CompanyPermissionAuthorizationService permissions) {
+            CompanyPermissionAuthorizationService permissions,
+            EntityManager entityManager) {
         this.adjustments = adjustments;
         this.products = products;
         this.permissions = permissions;
+        this.entityManager = entityManager;
     }
 
     public PagedResponse<InventoryAdjustmentResponse> list(
@@ -84,6 +88,7 @@ public class InventoryAdjustmentService {
                 resolved.unitCost(),
                 resolved.reason(),
                 resolved.note()));
+        entityManager.refresh(adjustment);
 
         validateHistory(companyId, product.getId());
         return InventoryAdjustmentResponse.from(adjustment);
