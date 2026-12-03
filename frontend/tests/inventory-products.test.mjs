@@ -70,6 +70,12 @@ test("inventory product API keeps exact decimals and optimistic version", async 
   assert.match(calls[3].path, /\/p1\/deactivate\?expectedVersion=4$/)
 })
 
+test("inventory permissions are part of the frontend Company access contract", () => {
+  const authTypes = read("features/auth/types/auth.types.ts")
+  assert.match(authTypes, /"INVENTORY_VIEW"/)
+  assert.match(authTypes, /"INVENTORY_MANAGE"/)
+})
+
 test("Produtos e saldos is published without inventing a current balance", () => {
   const page = read("features/inventory/pages/inventory-products-page.tsx")
   const nav = read("components/layout/navigation.ts")
