@@ -5,6 +5,7 @@ import { useAccountingContext } from "../accounting-context"
 import { useAccountingToast } from "../accounting-toast"
 import {
     classifyImportedAccount,
+    createDreClassification,
     listDreCatalog,
     searchImportedAccounts,
     type DreCatalogEntry,
@@ -76,13 +77,19 @@ interface EditorProps {
     account: ImportedAccount
     catalog: DreCatalogEntry[] | undefined
     saving: boolean
+    creating: boolean
     onCancel: () => void
     onSave: (classificationId: string) => void
+    onCreate: (values: { dreClassification: string; dreOpenClassification: string; ebitdaClassification: string }) => void
 }
 
 /** Editor da conta (dpEditor do protótipo), no modo "Escolher na estrutura das demonstrações". */
-function ClassificationEditor({ account, catalog, saving, onCancel, onSave }: EditorProps) {
+function ClassificationEditor({ account, catalog, saving, creating, onCancel, onSave, onCreate }: EditorProps) {
     const [selected, setSelected] = useState(account.classificationId ?? "")
+    const [creatingNew, setCreatingNew] = useState(false)
+    const [dre, setDre] = useState("")
+    const [dreOpen, setDreOpen] = useState("")
+    const [ebitda, setEbitda] = useState("")
     const groups = useMemo(() => {
         const map = new Map<string, DreCatalogEntry[]>()
 
@@ -102,25 +109,83 @@ function ClassificationEditor({ account, catalog, saving, onCancel, onSave }: Ed
                             <input type="radio" name={`dpModo${account.accountId}`} value="est" defaultChecked />
                             <span>
                                 <b>Escolher na estrutura das demonstrações</b>
-                                <select
-                                    data-f="est"
-                                    value={selected}
-                                    disabled={!catalog}
-                                    onChange={(event) => setSelected(event.target.value)}
-                                >
-                                    <option value="" disabled>
-                                        {catalog ? "Escolha a linha da DRE…" : "Carregando…"}
-                                    </option>
-                                    {groups.map(([group, entries]) => (
-                                        <optgroup key={group} label={`DRE · ${group}`}>
-                                            {entries.map((entry) => (
-                                                <option key={entry.id} value={entry.id}>
-                                                    {entry.dreOpenClassification} › {entry.ebitdaClassification}
-                                                </option>
-                                            ))}
-                                        </optgroup>
-                                    ))}
-                                </select>
+                                {catalog && catalog.length > 0 ? (
+                                    <select
+                                        data-f="est"
+                                        value={selected}
+                                        onChange={(event) => setSelected(event.target.value)}
+                                    >
+                                        <option value="" disabled>
+                                            Escolha a linha da DRE…
+                                        </option>
+                                        {groups.map(([group, entries]) => (
+                                            <optgroup key={group} label={`DRE · ${group}`}>
+                                                {entries.map((entry) => (
+                                                    <option key={entry.id} value={entry.id}>
+                                                        {entry.dreOpenClassification} › {entry.ebitdaClassification}
+                                                    </option>
+                                                ))}
+                                            </optgroup>
+                                        ))}
+                                    </select>
+                                ) : catalog ? (
+                                    <span className="alert w" style={{ display: "block", marginTop: 8 }}>
+                                        O catálogo DRE ainda está vazio. Crie a primeira classificação abaixo ou importe a classificação pelo Gestão/PlanoQ.
+                                    </span>
+                                ) : (
+                                    <span className="muted">Carregando catálogo…</span>
+                                )}
+
+                                {catalog && (
+                                    <button
+                                        type="button"
+                                        className="lnk"
+                                        style={{ marginTop: 8 }}
+                                        onClick={() => setCreatingNew((value) => !value)}
+                                    >
+                                        {creatingNew ? "Cancelar nova classificação" : "Criar nova classificação DRE"}
+                                    </button>
+                                )}
+
+                                {creatingNew && (
+                                    <div className="grid" style={{ gap: 8, marginTop: 10 }}>
+                                        <input
+                                            className="search"
+                                            placeholder="DRE"
+                                            value={dre}
+                                            maxLength={255}
+                                            onChange={(event) => setDre(event.target.value)}
+                                        />
+                                        <input
+                                            className="search"
+                                            placeholder="DRE ABERTA"
+                                            value={dreOpen}
+                                            maxLength={255}
+                                            onChange={(event) => setDreOpen(event.target.value)}
+                                        />
+                                        <input
+                                            className="search"
+                                            placeholder="EBITDA"
+                                            value={ebitda}
+                                            maxLength={255}
+                                            onChange={(event) => setEbitda(event.target.value)}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="btn sec sq"
+                                            disabled={creating || !dre.trim() || !dreOpen.trim() || !ebitda.trim()}
+                                            onClick={() =>
+                                                onCreate({
+                                                    dreClassification: dre,
+                                                    dreOpenClassification: dreOpen,
+                                                    ebitdaClassification: ebitda,
+                                                })
+                                            }
+                                        >
+                                            {creating ? "Criando…" : "Adicionar ao catálogo"}
+                                        </button>
+                                    </div>
+                                )}
                             </span>
                         </label>
                     </div>
@@ -204,6 +269,23 @@ export function DeparaScreen() {
         retry: false,
     })
 
+    const createClassification = useMutation({
+        mutationFn: (values: { dreClassification: string; dreOpenClassification: string; ebitdaClassification: string }) =>
+            createDreClassification(companyId as string, values),
+        onSuccess: async (created) => {
+            await queryClient.invalidateQueries({ queryKey: accountingQueryKey(userId, "dre-catalog") })
+            toast("Classificação adicionada ao catálogo. Agora selecione-a e salve o vínculo da conta.", "ok")
+            return created
+        },
+        onError: (error) =>
+            toast(
+                apiErrorStatus(error) === 403
+                    ? "Sem permissão para ampliar o catálogo DRE."
+                    : "Não foi possível criar a classificação DRE.",
+                "err",
+            ),
+    })
+
     const classify = useMutation({
         mutationFn: ({ accountId, classificationId }: { accountId: string; classificationId: string }) =>
             classifyImportedAccount(companyId as string, accountId, classificationId),
@@ -273,12 +355,14 @@ export function DeparaScreen() {
                                 canSeeMovements={canSeeMovements}
                                 catalog={catalog.data}
                                 saving={classify.isPending}
+                                creating={createClassification.isPending}
                                 onToggle={() =>
                                     setEditing(editing === account.accountId ? null : account.accountId)
                                 }
                                 onSave={(classificationId) =>
                                     classify.mutate({ accountId: account.accountId, classificationId })
                                 }
+                                onCreate={(values) => createClassification.mutate(values)}
                                 onDrilldown={() => setDrilldown(account)}
                                 membership={
                                     membership.fullChartSources.has(account.accountingSourceId)
@@ -492,8 +576,10 @@ interface AccountRowsProps {
     canSeeMovements: boolean
     catalog: DreCatalogEntry[] | undefined
     saving: boolean
+    creating: boolean
     onToggle: () => void
     onSave: (classificationId: string) => void
+    onCreate: (values: { dreClassification: string; dreOpenClassification: string; ebitdaClassification: string }) => void
     onDrilldown: () => void
     /** Só quando a fonte tem plano completo publicado (FULL_CHART); null = sem informação. */
     membership: { inChart: boolean; accountType: string | null } | null
@@ -506,8 +592,10 @@ function AccountRows({
     canSeeMovements,
     catalog,
     saving,
+    creating,
     onToggle,
     onSave,
+    onCreate,
     onDrilldown,
     membership,
 }: AccountRowsProps) {
@@ -577,8 +665,10 @@ function AccountRows({
                     account={account}
                     catalog={catalog}
                     saving={saving}
+                    creating={creating}
                     onCancel={onToggle}
                     onSave={onSave}
+                    onCreate={onCreate}
                 />
             )}
         </>
