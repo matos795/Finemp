@@ -3,6 +3,7 @@ package com.finemp.accounting.classification;
 import com.finemp.access.CompanyPermission;
 import com.finemp.access.CompanyPermissionAuthorizationService;
 import com.finemp.administration.OrganizationAccessDeniedException;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,18 +21,24 @@ public class DreClassificationCatalogService {
         this.permissions = permissions;
     }
 
+    @Transactional(readOnly = true)
+    public List<DreClassificationResponse> list(
+            UUID actorId,
+            UUID companyId,
+            Boolean active) {
+        requireRead(actorId, companyId);
+        var items = active == null
+                ? catalog.findAllByOrderByDreClassificationAscDreOpenClassificationAscEbitdaClassificationAsc()
+                : catalog.findAllByActiveOrderByDreClassificationAscDreOpenClassificationAscEbitdaClassificationAsc(active);
+        return items.stream().map(DreClassificationResponse::from).toList();
+    }
+
     @Transactional
     public DreClassificationResponse createOrGet(
             UUID actorId,
             UUID companyId,
             DreClassificationCreateRequest request) {
-
-        if (!permissions.hasFreshPermission(
-                actorId,
-                companyId,
-                CompanyPermission.ACCOUNT_CLASSIFICATION_MANAGE)) {
-            throw new OrganizationAccessDeniedException();
-        }
+        requireManage(actorId, companyId);
 
         String dre = normalized(request.dreClassification());
         String dreOpen = normalized(request.dreOpenClassification());
@@ -41,7 +48,11 @@ public class DreClassificationCatalogService {
                 dre, dreOpen, ebitda);
 
         if (existing.isPresent()) {
-            return DreClassificationResponse.from(existing.get());
+            var classification = existing.get();
+            if (!classification.isActive()) {
+                classification.activate();
+            }
+            return DreClassificationResponse.from(classification);
         }
 
         catalog.insertIfAbsent(UUID.randomUUID(), dre, dreOpen, ebitda);
@@ -50,13 +61,74 @@ public class DreClassificationCatalogService {
                         dre, dreOpen, ebitda)
                 .orElseThrow(() -> new IllegalStateException("DRE classification was not persisted."));
 
+        if (!persisted.isActive()) {
+            persisted.activate();
+        }
         return DreClassificationResponse.from(persisted);
     }
 
-    private static String normalized(String value) {
-        if (value == null) {
-            throw new IllegalArgumentException("Invalid DRE classification.");
+    @Transactional
+    public DreClassificationResponse update(
+            UUID actorId,
+            UUID companyId,
+            UUID classificationId,
+            DreClassificationUpdateRequest request) {
+        requireManage(actorId, companyId);
+        var classification = catalog.findById(classificationId)
+                .orElseThrow(() -> new DreClassificationNotFoundException(classificationId));
+        requireVersion(classification, request.expectedVersion());
+
+        String dre = normalized(request.dreClassification());
+        String dreOpen = normalized(request.dreOpenClassification());
+        String ebitda = normalized(request.ebitdaClassification());
+
+        catalog.findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(dre, dreOpen, ebitda)
+                .filter(other -> !other.getId().equals(classificationId))
+                .ifPresent(other -> {
+                    throw new IllegalArgumentException("DRE classification already exists.");
+                });
+
+        classification.replace(dre, dreOpen, ebitda);
+        return DreClassificationResponse.from(classification);
+    }
+
+    @Transactional
+    public DreClassificationResponse setActive(
+            UUID actorId,
+            UUID companyId,
+            UUID classificationId,
+            long expectedVersion,
+            boolean active) {
+        requireManage(actorId, companyId);
+        var classification = catalog.findById(classificationId)
+                .orElseThrow(() -> new DreClassificationNotFoundException(classificationId));
+        requireVersion(classification, expectedVersion);
+        if (active) classification.activate(); else classification.deactivate();
+        return DreClassificationResponse.from(classification);
+    }
+
+    private void requireRead(UUID actorId, UUID companyId) {
+        if (!permissions.hasFreshPermission(actorId, companyId, CompanyPermission.ACCOUNT_CLASSIFICATION_VIEW)
+                && !permissions.hasFreshPermission(actorId, companyId, CompanyPermission.ACCOUNT_CLASSIFICATION_MANAGE)) {
+            throw new OrganizationAccessDeniedException();
         }
+    }
+
+    private void requireManage(UUID actorId, UUID companyId) {
+        if (!permissions.hasFreshPermission(actorId, companyId, CompanyPermission.ACCOUNT_CLASSIFICATION_MANAGE)) {
+            throw new OrganizationAccessDeniedException();
+        }
+    }
+
+    private static void requireVersion(DreClassification classification, long expectedVersion) {
+        if (expectedVersion < 0 || classification.getVersion() != expectedVersion) {
+            throw new DreClassificationConflictException(
+                    DreClassificationConflictException.Reason.STALE_VERSION);
+        }
+    }
+
+    private static String normalized(String value) {
+        if (value == null) throw new IllegalArgumentException("Invalid DRE classification.");
         String normalized = value.trim();
         if (normalized.isEmpty() || normalized.length() > 255) {
             throw new IllegalArgumentException("Invalid DRE classification.");
