@@ -128,8 +128,7 @@ export function MovementsScreen(props: MovementsScreenProps) {
         // Só mantém a página anterior quando fonte, conta e metadados são os mesmos.
         // Outro filtro nunca exibe linhas/totais anteriores como se fossem dele.
         placeholderData: (previous, previousQuery) =>
-            previousQuery?.queryKey[5] === sourceId &&
-            previousQuery?.queryKey[6] === accountId &&
+            previousQuery?.queryKey[5] === sourceId && previousQuery?.queryKey[6] === accountId &&
             previousQuery?.queryKey[7] === metadataFilters.batchCode &&
             previousQuery?.queryKey[8] === metadataFilters.documentNumber &&
             previousQuery?.queryKey[9] === metadataFilters.originCode
