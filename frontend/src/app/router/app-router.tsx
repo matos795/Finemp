@@ -62,6 +62,7 @@ import { SalesActivitiesPage } from "../../features/sales/pages/sales-activities
 import { SalesPortfolioPage } from "../../features/sales/pages/sales-portfolio-page"
 import { SalesIndicatorsPage } from "../../features/sales/pages/sales-indicators-page"
 import { AssetsPage } from "../../features/assets/pages/assets-page"
+import { InventoryProductsPage } from "../../features/inventory/pages/inventory-products-page"
 import { EmployeesPage } from "../../features/people/pages/employees-page"
 import { JobPositionsPage } from "../../features/people/pages/job-positions-page"
 import { AreaHomeRedirect } from "../../features/accounting-area/components/area-home-redirect"
@@ -216,6 +217,15 @@ export function AppRouter() {
                     />
 
                     <Route path="/companies" element={<CompaniesPage />} />
+
+                    <Route
+                        path="/inventory/products"
+                        element={
+                            <RequirePermission permission={["INVENTORY_VIEW", "INVENTORY_MANAGE"]}>
+                                <InventoryProductsPage />
+                            </RequirePermission>
+                        }
+                    />
 
                     <Route
                         path="/assets"

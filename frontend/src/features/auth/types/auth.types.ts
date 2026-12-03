@@ -51,6 +51,8 @@ export type CompanyPermission =
     | "CRM_MANAGE"
     | "ASSET_VIEW"
     | "ASSET_MANAGE"
+    | "INVENTORY_VIEW"
+    | "INVENTORY_MANAGE"
     | "EMPLOYEE_VIEW"
     | "EMPLOYEE_MANAGE"
 
