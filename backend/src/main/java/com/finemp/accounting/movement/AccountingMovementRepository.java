@@ -52,10 +52,16 @@ public interface AccountingMovementRepository
             from AccountingMovement movement
             join fetch movement.account account
             join account.accountingSource source
+            left join com.finemp.accounting.canonical.persistence.AccountingEntrySourceMetadata metadata
+              on metadata.accountingSourceId = source.id
+             and metadata.sourceEntryKey = movement.sourceEntryKey
             where source.company.id = :companyId
               and movement.accountingDate between :startDate and :endDate
               and (:allSources = true or source.id = :sourceId)
               and (:allAccounts = true or account.id = :accountId)
+              and (:allBatchCodes = true or metadata.batchCode = :batchCode)
+              and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
+              and (:allOriginCodes = true or metadata.originCode = :originCode)
             order by movement.accountingDate asc, source.id asc, movement.sourceEntryKey asc,
                      movement.side asc, movement.id asc
             """,
@@ -64,10 +70,16 @@ public interface AccountingMovementRepository
             from AccountingMovement movement
             join movement.account account
             join account.accountingSource source
+            left join com.finemp.accounting.canonical.persistence.AccountingEntrySourceMetadata metadata
+              on metadata.accountingSourceId = source.id
+             and metadata.sourceEntryKey = movement.sourceEntryKey
             where source.company.id = :companyId
               and movement.accountingDate between :startDate and :endDate
               and (:allSources = true or source.id = :sourceId)
               and (:allAccounts = true or account.id = :accountId)
+              and (:allBatchCodes = true or metadata.batchCode = :batchCode)
+              and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
+              and (:allOriginCodes = true or metadata.originCode = :originCode)
             """)
     org.springframework.data.domain.Page<AccountingMovement> searchByCompanyAndPeriod(
             @Param("companyId") UUID companyId,
@@ -77,6 +89,12 @@ public interface AccountingMovementRepository
             @Param("sourceId") UUID sourceId,
             @Param("allAccounts") boolean allAccounts,
             @Param("accountId") UUID accountId,
+            @Param("allBatchCodes") boolean allBatchCodes,
+            @Param("batchCode") String batchCode,
+            @Param("allDocumentNumbers") boolean allDocumentNumbers,
+            @Param("documentNumber") String documentNumber,
+            @Param("allOriginCodes") boolean allOriginCodes,
+            @Param("originCode") String originCode,
             org.springframework.data.domain.Pageable pageable);
 
     /**
@@ -92,11 +110,23 @@ public interface AccountingMovementRepository
             join com.finemp.accounting.canonical.persistence.AccountingAccountSourceAttributes attributes
               on attributes.accountingSourceId = source.id
              and attributes.sourceAccountId = account.externalAccountId
+            left join com.finemp.accounting.canonical.persistence.AccountingEntrySourceMetadata metadata
+              on metadata.accountingSourceId = source.id
+             and metadata.sourceEntryKey = movement.sourceEntryKey
             where source.company.id = :companyId
               and source.id = :sourceId
               and movement.accountingDate between :startDate and :endDate
               and (attributes.classificationCode = :classificationPrefix
                    or attributes.classificationCode like concat(:classificationPrefix, '.%'))
+              and (:allBatchCodes = true or metadata.batchCode = :batchCode)
+              and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
+              and (:allOriginCodes = true or metadata.originCode = :originCode)
+              and (:allBatchCodes = true or metadata.batchCode = :batchCode)
+              and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
+              and (:allOriginCodes = true or metadata.originCode = :originCode)
+              and (:allBatchCodes = true or metadata.batchCode = :batchCode)
+              and (:allDocumentNumbers = true or metadata.documentNumber = :documentNumber)
+              and (:allOriginCodes = true or metadata.originCode = :originCode)
             order by movement.accountingDate asc, source.id asc, movement.sourceEntryKey asc,
                      movement.side asc, movement.id asc
             """,
@@ -108,6 +138,9 @@ public interface AccountingMovementRepository
             join com.finemp.accounting.canonical.persistence.AccountingAccountSourceAttributes attributes
               on attributes.accountingSourceId = source.id
              and attributes.sourceAccountId = account.externalAccountId
+            left join com.finemp.accounting.canonical.persistence.AccountingEntrySourceMetadata metadata
+              on metadata.accountingSourceId = source.id
+             and metadata.sourceEntryKey = movement.sourceEntryKey
             where source.company.id = :companyId
               and source.id = :sourceId
               and movement.accountingDate between :startDate and :endDate
@@ -120,6 +153,12 @@ public interface AccountingMovementRepository
             @Param("endDate") LocalDate endDate,
             @Param("sourceId") UUID sourceId,
             @Param("classificationPrefix") String classificationPrefix,
+            @Param("allBatchCodes") boolean allBatchCodes,
+            @Param("batchCode") String batchCode,
+            @Param("allDocumentNumbers") boolean allDocumentNumbers,
+            @Param("documentNumber") String documentNumber,
+            @Param("allOriginCodes") boolean allOriginCodes,
+            @Param("originCode") String originCode,
             org.springframework.data.domain.Pageable pageable);
 
     @Query("""
@@ -134,6 +173,9 @@ public interface AccountingMovementRepository
             join com.finemp.accounting.canonical.persistence.AccountingAccountSourceAttributes attributes
               on attributes.accountingSourceId = source.id
              and attributes.sourceAccountId = account.externalAccountId
+            left join com.finemp.accounting.canonical.persistence.AccountingEntrySourceMetadata metadata
+              on metadata.accountingSourceId = source.id
+             and metadata.sourceEntryKey = movement.sourceEntryKey
             where source.company.id = :companyId
               and source.id = :sourceId
               and movement.accountingDate between :startDate and :endDate
@@ -145,7 +187,13 @@ public interface AccountingMovementRepository
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate,
             @Param("sourceId") UUID sourceId,
-            @Param("classificationPrefix") String classificationPrefix);
+            @Param("classificationPrefix") String classificationPrefix,
+            @Param("allBatchCodes") boolean allBatchCodes,
+            @Param("batchCode") String batchCode,
+            @Param("allDocumentNumbers") boolean allDocumentNumbers,
+            @Param("documentNumber") String documentNumber,
+            @Param("allOriginCodes") boolean allOriginCodes,
+            @Param("originCode") String originCode);
 
     /** Somas exatas de débito e crédito sobre o mesmo filtro, sem página. */
     @Query("""
@@ -169,5 +217,11 @@ public interface AccountingMovementRepository
             @Param("allSources") boolean allSources,
             @Param("sourceId") UUID sourceId,
             @Param("allAccounts") boolean allAccounts,
-            @Param("accountId") UUID accountId);
+            @Param("accountId") UUID accountId,
+            @Param("allBatchCodes") boolean allBatchCodes,
+            @Param("batchCode") String batchCode,
+            @Param("allDocumentNumbers") boolean allDocumentNumbers,
+            @Param("documentNumber") String documentNumber,
+            @Param("allOriginCodes") boolean allOriginCodes,
+            @Param("originCode") String originCode);
 }
