@@ -7,7 +7,6 @@ import {
     Tooltip,
     XAxis,
     YAxis,
-    type TooltipContentProps,
 } from "recharts"
 import type { CashYear } from "../../../lib/api/presentation-client"
 import { formatExactCurrency } from "../../../lib/formatters/decimal"
@@ -25,33 +24,6 @@ function compactMoneyTick(value: number) {
         notation: "compact",
         maximumFractionDigits: 1,
     }).format(value)
-}
-
-function CashYearTooltip({
-    active,
-    payload,
-    label,
-}: TooltipContentProps<number, string>) {
-    if (!active || !payload?.length) return null
-
-    const point = payload[0]?.payload as DashboardCashYearChartPoint | undefined
-    if (!point) return null
-
-    return (
-        <div
-            style={{
-                background: "var(--fd)",
-                border: "1px solid var(--bd)",
-                borderRadius: 8,
-                color: "var(--tx)",
-                padding: "8px 10px",
-            }}
-        >
-            <b>{label}</b>
-            <div>Entradas: {formatExactCurrency(point.realIncome)}</div>
-            <div>Saídas: {formatExactCurrency(point.realExpense)}</div>
-        </div>
-    )
 }
 
 export function DashboardCashYearChart({
@@ -83,7 +55,21 @@ export function DashboardCashYearChart({
                             stroke="var(--mut)"
                             width={64}
                         />
-                        <Tooltip content={CashYearTooltip} />
+                        <Tooltip
+                            contentStyle={{
+                                background: "var(--fd)",
+                                border: "1px solid var(--bd)",
+                                borderRadius: 8,
+                                color: "var(--tx)",
+                            }}
+                            formatter={(_value, name, item) => {
+                                const point = item.payload as DashboardCashYearChartPoint
+                                const exact = name === "Entradas"
+                                    ? point.realIncome
+                                    : point.realExpense
+                                return [formatExactCurrency(exact), name]
+                            }}
+                        />
                         <Legend />
                         <Bar
                             dataKey="plotIncome"
