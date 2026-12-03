@@ -10,6 +10,16 @@ public interface InventoryProductRepository extends JpaRepository<InventoryProdu
 
     Optional<InventoryProduct> findByIdAndCompanyId(UUID id, UUID companyId);
 
+    @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select product from InventoryProduct product
+             where product.id = :id
+               and product.company.id = :companyId
+            """)
+    Optional<InventoryProduct> findLockedByIdAndCompanyId(
+            @Param("id") UUID id,
+            @Param("companyId") UUID companyId);
+
     @Query("""
             select product from InventoryProduct product
              where product.company.id = :companyId
