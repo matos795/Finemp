@@ -90,6 +90,9 @@ class AccountingMovementSearchHttpIntegrationTest {
         movement(cash, "OUT", AccountingMovementSide.DEBIT, "2026-04-01", "999.0000");
         movement(foreignAccount, "X1", AccountingMovementSide.DEBIT, "2026-03-10", "7.0000");
 
+        sourceAttributes(sourceA, cash, "1.1.01.001");
+        sourceAttributes(sourceA, revenue, "3.1.01.001");
+
         metadata(sourceA, "L2", "LOT-100", "DOC-200", "FI");
         metadata(sourceA, "L1", "LOT-101", "DOC-201", "FP");
         metadata(sourceB, "F1", "LOT-100", "DOC-B", "FI");
@@ -180,6 +183,20 @@ class AccountingMovementSearchHttpIntegrationTest {
     }
 
     @Test
+    void combinesMetadataFilterWithClassificationHierarchy() throws Exception {
+        mvc.perform(march().with(as(reader))
+                        .param("accountingSourceId", sourceA.getId().toString())
+                        .param("classificationPrefix", "3")
+                        .param("originCode", "FI"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].sourceEntryKey", contains("L2")))
+                .andExpect(jsonPath("$.items[*].side", contains("CREDIT")))
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.totals.debit").value("0.0000"))
+                .andExpect(jsonPath("$.totals.credit").value("100.0001"));
+    }
+
+    @Test
     void metadataIdentityIncludesSourceAndUnfilteredMovementsWithoutMetadataRemainVisible() throws Exception {
         // Mesma sourceEntryKey de L1 em outra fonte, mas sem metadado: não pode herdar LOT-101 da sourceA.
         movement(branchCash, "L1", AccountingMovementSide.DEBIT, "2026-03-12", "25.0000");
@@ -240,6 +257,27 @@ class AccountingMovementSearchHttpIntegrationTest {
     private void movement(AccountingAccount account, String entry, AccountingMovementSide side, String date, String amount) {
         movements.saveAndFlush(new AccountingMovement(account, entry, side, LocalDate.parse(date), new BigDecimal(amount),
                 "Synthetic history " + entry));
+    }
+
+    private void sourceAttributes(
+            AccountingSource source,
+            AccountingAccount account,
+            String classificationCode) {
+        jdbc.update("""
+                insert into accounting_account_source_attributes (
+                    id, accounting_source_id, source_account_id, classification_code,
+                    account_type, calculation_type, balance_nature, balance_control, show_in_balance_sheet
+                ) values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                UUID.randomUUID(),
+                source.getId(),
+                account.getExternalAccountId(),
+                classificationCode,
+                "2",
+                "1",
+                "1",
+                "1",
+                "S");
     }
 
     private void metadata(
