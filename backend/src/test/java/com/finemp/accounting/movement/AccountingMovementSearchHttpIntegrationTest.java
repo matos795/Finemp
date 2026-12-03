@@ -33,6 +33,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -54,6 +55,7 @@ class AccountingMovementSearchHttpIntegrationTest {
     @Autowired private AccountingAccountRepository accounts;
     @Autowired private AccountingMovementRepository movements;
     @Autowired private CompanyAccessGrantRepository grants;
+    @Autowired private JdbcTemplate jdbc;
 
     private Company company;
     private Company otherCompany;
@@ -62,6 +64,7 @@ class AccountingMovementSearchHttpIntegrationTest {
     private AccountingSource foreignSource;
     private AccountingAccount cash;
     private AccountingAccount revenue;
+    private AccountingAccount branchCash;
     private AccountingAccount foreignAccount;
     private UserAccount reader;
 
@@ -75,7 +78,7 @@ class AccountingMovementSearchHttpIntegrationTest {
 
         cash = accounts.saveAndFlush(new AccountingAccount(sourceA, "10", "1.1.01.001", "Caixa"));
         revenue = accounts.saveAndFlush(new AccountingAccount(sourceA, "30", "3.1.01.001", "Receita"));
-        AccountingAccount branchCash = accounts.saveAndFlush(new AccountingAccount(sourceB, "10", "1.1.01.001", "Caixa filial"));
+        branchCash = accounts.saveAndFlush(new AccountingAccount(sourceB, "10", "1.1.01.001", "Caixa filial"));
         foreignAccount = accounts.saveAndFlush(new AccountingAccount(foreignSource, "10", "1.1.01.001", "Caixa estrangeiro"));
 
         // Mesma data em várias linhas: a ordem precisa de desempate determinístico.
@@ -86,6 +89,11 @@ class AccountingMovementSearchHttpIntegrationTest {
         movement(branchCash, "F1", AccountingMovementSide.DEBIT, "2026-03-05", "50.0000");
         movement(cash, "OUT", AccountingMovementSide.DEBIT, "2026-04-01", "999.0000");
         movement(foreignAccount, "X1", AccountingMovementSide.DEBIT, "2026-03-10", "7.0000");
+
+        metadata(sourceA, "L2", "LOT-100", "DOC-200", "FI");
+        metadata(sourceA, "L1", "LOT-101", "DOC-201", "FP");
+        metadata(sourceB, "F1", "LOT-100", "DOC-B", "FI");
+        metadata(foreignSource, "X1", "LOT-100", "DOC-X", "FI");
 
         reader = users.saveAndFlush(new UserAccount("Synthetic Ledger Reader", UUID.randomUUID() + "@example.invalid", "hash"));
         grant(reader, company, CompanyPermission.ACCOUNTING_MOVEMENT_VIEW);
@@ -145,6 +153,59 @@ class AccountingMovementSearchHttpIntegrationTest {
     }
 
     @Test
+    void filtersPersistedMetadataBeforePagingAndTotals() throws Exception {
+        mvc.perform(march().with(as(reader)).param("batchCode", "LOT-100").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.totalItems").value(3))
+                .andExpect(jsonPath("$.totalPages").value(3))
+                .andExpect(jsonPath("$.totals.debit").value("150.0001"))
+                .andExpect(jsonPath("$.totals.credit").value("100.0001"));
+
+        mvc.perform(march().with(as(reader)).param("documentNumber", "DOC-200"))
+                .andExpect(jsonPath("$.items[*].sourceEntryKey", contains("L2", "L2")))
+                .andExpect(jsonPath("$.totals.debit").value("100.0001"))
+                .andExpect(jsonPath("$.totals.credit").value("100.0001"));
+
+        mvc.perform(march().with(as(reader)).param("originCode", "FI"))
+                .andExpect(jsonPath("$.totalItems").value(3));
+
+        mvc.perform(march().with(as(reader))
+                        .param("batchCode", "LOT-100")
+                        .param("documentNumber", "DOC-200")
+                        .param("originCode", "FI")
+                        .param("accountingSourceId", sourceA.getId().toString()))
+                .andExpect(jsonPath("$.items[*].sourceEntryKey", contains("L2", "L2")))
+                .andExpect(jsonPath("$.totalItems").value(2));
+    }
+
+    @Test
+    void metadataIdentityIncludesSourceAndUnfilteredMovementsWithoutMetadataRemainVisible() throws Exception {
+        // Mesma sourceEntryKey de L1 em outra fonte, mas sem metadado: não pode herdar LOT-101 da sourceA.
+        movement(branchCash, "L1", AccountingMovementSide.DEBIT, "2026-03-12", "25.0000");
+
+        mvc.perform(march().with(as(reader)).param("batchCode", "LOT-101"))
+                .andExpect(jsonPath("$.items[*].sourceEntryKey", contains("L1", "L1")))
+                .andExpect(jsonPath("$.totalItems").value(2))
+                .andExpect(jsonPath("$.totals.debit").value("0.1000"))
+                .andExpect(jsonPath("$.totals.credit").value("0.1000"));
+
+        mvc.perform(march().with(as(reader)))
+                .andExpect(jsonPath("$.totalItems").value(6))
+                .andExpect(jsonPath("$.totals.debit").value("175.1001"));
+    }
+
+    @Test
+    void blankMetadataFilterIsAbsentAndOversizedFilterIsRejected() throws Exception {
+        mvc.perform(march().with(as(reader)).param("batchCode", "   "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(5));
+
+        mvc.perform(march().with(as(reader)).param("documentNumber", "x".repeat(256)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void foreignSourceOrAccountNeverLeaks() throws Exception {
         mvc.perform(march().with(as(reader)).param("accountingSourceId", foreignSource.getId().toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(0)))
@@ -179,6 +240,25 @@ class AccountingMovementSearchHttpIntegrationTest {
     private void movement(AccountingAccount account, String entry, AccountingMovementSide side, String date, String amount) {
         movements.saveAndFlush(new AccountingMovement(account, entry, side, LocalDate.parse(date), new BigDecimal(amount),
                 "Synthetic history " + entry));
+    }
+
+    private void metadata(
+            AccountingSource source,
+            String sourceEntryKey,
+            String batchCode,
+            String documentNumber,
+            String originCode) {
+        jdbc.update("""
+                insert into accounting_entry_source_metadata (
+                    id, accounting_source_id, source_entry_key, batch_code, document_number, origin_code
+                ) values (?, ?, ?, ?, ?, ?)
+                """,
+                UUID.randomUUID(),
+                source.getId(),
+                sourceEntryKey,
+                batchCode,
+                documentNumber,
+                originCode);
     }
 
     private void grant(UserAccount account, Company target, CompanyPermission permission) {
