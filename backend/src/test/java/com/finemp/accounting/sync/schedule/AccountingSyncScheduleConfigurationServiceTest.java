@@ -73,7 +73,9 @@ class AccountingSyncScheduleConfigurationServiceTest {
                 new AccountingSyncScheduleRequest(true, "20:00", "America/Sao_Paulo", null)))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verifyNoInteractions(schedules);
+        verify(schedules).findLockedByAccountingSourceId(sourceId);
+        verify(schedules, never()).saveAndFlush(any(AccountingSyncSchedule.class));
+        verify(schedules, never()).flush();
     }
 
     @Test
