@@ -14,7 +14,7 @@ public class SyncRun {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "accounting_source_id", nullable = false, updatable = false)
     private AccountingSource accountingSource;
-    @Column(name = "requested_by_user_id", nullable = false, updatable = false) private UUID requestedByUserId;
+    @Column(name = "requested_by_user_id", updatable = false) private UUID requestedByUserId;
     @Column(name = "idempotency_key", nullable = false, updatable = false) private UUID idempotencyKey;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30, updatable = false) private SyncRunMode mode;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30) private SyncRunStatus status;
