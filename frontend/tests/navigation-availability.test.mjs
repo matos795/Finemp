@@ -206,10 +206,11 @@ test("availability batch routes are published with their real permission boundar
   )
 })
 
-test("imported accounting accounts are no longer published in the company sidebar", () => {
+test("Contabilidade now opens the accounting area while legacy movements route stays available", () => {
   assert.equal(findNavigationByPath(navigationModules, "/accounting-accounts"), null)
+  assert.equal(findNavigationByPath(navigationModules, "/accounting-movements"), null)
   assert.equal(
-    findNavigationByPath(navigationModules, "/accounting-movements").item.id,
+    findNavigationByPath(navigationModules, "/contabilidade/central-de-fechamento/qualidade/plano-de-contas").item.id,
     "ctb",
   )
 
