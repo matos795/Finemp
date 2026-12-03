@@ -38,7 +38,15 @@ function CashYearTooltip({
     if (!point) return null
 
     return (
-        <div className="chart-tooltip">
+        <div
+            style={{
+                background: "var(--fd)",
+                border: "1px solid var(--bd)",
+                borderRadius: 8,
+                color: "var(--tx)",
+                padding: "8px 10px",
+            }}
+        >
             <b>{label}</b>
             <div>Entradas: {formatExactCurrency(point.realIncome)}</div>
             <div>Saídas: {formatExactCurrency(point.realExpense)}</div>
@@ -53,14 +61,10 @@ export function DashboardCashYearChart({
 
     return (
         <div className="panel">
-            <div className="panel-head">
-                <div>
-                    <h2>Entradas × saídas — {cashYear.year}</h2>
-                    <div className="help">
-                        Valores realizados mensais do snapshot financeiro.
-                    </div>
-                </div>
-            </div>
+            <h2>Entradas × saídas — {cashYear.year}</h2>
+            <p className="help">
+                Valores realizados mensais do snapshot financeiro.
+            </p>
 
             <div
                 role="img"
@@ -72,9 +76,13 @@ export function DashboardCashYearChart({
                         data={data}
                         margin={{ top: 12, right: 12, left: 0, bottom: 0 }}
                     >
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                        <XAxis dataKey="label" />
-                        <YAxis tickFormatter={compactMoneyTick} width={64} />
+                        <CartesianGrid stroke="var(--bd)" strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="label" stroke="var(--mut)" />
+                        <YAxis
+                            tickFormatter={compactMoneyTick}
+                            stroke="var(--mut)"
+                            width={64}
+                        />
                         <Tooltip content={CashYearTooltip} />
                         <Legend />
                         <Bar
