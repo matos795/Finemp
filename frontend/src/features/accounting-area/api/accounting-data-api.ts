@@ -96,6 +96,20 @@ export function listDreCatalog() {
     return apiRequest<DreCatalogEntry[]>("/api/dre-classifications")
 }
 
+export function createDreClassification(
+    companyId: string,
+    values: {
+        dreClassification: string
+        dreOpenClassification: string
+        ebitdaClassification: string
+    },
+) {
+    return apiRequest<DreCatalogEntry>(`${companyPath(companyId)}/dre-classifications`, {
+        method: "POST",
+        body: JSON.stringify(values),
+    })
+}
+
 export function classifyImportedAccount(companyId: string, accountId: string, classificationId: string) {
     return apiRequest<void>(
         `${companyPath(companyId)}/accounting-accounts/${encodeURIComponent(accountId)}/classification`,
