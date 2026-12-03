@@ -47,6 +47,24 @@ class SyncRunTest {
         var running = run(); running.start(now);
         assertThatThrownBy(() -> running.cancel(now)).isInstanceOf(IllegalStateException.class);
     }
+    @Test void manualRequestStillRequiresARealUserButScheduledRequestDoesNot() {
+        var source = new AccountingSource(
+                new Company("Synthetic", "20202020000120"),
+                AccountingSourceType.QUESTOR,
+                "synthetic",
+                true);
+
+        assertThatThrownBy(() -> new SyncRun(
+                source, null, UUID.randomUUID(), SyncRunMode.INITIAL, start, end, now))
+                .isInstanceOf(NullPointerException.class);
+
+        var scheduled = SyncRun.scheduled(
+                source, UUID.randomUUID(), SyncRunMode.INCREMENTAL, start, end, now);
+
+        assertThat(scheduled.getRequestedByUserId()).isNull();
+        assertThat(scheduled.getStatus()).isEqualTo(SyncRunStatus.REQUESTED);
+    }
+
     @Test void shouldRejectTimeTravelAndCompareIdempotentRequestSemantics() {
         var run = run();
         assertThatThrownBy(() -> run.start(now.minusSeconds(1))).isInstanceOf(IllegalArgumentException.class);
