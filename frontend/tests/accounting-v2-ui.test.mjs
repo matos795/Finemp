@@ -388,3 +388,27 @@ test("De-Para creates a missing DRE catalog entry through the Company-scoped API
   assert.match(depara, /setSelected\(created\.id\)/)
   assert.doesNotMatch(depara, /const .*DRE.*= \[/)
 })
+
+
+test("Pré-fechamento uses official base diagnostics instead of a fake alerts placeholder", () => {
+  const page = read("features/accounting-area/pages/cfpre-screen.tsx")
+  const panel = read("features/accounting-area/components/preclose-base-issues-panel.tsx")
+
+  assert.match(page, /PreCloseBaseIssuesPanel/)
+  assert.doesNotMatch(page, /SoonPanel title="Alertas e recomendações"/)
+
+  for (const check of [
+    "dreChecks",
+    "accountsCheck",
+    "chartCheck",
+    "trialBalanceCheck",
+    "syncCheck",
+    "groupChecks",
+  ]) {
+    assert.match(panel, new RegExp(check))
+  }
+
+  assert.match(panel, /não declara o mês pronto para fechar/i)
+  assert.match(panel, /Nenhuma pendência entre as verificações disponíveis/)
+  assert.doesNotMatch(panel, /média dos 6|linearidade|Ativo = Passivo|tolerância R\$/i)
+})
