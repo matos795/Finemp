@@ -6,6 +6,7 @@ import { useAccountingContext } from "../accounting-context"
 import { cancelSyncRun, listSourceSyncRuns } from "../api/accounting-area-api"
 import { SourcePicker } from "../components/source-picker"
 import { SyncRunDetailModal } from "../components/sync-run-detail-modal"
+import { SyncSchedulePanel } from "../components/sync-schedule-panel"
 import { useCompanySyncStatus, useSessionUserId } from "../hooks/use-accounting-area-queries"
 import type { AccountingScreen } from "../lib/accounting-screens"
 import { formatDay, formatInstant } from "../lib/accounting-v2"
@@ -50,6 +51,7 @@ export function SyncHistoryScreen(props: SyncHistoryScreenProps) {
     const options = syncSourceOptions(status.data?.items ?? [])
     const [chosenSource, setChosenSource] = useState<string | null>(null)
     const sourceId = options.find((option) => option.id === chosenSource)?.id ?? options[0]?.id ?? null
+    const selectedSource = status.data?.items.find((source) => source.accountingSourceId === sourceId) ?? null
     const [statusFilter, setStatusFilter] = useState<SyncRunStatus | null>(null)
     const [page, setPage] = useState(0)
     const [detail, setDetail] = useState<SyncRunItem | null>(null)
@@ -210,6 +212,10 @@ export function SyncHistoryScreen(props: SyncHistoryScreenProps) {
     return (
         <section id="p-ctbsync" className="grid" style={{ gap: 18 }} data-handoff="C2.9">
             <ScreenHeader {...props} />
+
+            {sourceId && selectedSource && canSync && (
+                <SyncSchedulePanel sourceId={sourceId} sourceActive={selectedSource.active} />
+            )}
 
             <div className="panel">
                 <div className="toolbar">
