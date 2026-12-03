@@ -206,11 +206,10 @@ test("availability batch routes are published with their real permission boundar
   )
 })
 
-test("Contabilidade now opens the accounting area while legacy movements route stays available", () => {
+test("company accounting readers keep the legacy movements route in static navigation", () => {
   assert.equal(findNavigationByPath(navigationModules, "/accounting-accounts"), null)
-  assert.equal(findNavigationByPath(navigationModules, "/accounting-movements"), null)
   assert.equal(
-    findNavigationByPath(navigationModules, "/contabilidade/central-de-fechamento/qualidade/plano-de-contas").item.id,
+    findNavigationByPath(navigationModules, "/accounting-movements").item.id,
     "ctb",
   )
 
@@ -397,4 +396,17 @@ test("CRM is published as four screens for VIEW or MANAGE", () => {
       "ajuda:faq,tutor",
     ],
   )
+})
+
+
+test("firm members are routed from the sidebar into the Accounting Area without removing the legacy route", () => {
+  const sidebar = readFileSync(
+    new URL("../src/components/layout/app-sidebar.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(sidebar, /canEnterAccountingArea\(organizationAccess\.data\)/)
+  assert.match(sidebar, /item\.id === "ctb" && accountingAreaAvailable/)
+  assert.match(sidebar, /\/contabilidade\/central-de-fechamento\/qualidade\/plano-de-contas/)
+  assert.equal(findNavigationByPath(navigationModules, "/accounting-movements").item.id, "ctb")
 })
