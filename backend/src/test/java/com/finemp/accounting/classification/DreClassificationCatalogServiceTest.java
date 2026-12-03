@@ -124,7 +124,7 @@ class DreClassificationCatalogServiceTest {
 
         service.update(actor, company, classificationId,
                 new DreClassificationUpdateRequest(
-                        "RESULTADO", "RECEITAS OPERACIONAIS", "SERVICOS", 0));
+                        "RESULTADO", "RECEITAS OPERACIONAIS", "SERVICOS", 0L));
 
         assertThat(link.getDreOpenClassification()).isEqualTo("RECEITAS OPERACIONAIS");
         verify(classificationLinks).flush();
