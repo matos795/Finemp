@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Panel } from "../../../components/finemp/panel"
 import { QueryError } from "../../../components/finemp/query-error"
 import {
@@ -9,7 +9,18 @@ import {
 } from "../../../lib/formatters/decimal"
 import { todayIso } from "../../../lib/formatters/local-date"
 import { useCompanyAccess } from "../../companies/company-access-context"
-import { getWorkingCapitalCycle } from "../api/reports-api"
+import { ApiError } from "../../../lib/api/api-client"
+import {
+    getWorkingCapitalCycle,
+    getWorkingCapitalSettings,
+    updateWorkingCapitalSettings,
+} from "../api/reports-api"
+import {
+    buildInventoryDaysUpdate,
+    inventoryDaysSourceLabel,
+    parseInventoryDaysInput,
+} from "../lib/working-capital-settings"
+import type { WorkingCapitalSettings } from "../types/working-capital-cycle.types"
 
 const decimalPattern = /^\d+(?:[.,]\d{1,2})?$/
 
@@ -83,12 +94,12 @@ function CompanyWorkingCapitalCycle() {
                     </div>
 
                     <div className="f">
-                        <label htmlFor="cycleInventoryDays">PME manual (dias)</label>
+                        <label htmlFor="cycleInventoryDays">Simular PME (dias)</label>
                         <input
                             id="cycleInventoryDays"
                             inputMode="decimal"
                             maxLength={7}
-                            placeholder="Opcional"
+                            placeholder="Usa o PME da empresa"
                             value={inventoryDays}
                             onChange={(event) => setInventoryDays(event.target.value)}
                         />
@@ -106,10 +117,12 @@ function CompanyWorkingCapitalCycle() {
                 ) : null}
 
                 <p className="help">
-                    O PME ainda não é lido do módulo de Estoque. Nesta entrega ele é
-                    apenas um parâmetro da consulta e não é salvo.
+                    Sem simulação, o cálculo usa o PME configurado para a empresa. A
+                    simulação vale só para esta consulta e não altera a configuração.
                 </p>
             </Panel>
+
+            {companyId ? <CompanyInventoryDays companyId={companyId} /> : null}
 
             {report.isError ? (
                 <QueryError
@@ -146,7 +159,7 @@ function CompanyWorkingCapitalCycle() {
                         <MetricCard
                             label="PME"
                             value={formatDays(data.inventoryDays)}
-                            sub="Parâmetro manual desta consulta"
+                            sub={inventoryDaysSourceLabel(data.inventoryDaysSource)}
                         />
                         <MetricCard
                             label="Ciclo operacional"
@@ -199,6 +212,133 @@ function CompanyWorkingCapitalCycle() {
                 </>
             ) : null}
         </>
+    )
+}
+
+function CompanyInventoryDays({ companyId }: { companyId: string }) {
+    const { hasPermission } = useCompanyAccess()
+    const canManage = hasPermission("FINANCIAL_ENTRY_MANAGE")
+    const settings = useQuery({
+        queryKey: ["working-capital-settings", companyId] as const,
+        queryFn: () => getWorkingCapitalSettings(companyId),
+        retry: false,
+    })
+
+    if (settings.isError) {
+        return (
+            <QueryError
+                error={settings.error}
+                messages={{
+                    403: "Você não tem acesso à configuração de capital de giro desta empresa.",
+                }}
+                fallback="Não foi possível carregar o PME da empresa."
+                onRetry={() => settings.refetch()}
+            />
+        )
+    }
+    if (!settings.data) {
+        return <div className="empty">Carregando PME da empresa…</div>
+    }
+    return (
+        <InventoryDaysForm
+            key={`${settings.data.version ?? "new"}`}
+            companyId={companyId}
+            settings={settings.data}
+            canManage={canManage}
+        />
+    )
+}
+
+function InventoryDaysForm({
+    companyId,
+    settings,
+    canManage,
+}: {
+    companyId: string
+    settings: WorkingCapitalSettings
+    canManage: boolean
+}) {
+    const queryClient = useQueryClient()
+    const [draft, setDraft] = useState(
+        settings.inventoryDays === null ? "" : String(settings.inventoryDays),
+    )
+    const parsed = parseInventoryDaysInput(draft)
+    const changed = parsed.ok && parsed.value !== settings.inventoryDays
+
+    const save = useMutation({
+        mutationFn: (inventoryDays: number | null) =>
+            updateWorkingCapitalSettings(
+                companyId,
+                buildInventoryDaysUpdate(settings, inventoryDays),
+            ),
+        onSuccess: (saved) => {
+            queryClient.setQueryData(["working-capital-settings", companyId], saved)
+            void queryClient.invalidateQueries({
+                queryKey: ["working-capital-cycle", companyId],
+            })
+        },
+    })
+
+    const saveError = save.error instanceof ApiError
+        ? save.error.code === "STALE_VERSION"
+            ? "O PME foi alterado por outra pessoa. Recarregue a página para ver o valor atual."
+            : save.error.status === 403
+                ? "Você não tem permissão para alterar o PME desta empresa."
+                : save.error.status === 400
+                    ? "Informe um número inteiro de 0 a 3650 dias."
+                    : "Não foi possível salvar o PME."
+        : save.error
+            ? "Não foi possível salvar o PME."
+            : null
+
+    return (
+        <Panel
+            title="PME da empresa"
+            help="Prazo médio de estocagem usado pelo ciclo financeiro e, depois, pelo Capital de giro. Deixe vazio enquanto não houver um valor definido; 0 significa empresa sem estoque."
+        >
+            {canManage ? (
+                <form
+                    className="filters"
+                    onSubmit={(event) => {
+                        event.preventDefault()
+                        if (parsed.ok && changed) save.mutate(parsed.value)
+                    }}
+                >
+                    <div className="f">
+                        <label htmlFor="companyInventoryDays">
+                            Prazo médio de estocagem (dias)
+                        </label>
+                        <input
+                            id="companyInventoryDays"
+                            inputMode="numeric"
+                            maxLength={4}
+                            placeholder="Não configurado"
+                            value={draft}
+                            onChange={(event) => setDraft(event.target.value)}
+                        />
+                    </div>
+                    <div className="f">
+                        <button
+                            type="submit"
+                            className="btn"
+                            disabled={!parsed.ok || !changed || save.isPending}
+                        >
+                            {save.isPending ? "Salvando…" : "Salvar PME"}
+                        </button>
+                    </div>
+                </form>
+            ) : (
+                <p>
+                    {settings.inventoryDays === null
+                        ? "PME não configurado para esta empresa."
+                        : `PME configurado: ${settings.inventoryDays} dia(s).`}
+                </p>
+            )}
+            {canManage && !parsed.ok ? (
+                <div className="alert e">Informe um número inteiro de 0 a 3650 dias.</div>
+            ) : null}
+            {saveError ? <div className="alert e">{saveError}</div> : null}
+        </Panel>
     )
 }
 

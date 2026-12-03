@@ -12,7 +12,11 @@ import type { MonthlyCashFlowQuery, MonthlyCashFlowStatement } from "../types/ca
 import type { CashVsDreReport } from "../types/cash-vs-dre.types.ts"
 import type { ConsistencyDiagnosticsReport } from "../types/consistency-diagnostics.types.ts"
 import type { ReceivedPaymentsBasis, ReceivedPaymentsByMethodReport } from "../types/received-payments.types.ts"
-import type { WorkingCapitalCycleReport } from "../types/working-capital-cycle.types.ts"
+import type {
+    WorkingCapitalCycleReport,
+    WorkingCapitalSettings,
+    WorkingCapitalSettingsUpdate,
+} from "../types/working-capital-cycle.types.ts"
 import type {
     DailyCashTotals,
     MonthlyCashCategoryTotalsPage,
@@ -280,6 +284,27 @@ export async function getWorkingCapitalCycle(
     return apiRequest<WorkingCapitalCycleReport>(
         `${reportsPath(companyId)}/working-capital-cycle?${params}`,
         { cache: "no-store" },
+    )
+}
+
+/** `GET …/financial-reports/working-capital-settings` — PME e estoque informado da empresa (#697). */
+export async function getWorkingCapitalSettings(
+    companyId: string,
+): Promise<WorkingCapitalSettings> {
+    return apiRequest<WorkingCapitalSettings>(
+        `${reportsPath(companyId)}/working-capital-settings`,
+        { cache: "no-store" },
+    )
+}
+
+/** `PUT …/financial-reports/working-capital-settings` — substitui a configuração com versão otimista. */
+export async function updateWorkingCapitalSettings(
+    companyId: string,
+    values: WorkingCapitalSettingsUpdate,
+): Promise<WorkingCapitalSettings> {
+    return apiRequest<WorkingCapitalSettings>(
+        `${reportsPath(companyId)}/working-capital-settings`,
+        { method: "PUT", body: JSON.stringify(values) },
     )
 }
 
