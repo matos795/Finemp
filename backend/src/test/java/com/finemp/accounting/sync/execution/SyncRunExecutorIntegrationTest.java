@@ -137,6 +137,28 @@ class SyncRunExecutorIntegrationTest {
         assertThat(lifecycle.failIfCurrent(claim, SyncFailureCode.PUBLICATION_FAILED)).isEqualTo(SyncFailureDisposition.STALE);
         assertThat(run().getFailureCode()).isEqualTo(SyncFailureCode.READ_FAILED);
     }
+    @Test void shouldExecuteExplicitSystemRequestWithoutInventingAUserPermission() {
+        control.cancel(actor, sourceId, runId);
+        jdbc.update("DELETE FROM company_access_grant_permissions WHERE company_access_grant_id = ?", grantId);
+
+        var source = sources.findById(sourceId).orElseThrow();
+        var scheduled = SyncRun.scheduled(
+                source,
+                UUID.randomUUID(),
+                SyncRunMode.INITIAL,
+                LocalDate.of(2026, 7, 1),
+                LocalDate.of(2026, 7, 31),
+                now);
+        runs.saveAndFlush(scheduled);
+        events.saveAndFlush(new SyncRunEvent(scheduled, SyncRunActorType.SYSTEM, null, now));
+        runId = scheduled.getId();
+
+        assertThat(executor.execute(runId)).isEqualTo(SyncExecutionOutcome.PUBLISHED);
+        assertThat(run().getStatus()).isEqualTo(SyncRunStatus.SUCCEEDED);
+        assertThat(run().isSystemRequested()).isTrue();
+        assertThat(run().getRequestedByUserId()).isNull();
+    }
+
     @Test void shouldFailClosedForRevokedRequesterAndInactiveSource() {
         jdbc.update("DELETE FROM company_access_grant_permissions WHERE company_access_grant_id = ?", grantId);
         assertThat(executor.execute(runId)).isEqualTo(SyncExecutionOutcome.NOT_CLAIMED);
