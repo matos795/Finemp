@@ -13,7 +13,7 @@ import { accountingQueryKey } from "../lib/query-keys"
 const DEFAULT_TIME = "20:00"
 const DEFAULT_ZONE = "America/Sao_Paulo"
 
-function scheduleMessage(status: number | null) {
+function scheduleMessage(status: number | null | undefined) {
     if (status === 403) return "Sem permissão para configurar a sincronização programada."
     if (status === 409) return "A configuração mudou em outra sessão. Recarregue e tente novamente."
 
