@@ -25,8 +25,13 @@ public class EntryCommandJournal {
         return result;
     }
     void append(UUID actor,String fingerprint,FinancialEntryCommandReceipt receipt,Long beforeVersion,FinancialEntryValues before,FinancialEntryValues after) {
+        append(actor,fingerprint,receipt,beforeVersion,before,null,after,null);
+    }
+    /** Com a forma efetiva da baixa (#717) antes/depois, para o evento registrar a baixa completa. */
+    void append(UUID actor,String fingerprint,FinancialEntryCommandReceipt receipt,Long beforeVersion,FinancialEntryValues before,String beforeMethod,
+            FinancialEntryValues after,String afterMethod) {
         keys.claim(receipt.companyId(),actor,receipt.commandId(),EntryCommandKeyRegistry.Kind.INDIVIDUAL);
-        appendEvent(actor,receipt,beforeVersion,before,after);
+        appendEvent(actor,receipt,beforeVersion,before,beforeMethod,after,afterMethod);
         writeReceipt(actor,fingerprint,receipt);
     }
     void appendDeletion(UUID actor,String fingerprint,FinancialEntryCommandReceipt receipt,List<DeletedState> states) {
@@ -48,12 +53,16 @@ public class EntryCommandJournal {
                 receipt.deletedEntries().isEmpty()?null:json.writeValueAsString(receipt.deletedEntries()));
     }
     void appendEvent(UUID actor,FinancialEntryCommandReceipt receipt,Long beforeVersion,FinancialEntryValues before,FinancialEntryValues after) {
+        appendEvent(actor,receipt,beforeVersion,before,null,after,null);
+    }
+    private void appendEvent(UUID actor,FinancialEntryCommandReceipt receipt,Long beforeVersion,FinancialEntryValues before,String beforeMethod,
+            FinancialEntryValues after,String afterMethod) {
         var now=Timestamp.from(Instant.now());
         jdbc.update("""
                 INSERT INTO financial_entry_events(id,company_id,actor_id,command_id,entry_id,action,before_version,after_version,before_state,after_state,occurred_at)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?)
                 """,UUID.randomUUID(),receipt.companyId(),actor,receipt.commandId(),receipt.entryId(),receipt.action().name(),beforeVersion,after==null?null:receipt.version(),
-                before==null?null:state(before),state(after),now);
+                before==null?null:state(before,beforeMethod),state(after,afterMethod),now);
     }
     private FinancialEntryCommandReceipt receipt(UUID company,UUID command,UUID entry,EntryCommandAction action,long version,String deleted) {
         if(deleted==null)return new FinancialEntryCommandReceipt(company,command,entry,action,version);
@@ -69,7 +78,7 @@ public class EntryCommandJournal {
         }catch(RuntimeException invalid) {throw new IllegalStateException("Recibo persistido de exclusão inválido.");}
     }
     record DeletedState(UUID entryId,long version,FinancialEntryValues values) { }
-    private String state(FinancialEntryValues values) {
+    private String state(FinancialEntryValues values,String settlementPaymentMethod) {
         if(values==null)return null;
         // Persist canonical strings; never rely on locale, binary amounts, or date-module defaults.
         var state=new TreeMap<String,String>();
@@ -80,6 +89,8 @@ public class EntryCommandJournal {
         state.put("bankAccountId",text(values.bankAccountId()));state.put("categoryId",text(values.categoryId()));state.put("partnerId",text(values.partnerId()));
         state.put("resultCenterId",text(values.resultCenterId()));state.put("costBehaviorOverride",text(values.costBehaviorOverride()));
         state.put("paymentMethod",values.paymentMethod());state.put("documentNumber",values.documentNumber());state.put("notes",values.notes());
+        // #717: só o nome da forma efetiva, e apenas quando a baixa a registrou.
+        if(settlementPaymentMethod!=null)state.put("settlementPaymentMethod",settlementPaymentMethod);
         return json.writeValueAsString(state);
     }
     private String text(Object value) {return value==null?null:value.toString();}

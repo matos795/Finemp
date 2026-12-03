@@ -42,9 +42,10 @@ public class StatementReconciliationCommandService {
                 List.of(target.match()),linked?Set.of(entry):Set.of());
         if(candidates.isEmpty())throw conflict(StatementActionConflictException.Reason.NOT_A_CANDIDATE);
         long entryVersion=target.version();
+        // O extrato não traz forma de pagamento homologada: a baixa feita pela conciliação fica sem forma efetiva (#717).
         if(target.paymentDate()==null) {
             var settled=settlements.settle(actor,company,sub(command,"settle"),entry,expectedEntryVersion,
-                    new EntrySettlementData(source.date(),source.amount().abs(),source.bank()));
+                    new EntrySettlementData(source.date(),source.amount().abs(),source.bank(),null));
             entryVersion=settled.version();
         } else {
             periods.requireOpen(company,Set.of(YearMonth.from(target.paymentDate())));
@@ -63,7 +64,7 @@ public class StatementReconciliationCommandService {
                 source.bank(),data.categoryId(),data.partnerId(),data.resultCenterId(),data.costBehaviorOverride(),data.paymentMethod(),data.documentNumber(),data.notes());
         var created=entryCommands.create(actor,company,sub(command,"create"),canonical);
         var settled=settlements.settle(actor,company,sub(command,"settle"),created.entryId(),created.version(),
-                new EntrySettlementData(source.date(),source.amount().abs(),source.bank()));
+                new EntrySettlementData(source.date(),source.amount().abs(),source.bank(),null));
         return finish(actor,company,command,fingerprint,source,created.entryId(),settled.version());
     }
 

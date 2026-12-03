@@ -48,9 +48,12 @@ public class EntrySettlementCommandService {
         var after=action==EntryCommandAction.SETTLED?EntrySettlement.settle(before,data):EntrySettlement.reverse(before);
         transactions.requirePaymentPeriodsOpen(company,before,after);
         transactions.requireLinkedStatementPeriodsOpen(company,java.util.List.of(entry));
-        row.replace(after,actor);entries.flush();
+        String beforeMethod=row.getSettlementPaymentMethod();
+        // Baixa grava a forma efetiva informada nela; estorno a remove (replace sem pagamento). A forma planejada não muda.
+        if(action==EntryCommandAction.SETTLED)row.settle(after,data.settlementPaymentMethod(),actor);else row.replace(after,actor);
+        entries.flush();
         var receipt=new FinancialEntryCommandReceipt(company,command,entry,action,row.getVersion());
-        journal.append(actor,fingerprint,receipt,beforeVersion,before,row.getValues());return receipt;
+        journal.append(actor,fingerprint,receipt,beforeVersion,before,beforeMethod,row.getValues(),row.getSettlementPaymentMethod());return receipt;
     }
     private void requireManage(UUID actor,UUID company) {
         if(actor==null || company==null || !permissions.hasFreshPermission(actor,company,CompanyPermission.FINANCIAL_ENTRY_MANAGE))throw new OrganizationAccessDeniedException();

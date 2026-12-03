@@ -22,6 +22,10 @@ final class EntrySettlementFingerprint {
                 if(value==null)out.writeInt(-1);
                 else {var encoded=value.toString().getBytes(StandardCharsets.UTF_8);out.writeInt(encoded.length);out.write(encoded);}
             }
+            // #717: a forma efetiva entra só quando informada, para comandos sem ela manterem a impressão digital anterior.
+            if(data!=null && data.settlementPaymentMethod()!=null) {
+                var encoded=("settlementPaymentMethod="+data.settlementPaymentMethod()).getBytes(StandardCharsets.UTF_8);out.writeInt(encoded.length);out.write(encoded);
+            }
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()));
         }catch(IOException|NoSuchAlgorithmException unavailable) {throw new IllegalStateException("Fingerprint financeiro indisponível.");}
     }

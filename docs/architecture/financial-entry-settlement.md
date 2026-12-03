@@ -33,3 +33,22 @@ Seis testes de transição RED→GREEN e oito de serviço, além de três de fin
 ## PRÓXIMO PASSO / PONTO ABERTO
 
 Anexos seguem #51; captura bruta/séries monetárias seguem #128. Transferências, exclusão e demais operações continuam na #39; este bloco não encerra a Issue principal.
+
+
+## Forma efetiva da baixa (#717, decisão B da #714)
+
+- `FinancialEntryValues.paymentMethod` é a **forma planejada** do lançamento e nunca é alterada pela baixa.
+- A **forma efetiva** fica em `financial_entries.settlement_payment_method` (V69), campo do estado de baixa do `FinancialEntry`, fora de `FinancialEntryValues`:
+  - a baixa grava (`values.settlementPaymentMethod` opcional no comando);
+  - o estorno limpa;
+  - criação e edição nunca escrevem;
+  - edição que remove a data de pagamento também limpa.
+- O CHECK impede forma efetiva sem pagamento.
+- Ausente, `null` ou vazio significa **não informada**: o valor fica NULL e nunca é copiado da forma planejada.
+- **Baixas anteriores à V69** permanecem NULL (desconhecidas). Isso vale também para as baixas feitas pela **conciliação de extrato**, cujo movimento bancário não traz forma homologada.
+- **Eventos (`financial_entry_events`):** o estado inclui `settlementPaymentMethod` apenas quando registrado. Assim, o estorno guarda no "antes" a forma desfeita, e a nova baixa grava a sua.
+- **Idempotência:** a impressão digital do comando só incorpora a forma quando ela é informada. Comandos sem forma mantêm o hash anterior.
+- **Relatório `GET …/financial-reports/received-by-method?basis=RECEIVED|OPEN`:**
+  - `RECEIVED` (padrão) agrupa pela forma efetiva, pela data de pagamento e pelo valor efetivo;
+  - `OPEN` agrupa títulos em aberto pela forma planejada, pelo vencimento e pelo valor nominal;
+  - forma ausente vem como `paymentMethod: null`, e a apresentação mostra "Não informado".
