@@ -18,6 +18,8 @@ import com.finemp.access.CostCenterScope;
 import com.finemp.access.UserAccount;
 import com.finemp.access.UserAccountRepository;
 import com.finemp.accounting.classification.AccountingAccountClassificationService;
+import com.finemp.accounting.classification.DreClassificationCatalogService;
+import com.finemp.accounting.classification.DreClassificationResponse;
 import com.finemp.accounting.source.AccountingSource;
 import com.finemp.accounting.source.AccountingSourceRepository;
 import com.finemp.accounting.source.AccountingSourceType;
@@ -51,6 +53,7 @@ class AccountingMutationPermissionHttpIntegrationTest {
     @MockitoBean private QuestorAccountingImportService imports;
     @MockitoBean private QuestorAccountingReader reader;
     @MockitoBean private AccountingAccountClassificationService classifications;
+    @MockitoBean private DreClassificationCatalogService dreCatalog;
 
     @Test
     void shouldRequireAuthenticationEvenWithCsrf() throws Exception {
@@ -68,7 +71,7 @@ class AccountingMutationPermissionHttpIntegrationTest {
 
         sync(actor, source.getId(), 403);
         classify(actor, company.getId(), UUID.randomUUID(), UUID.randomUUID(), 403);
-        verifyNoInteractions(imports, reader, classifications);
+        verifyNoInteractions(imports, reader, classifications, dreCatalog);
     }
 
     @Test
@@ -85,12 +88,17 @@ class AccountingMutationPermissionHttpIntegrationTest {
         sync(actor, foreign.getId(), 403);
         sync(actor, UUID.randomUUID(), 403);
         classify(actor, company.getId(), accountId, classificationId, 204);
+        UUID dreId = UUID.randomUUID();
+        when(dreCatalog.createOrGet(eq(actor.getId()), eq(company.getId()), any()))
+                .thenReturn(new DreClassificationResponse(dreId, "RESULTADO", "RECEITAS", "SERVICOS"));
+        createDreClassification(actor, company.getId(), 200);
         mvc.perform(post("/api/accounting-sources/{id}/questor-import", source.getId())
                         .with(user(new UserAccountPrincipal(actor)))
                         .param("startDate", "2026-07-01").param("endDate", "2026-07-31"))
                 .andExpect(status().isForbidden());
         verify(imports).importMovements(source.getId(), LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
         verify(classifications).classifyAccount(company.getId(), accountId, classificationId);
+        verify(dreCatalog).createOrGet(eq(actor.getId()), eq(company.getId()), any());
         verifyNoInteractions(reader);
     }
 
@@ -122,6 +130,13 @@ class AccountingMutationPermissionHttpIntegrationTest {
         mvc.perform(post("/api/accounting-sources/{id}/questor-import", sourceId)
                         .with(user(new UserAccountPrincipal(actor))).with(csrf())
                         .param("startDate", "2026-07-01").param("endDate", "2026-07-31"))
+                .andExpect(status().is(expected));
+    }
+
+    private void createDreClassification(UserAccount actor, UUID companyId, int expected) throws Exception {
+        mvc.perform(post("/api/companies/{companyId}/dre-classifications", companyId)
+                        .with(user(new UserAccountPrincipal(actor))).with(csrf()).contentType(APPLICATION_JSON)
+                        .content("{\"dreClassification\":\"RESULTADO\",\"dreOpenClassification\":\"RECEITAS\",\"ebitdaClassification\":\"SERVICOS\"}"))
                 .andExpect(status().is(expected));
     }
 
