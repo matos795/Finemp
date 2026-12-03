@@ -214,7 +214,10 @@ test("no primary action is a button without a handler", () => {
 test("navigation keeps the accounting flow together and legacy routes alive", () => {
   const quality = accountingModules[0].subgroups.find((subgroup) => subgroup.label === "Qualidade da base")
   const ids = quality.screens.map((screen) => screen.id)
-  assert.equal(ids.indexOf("depara"), ids.indexOf("plano") + 1)
+  assert.deepEqual(
+    ids.slice(ids.indexOf("plano"), ids.indexOf("depara") + 1),
+    ["plano", "dreestr", "depara"],
+  )
 
   const base = accountingModules[0].subgroups.find((subgroup) => subgroup.label === "Base contábil importada")
   assert.deepEqual(base.screens.map((screen) => screen.id), ["ctbmov", "ctbtot", "ctbbal", "ctbimp", "ctbsync"])
