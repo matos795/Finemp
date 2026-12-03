@@ -51,6 +51,10 @@ public class AccountingAccountClassificationService {
                 .findById(dreClassificationId)
                 .orElseThrow(() -> new DreClassificationNotFoundException(
                         dreClassificationId));
+        if (!dreClassification.isActive()) {
+            throw new DreClassificationConflictException(
+                    DreClassificationConflictException.Reason.INACTIVE_CLASSIFICATION);
+        }
 
         classificationRepository
                 .findByAccountingAccountId(accountingAccountId)
