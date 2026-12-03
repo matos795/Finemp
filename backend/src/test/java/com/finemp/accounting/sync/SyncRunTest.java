@@ -62,6 +62,7 @@ class SyncRunTest {
                 source, UUID.randomUUID(), SyncRunMode.INCREMENTAL, start, end, now);
 
         assertThat(scheduled.getRequestedByUserId()).isNull();
+        assertThat(scheduled.getRequestActorType()).isEqualTo(SyncRunActorType.SYSTEM);
         assertThat(scheduled.getStatus()).isEqualTo(SyncRunStatus.REQUESTED);
     }
 
