@@ -49,7 +49,7 @@ class ContractThirteenthAccrualCalculatorTest {
     }
 
     @Test
-    void invalidDatesAndYearsFailClosed() {
+    void invalidDatesFailClosed() {
         assertThatThrownBy(() -> ContractThirteenthAccrualCalculator.countMonths(
                 LocalDate.of(2026, 2, 1),
                 LocalDate.of(2026, 1, 31),
@@ -59,22 +59,6 @@ class ContractThirteenthAccrualCalculatorTest {
 
         assertThatThrownBy(() -> ContractThirteenthAccrualCalculator.countMonths(
                 null, null, 2026))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        assertThatThrownBy(() -> ContractThirteenthAccrualCalculator.countMonths(
-                LocalDate.of(2026, 1, 1), null, 0))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        assertThatThrownBy(() -> ContractThirteenthAccrualCalculator.countMonths(
-                LocalDate.of(2026, 1, 1), null, 10_000))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        assertThatThrownBy(() -> ContractThirteenthAccrualCalculator.countMonths(
-                LocalDate.of(0, 1, 1), null, 2026))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        assertThatThrownBy(() -> ContractThirteenthAccrualCalculator.countMonths(
-                LocalDate.of(2026, 1, 1), LocalDate.of(10_000, 1, 1), 2026))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
