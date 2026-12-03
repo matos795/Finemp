@@ -13,6 +13,8 @@ import {
 } from "../src/features/accounting-area/lib/sync-history.ts"
 import {
   cancelSyncRun,
+  getSourceSyncSchedule,
+  saveSourceSyncSchedule,
   listSourceSyncRuns,
   listSyncRunAttempts,
   listSyncRunEvents,
@@ -146,4 +148,64 @@ test("history refreshes when the source's latest run changes, whatever screen re
   assert.match(page, /latestRunSignature/)
   assert.match(page, /queryKey: accountingQueryKey\(userId, "sync-runs", companyId, sourceId, latestRunSignature/)
   assert.match(page, /previousQuery\?\.queryKey\[4\] === sourceId \? previous : undefined/)
+})
+
+
+test("scheduled sync client reads and writes the source-scoped configuration with optimistic version", async () => {
+  const calls = []
+  globalThis.fetch = async (path, init = {}) => {
+    if (path === "/api/auth/csrf") {
+      return Response.json({ headerName: "X-CSRF-TOKEN", token: "csrf-token" })
+    }
+
+    calls.push({ path, method: init.method ?? "GET", body: init.body })
+    return Response.json({
+      accountingSourceId: "s1",
+      configured: true,
+      enabled: true,
+      localTime: "20:00",
+      zoneId: "America/Sao_Paulo",
+      windowStrategy: "CURRENT_MONTH_TO_TODAY",
+      nextRunAt: "2026-12-03T23:00:00Z",
+      lastEnqueuedAt: null,
+      version: 3,
+    })
+  }
+
+  await getSourceSyncSchedule("s1")
+  await saveSourceSyncSchedule("s1", {
+    enabled: true,
+    localTime: "20:00",
+    zoneId: "America/Sao_Paulo",
+    expectedVersion: 3,
+  })
+
+  assert.equal(calls[0].path, "/api/accounting-sources/s1/sync-schedule")
+  assert.equal(calls[0].method, "GET")
+  assert.equal(calls[1].path, "/api/accounting-sources/s1/sync-schedule")
+  assert.equal(calls[1].method, "PUT")
+  assert.deepEqual(JSON.parse(calls[1].body), {
+    enabled: true,
+    localTime: "20:00",
+    zoneId: "America/Sao_Paulo",
+    expectedVersion: 3,
+  })
+})
+
+test("sync history publishes schedule controls without replacing manual synchronization", () => {
+  const page = read("features/accounting-area/pages/sync-history-screen.tsx")
+  const panel = read("features/accounting-area/components/sync-schedule-panel.tsx")
+  const manual = read("features/accounting-area/components/sources-sync-panel.tsx")
+
+  assert.match(page, /SyncSchedulePanel/)
+  assert.match(panel, /Sincronização programada/)
+  assert.match(panel, /Do primeiro dia do mês até hoje/)
+  assert.match(panel, /getSourceSyncSchedule/)
+  assert.match(panel, /saveSourceSyncSchedule/)
+  assert.match(panel, /expectedVersion: schedule\.data\?\.version \?\? null/)
+  assert.match(panel, /A sincronização manual continua disponível/)
+  assert.doesNotMatch(panel, /new Date\([^)]*startDate|setDate\(|getDate\(/)
+
+  assert.match(manual, /requestSourceSync/)
+  assert.match(manual, /Sincronizar período/)
 })
