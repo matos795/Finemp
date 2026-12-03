@@ -98,7 +98,8 @@ export function searchImportedAccounts(
 export function listDreCatalog(companyId: string, active: boolean | null = true) {
     const params = new URLSearchParams()
     if (active !== null) params.set("active", String(active))
-    const suffix = params.size ? `?${params}` : ""
+    const query = params.toString()
+    const suffix = query ? `?${query}` : ""
     return apiRequest<DreCatalogEntry[]>(`${companyPath(companyId)}/dre-classifications${suffix}`)
 }
 
