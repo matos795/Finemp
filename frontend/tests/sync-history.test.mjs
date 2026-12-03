@@ -198,11 +198,13 @@ test("sync history publishes schedule controls without replacing manual synchron
   const manual = read("features/accounting-area/components/sources-sync-panel.tsx")
 
   assert.match(page, /SyncSchedulePanel/)
+  assert.match(page, /<SyncSchedulePanel key=\{sourceId\}/)
   assert.match(panel, /Sincronização programada/)
   assert.match(panel, /Do primeiro dia do mês até hoje/)
   assert.match(panel, /getSourceSyncSchedule/)
   assert.match(panel, /saveSourceSyncSchedule/)
-  assert.match(panel, /expectedVersion: schedule\.data\?\.version \?\? null/)
+  assert.match(panel, /accountingQueryKey\(userId, "sync-schedule", submitted\.sourceId\)/)
+  assert.match(panel, /expectedVersion: current\.version/)
   assert.match(panel, /A sincronização manual continua disponível/)
   assert.doesNotMatch(panel, /new Date\([^)]*startDate|setDate\(|getDate\(/)
 
