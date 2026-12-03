@@ -242,7 +242,7 @@ class InventoryAdjustmentSecurityHttpIntegrationTest {
     }
 
     private static String extractId(String body) {
-        var matcher = java.util.regex.Pattern.compile("\\"id\\"\\s*:\\s*\\"([^\\"]+)\\"").matcher(body);
+        var matcher = java.util.regex.Pattern.compile("\\\"id\\\"\\\\s*:\\s*\\\"([^\\\"]+)\\\"").matcher(body);
         assertThat(matcher.find()).isTrue();
         return matcher.group(1);
     }
