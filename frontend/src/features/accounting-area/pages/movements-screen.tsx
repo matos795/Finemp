@@ -409,41 +409,30 @@ export function MovementsScreen(props: MovementsScreenProps) {
                     </div>
                     <div className="f">
                         <label htmlFor="movement-origin">Origem</label>
+                        <input
+                            key={`origin-${metadataFilters.originCode}`}
+                            id="movement-origin"
+                            type="text"
+                            maxLength={255}
+                            list={catalog.data?.availability === "AVAILABLE" ? "movement-origin-options" : undefined}
+                            defaultValue={metadataFilters.originCode}
+                            onBlur={(event) =>
+                                changeMetadataFilters({ ...metadataFilters, originCode: event.currentTarget.value })
+                            }
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") event.currentTarget.blur()
+                            }}
+                            placeholder="Código exato"
+                        />
                         {catalog.data?.availability === "AVAILABLE" ? (
-                            <select
-                                id="movement-origin"
-                                value={metadataFilters.originCode}
-                                onChange={(event) =>
-                                    changeMetadataFilters({ ...metadataFilters, originCode: event.target.value })
-                                }
-                            >
-                                <option value="">Todas</option>
-                                {metadataFilters.originCode &&
-                                !catalog.data.items.some((entry) => entry.originCode === metadataFilters.originCode) ? (
-                                    <option value={metadataFilters.originCode}>{metadataFilters.originCode}</option>
-                                ) : null}
+                            <datalist id="movement-origin-options">
                                 {catalog.data.items.map((entry) => (
                                     <option key={entry.originCode} value={entry.originCode}>
-                                        {entry.originCode} · {entry.description}
+                                        {entry.description}
                                     </option>
                                 ))}
-                            </select>
-                        ) : (
-                            <input
-                                key={`origin-${metadataFilters.originCode}`}
-                                id="movement-origin"
-                                type="text"
-                                maxLength={255}
-                                defaultValue={metadataFilters.originCode}
-                                onBlur={(event) =>
-                                    changeMetadataFilters({ ...metadataFilters, originCode: event.currentTarget.value })
-                                }
-                                onKeyDown={(event) => {
-                                    if (event.key === "Enter") event.currentTarget.blur()
-                                }}
-                                placeholder="Código exato"
-                            />
-                        )}
+                            </datalist>
+                        ) : null}
                     </div>
                 </div>
 
