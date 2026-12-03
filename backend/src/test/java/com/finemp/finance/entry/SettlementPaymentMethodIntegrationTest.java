@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(TestcontainersConfiguration.class)
 class SettlementPaymentMethodIntegrationTest {
     @Autowired EntrySettlementCommandService settlements;@Autowired FinancialEntryCommandService creator;@Autowired FinancialEntryRepository entries;
-    @Autowired ReceivedPaymentsByMethodService report;
+    @Autowired ReceivedPaymentsByMethodService report;@Autowired EntryDeletionCommandService deletions;
     @Autowired CompanyRepository companies;@Autowired UserAccountRepository users;@Autowired CompanyAccessGrantRepository grants;
     @Autowired BankAccountRepository banks;@Autowired FinancialCategoryRepository categories;@Autowired JdbcTemplate jdbc;@Autowired MockMvc mvc;
 
@@ -140,6 +140,14 @@ class SettlementPaymentMethodIntegrationTest {
         var row=entries.findById(id).orElseThrow();
         assertThat(row.getValues().paymentMethod()).isEqualTo("Transferência");
         assertThat(row.getSettlementPaymentMethod()).isEqualTo("Pix");
+    }
+
+    @Test void deletingAPaidEntryKeepsItsEffectiveMethodInTheDeletionAudit() {
+        var id=income("Boleto","100.00");
+        var settled=settle(id,0,"100.00","Pix");
+        deletions.delete(manager.getId(),owner.getId(),UUID.randomUUID(),id,settled.version());
+        assertThat(jdbc.queryForObject("SELECT before_state::jsonb->>'settlementPaymentMethod' FROM financial_entry_events WHERE entry_id=? AND action='DELETED'",String.class,id)).isEqualTo("Pix");
+        assertThat(jdbc.queryForObject("SELECT before_state::jsonb->>'paymentMethod' FROM financial_entry_events WHERE entry_id=? AND action='DELETED'",String.class,id)).isEqualTo("Boleto");
     }
 
     @Test void databaseRejectsAnEffectiveMethodWithoutPayment() {

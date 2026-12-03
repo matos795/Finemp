@@ -40,7 +40,8 @@ public class EntryCommandJournal {
         for(int index=0;index<states.size();index++) {
             var state=states.get(index);var result=receipt.deletedEntries().get(index);
             if(!state.entryId().equals(result.entryId()) || state.version()!=result.version() || state.values()==null)throw new IllegalArgumentException("Resultado de exclusão inválido.");
-            appendEvent(actor,new FinancialEntryCommandReceipt(receipt.companyId(),receipt.commandId(),state.entryId(),EntryCommandAction.DELETED,state.version()),state.version(),state.values(),null);
+            appendEvent(actor,new FinancialEntryCommandReceipt(receipt.companyId(),receipt.commandId(),state.entryId(),EntryCommandAction.DELETED,state.version()),state.version(),
+                    state.values(),state.settlementPaymentMethod(),null,null);
         }
         writeReceipt(actor,fingerprint,receipt);
     }
@@ -77,7 +78,10 @@ public class EntryCommandJournal {
             return new FinancialEntryCommandReceipt(company,command,entry,action,version,items);
         }catch(RuntimeException invalid) {throw new IllegalStateException("Recibo persistido de exclusão inválido.");}
     }
-    record DeletedState(UUID entryId,long version,FinancialEntryValues values) { }
+    /** Estado excluído completo, inclusive a forma efetiva da baixa (#717) quando existia. */
+    record DeletedState(UUID entryId,long version,FinancialEntryValues values,String settlementPaymentMethod) {
+        DeletedState(UUID entryId,long version,FinancialEntryValues values) {this(entryId,version,values,null);}
+    }
     private String state(FinancialEntryValues values,String settlementPaymentMethod) {
         if(values==null)return null;
         // Persist canonical strings; never rely on locale, binary amounts, or date-module defaults.

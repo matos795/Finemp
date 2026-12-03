@@ -42,7 +42,7 @@ public class EntryDeletionCommandService {
         for(var target:targets) {
             var current=entries.findByIdAndCompanyId(target.entryId(),company).orElseThrow(()->new SaasResourceNotFoundException("Lançamento financeiro"));
             if(current.getVersion()!=target.version())throw new FinancialEntryCommandConflictException(FinancialEntryCommandConflictException.Reason.STALE_VERSION);
-            rows.add(current);states.add(new EntryCommandJournal.DeletedState(target.entryId(),target.version(),current.getValues()));
+            rows.add(current);states.add(new EntryCommandJournal.DeletedState(target.entryId(),target.version(),current.getValues(),current.getSettlementPaymentMethod()));
             results.add(new FinancialEntryCommandReceipt.DeletedEntry(target.entryId(),target.version()));
         }
         var receipt=new FinancialEntryCommandReceipt(company,command,entry,EntryCommandAction.DELETED,version,results);
