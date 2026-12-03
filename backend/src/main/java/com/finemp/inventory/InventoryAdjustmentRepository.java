@@ -36,8 +36,8 @@ public interface InventoryAdjustmentRepository extends JpaRepository<InventoryAd
             select adjustment from InventoryAdjustment adjustment
              where adjustment.company.id = :companyId
                and (:productId is null or adjustment.product.id = :productId)
-               and (:fromDate is null or adjustment.adjustmentDate >= :fromDate)
-               and (:toDate is null or adjustment.adjustmentDate <= :toDate)
+               and (cast(:fromDate as date) is null or adjustment.adjustmentDate >= :fromDate)
+               and (cast(:toDate as date) is null or adjustment.adjustmentDate <= :toDate)
             """)
     Page<InventoryAdjustment> search(
             @Param("companyId") UUID companyId,
