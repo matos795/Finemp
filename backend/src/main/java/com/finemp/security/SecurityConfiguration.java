@@ -190,6 +190,7 @@ public class SecurityConfiguration {
                                                                 "/api/companies/{companyId}/financial-reports/cash-vs-dre",
                                                                 "/api/companies/{companyId}/financial-reports/working-capital-cycle",
                                                                 "/api/companies/{companyId}/financial-reports/working-capital-settings",
+                                                                "/api/companies/{companyId}/financial-reports/working-capital",
                                                                 "/api/companies/{companyId}/financial-reports/diagnostics")
                                                 .authenticated()
 
