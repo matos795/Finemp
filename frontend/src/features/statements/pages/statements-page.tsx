@@ -199,10 +199,11 @@ function StatementsCompanyPage() {
     const counts =
         useStatementItemCounts(companyId, bankId, period)
 
-    // Conciliar/ignorar tira o item de "Pendentes"; voltar para pendente tira de "Ignorados" (#670).
+    // Conciliar/ignorar tira o item de "Pendentes"; voltar para pendente tira de "Ignorados" (#670)
+    // e desconciliar tira de "Conciliados" (#698).
     function handleStatementResolved() {
         if (
-            (status === "PENDING" || status === "IGNORED") &&
+            (status === "PENDING" || status === "IGNORED" || status === "RECONCILED") &&
             page > 0 &&
             items.data?.items.length === 1
         ) {
