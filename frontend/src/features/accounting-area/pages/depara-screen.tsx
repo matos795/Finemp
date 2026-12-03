@@ -130,10 +130,21 @@ function ClassificationEditor({ account, catalog, saving, creating, onCancel, on
                                     </select>
                                 ) : catalog ? (
                                     <span className="alert w" style={{ display: "block", marginTop: 8 }}>
-                                        O catálogo DRE ainda está vazio. Crie a primeira classificação abaixo ou importe a classificação pelo Gestão/PlanoQ.
+                                        O catálogo DRE ainda está vazio. Crie a primeira classificação abaixo, abra Estrutura da DRE ou importe pelo Gestão/PlanoQ.
                                     </span>
                                 ) : (
                                     <span className="muted">Carregando catálogo…</span>
+                                )}
+
+                                {catalog && catalog.length === 0 && (
+                                    <button
+                                        type="button"
+                                        className="lnk"
+                                        style={{ marginTop: 8, marginRight: 12 }}
+                                        onClick={() => window.location.assign("/contabilidade/central-de-fechamento/qualidade/estrutura-dre")}
+                                    >
+                                        Abrir Estrutura da DRE
+                                    </button>
                                 )}
 
                                 {catalog && (
@@ -268,8 +279,8 @@ export function DeparaScreen() {
 
     const catalog = useQuery({
         queryKey: accountingQueryKey(userId, "dre-catalog"),
-        queryFn: listDreCatalog,
-        enabled: editing !== null,
+        queryFn: () => listDreCatalog(companyId as string, true),
+        enabled: editing !== null && companyId !== null,
         staleTime: 60_000,
         retry: false,
     })
