@@ -60,6 +60,10 @@ public class InventoryAdjustmentExceptionHandler {
                     HttpStatus.CONFLICT,
                     "O ajuste foi alterado. Consulte o estado atual.",
                     "INVENTORY_ADJUSTMENT_STALE_VERSION");
+            case INACTIVE_PRODUCT -> problem(
+                    HttpStatus.CONFLICT,
+                    "Não é possível registrar novo ajuste em produto inativo.",
+                    "INVENTORY_ADJUSTMENT_INACTIVE_PRODUCT");
         };
     }
 
