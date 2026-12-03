@@ -23,12 +23,15 @@ public class WorkingCapitalCycleService {
 
     private final CompanyPermissionAuthorizationService permissions;
     private final NamedParameterJdbcTemplate jdbc;
+    private final WorkingCapitalSettingsService settings;
 
     public WorkingCapitalCycleService(
             CompanyPermissionAuthorizationService permissions,
-            NamedParameterJdbcTemplate jdbc) {
+            NamedParameterJdbcTemplate jdbc,
+            WorkingCapitalSettingsService settings) {
         this.permissions = permissions;
         this.jdbc = jdbc;
+        this.settings = settings;
     }
 
     public Report report(
@@ -39,6 +42,16 @@ public class WorkingCapitalCycleService {
             BigDecimal inventoryDays) {
         requireRead(actor, company);
         validate(from, to, inventoryDays);
+
+        // #697: o PME explícito da requisição prevalece; sem ele, usa o PME configurado da Company.
+        InventoryDaysSource source = InventoryDaysSource.REQUEST;
+        if (inventoryDays == null) {
+            var configured = settings.configured(company)
+                    .map(WorkingCapitalSettings::getInventoryDays)
+                    .orElse(null);
+            inventoryDays = configured == null ? null : BigDecimal.valueOf(configured);
+            source = configured == null ? InventoryDaysSource.NONE : InventoryDaysSource.SETTINGS;
+        }
 
         var params = new MapSqlParameterSource()
                 .addValue("company", company)
@@ -86,6 +99,7 @@ public class WorkingCapitalCycleService {
                 calculated.receivablesDays(),
                 calculated.payablesDays(),
                 calculated.inventoryDays(),
+                source,
                 calculated.operatingCycleDays(),
                 calculated.financialCycleDays(),
                 calculated.dailyRevenue(),
@@ -134,9 +148,13 @@ public class WorkingCapitalCycleService {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal receivablesDays,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal payablesDays,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal inventoryDays,
+            InventoryDaysSource inventoryDaysSource,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal operatingCycleDays,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal financialCycleDays,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal dailyRevenue,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal cycleWorkingCapital) {
     }
+
+    /** De onde veio o PME usado no cálculo: requisição, configuração da Company ou nenhum. */
+    public enum InventoryDaysSource { REQUEST, SETTINGS, NONE }
 }
