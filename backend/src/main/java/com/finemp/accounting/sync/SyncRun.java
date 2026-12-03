@@ -15,6 +15,9 @@ public class SyncRun {
     @JoinColumn(name = "accounting_source_id", nullable = false, updatable = false)
     private AccountingSource accountingSource;
     @Column(name = "requested_by_user_id", updatable = false) private UUID requestedByUserId;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "request_actor_type", nullable = false, length = 20, updatable = false)
+    private SyncRunActorType requestActorType;
     @Column(name = "idempotency_key", nullable = false, updatable = false) private UUID idempotencyKey;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30, updatable = false) private SyncRunMode mode;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30) private SyncRunStatus status;
@@ -39,6 +42,7 @@ public class SyncRun {
         accountingSource = Objects.requireNonNull(source);
         if (!systemRequested && actor == null) throw new NullPointerException("actor");
         requestedByUserId = actor;
+        requestActorType = systemRequested ? SyncRunActorType.SYSTEM : SyncRunActorType.USER;
         idempotencyKey = Objects.requireNonNull(key);
         this.mode = Objects.requireNonNull(mode);
         if (start == null || end == null || start.isAfter(end)) throw new IllegalArgumentException("Invalid sync period.");
@@ -99,6 +103,8 @@ public class SyncRun {
     public int getAttemptNumber() { return attemptNumber; }
     public AccountingSource getAccountingSource() { return accountingSource; }
     public UUID getRequestedByUserId() { return requestedByUserId; }
+    public SyncRunActorType getRequestActorType() { return requestActorType; }
+    public boolean isSystemRequested() { return requestActorType == SyncRunActorType.SYSTEM; }
     public UUID getIdempotencyKey() { return idempotencyKey; }
     public SyncRunMode getMode() { return mode; }
     public SyncRunStatus getStatus() { return status; }
