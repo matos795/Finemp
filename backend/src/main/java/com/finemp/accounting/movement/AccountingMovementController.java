@@ -42,9 +42,9 @@ public class AccountingMovementController {
             @RequestParam(required = false) UUID accountingSourceId,
             @RequestParam(required = false) UUID accountId,
             @RequestParam(required = false) String classificationPrefix,
-            @RequestParam(required = false) String batchCode,
-            @RequestParam(required = false) String documentNumber,
-            @RequestParam(required = false) String originCode,
+            @RequestParam(required = false) @jakarta.validation.constraints.Size(max = 255) String batchCode,
+            @RequestParam(required = false) @jakarta.validation.constraints.Size(max = 255) String documentNumber,
+            @RequestParam(required = false) @jakarta.validation.constraints.Size(max = 255) String originCode,
             @RequestParam(defaultValue = "0") @jakarta.validation.constraints.Min(0) int page,
             @RequestParam(defaultValue = "100") @jakarta.validation.constraints.Min(1)
             @jakarta.validation.constraints.Max(200) int size) {
