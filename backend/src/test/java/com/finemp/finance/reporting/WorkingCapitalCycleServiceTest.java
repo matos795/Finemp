@@ -20,7 +20,7 @@ class WorkingCapitalCycleServiceTest {
     private final NamedParameterJdbcTemplate jdbc =
             mock(NamedParameterJdbcTemplate.class);
     private final WorkingCapitalCycleService service =
-            new WorkingCapitalCycleService(permissions, jdbc);
+            new WorkingCapitalCycleService(permissions, jdbc, mock(WorkingCapitalSettingsService.class));
 
     private final UUID actor = UUID.randomUUID();
     private final UUID company = UUID.randomUUID();

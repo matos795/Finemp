@@ -43,6 +43,13 @@ public class AccessAuditRecorder {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    public UUID recordWorkingCapitalSettings(UUID actor,UUID company,UUID command,String before,String after,Set<? extends Enum<?>> permissions) {
+        if(before==null || after==null)throw new IllegalArgumentException("Estado da configuração de capital de giro ausente.");
+        var event=new AccessAuditEvent(AccessAuditAction.FINANCIAL_WORKING_CAPITAL_SETTINGS_UPDATED,actor,actor,null,company,clock.instant(),permissions);
+        event.resource("FINANCIAL_WORKING_CAPITAL_SETTINGS",company,command,before,after,null);entityManager.persist(event);return event.getId();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
     public UUID recordStatementImport(UUID actor,UUID company,UUID bank,UUID command,String after,Set<? extends Enum<?>> permissions) {
         if(after==null)throw new IllegalArgumentException("Estado de importação ausente.");
         var event=new AccessAuditEvent(AccessAuditAction.FINANCIAL_STATEMENT_IMPORTED,actor,actor,null,company,clock.instant(),permissions);

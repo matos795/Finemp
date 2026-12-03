@@ -189,8 +189,14 @@ public class SecurityConfiguration {
                                                                 "/api/companies/{companyId}/financial-reports/received-by-method",
                                                                 "/api/companies/{companyId}/financial-reports/cash-vs-dre",
                                                                 "/api/companies/{companyId}/financial-reports/working-capital-cycle",
+                                                                "/api/companies/{companyId}/financial-reports/working-capital-settings",
                                                                 "/api/companies/{companyId}/financial-reports/diagnostics")
                                                 .authenticated()
+
+                                                .requestMatchers(HttpMethod.PUT,
+                                                                "/api/companies/{companyId}/financial-reports/working-capital-settings")
+                                                .access(permissionAuthorizationManagerFactory.forFreshPermission(
+                                                                CompanyPermission.FINANCIAL_ENTRY_MANAGE))
 
                                                 .requestMatchers(HttpMethod.GET,
                                                                 "/api/companies/{companyId}/profile")
