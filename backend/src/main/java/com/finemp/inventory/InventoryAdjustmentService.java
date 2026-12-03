@@ -85,7 +85,7 @@ public class InventoryAdjustmentService {
                 resolved.reason(),
                 resolved.note()));
 
-        validateNonNegativeHistory(companyId, product.getId());
+        validateHistory(companyId, product.getId());
         return InventoryAdjustmentResponse.from(adjustment);
     }
 
@@ -127,7 +127,7 @@ public class InventoryAdjustmentService {
                 resolved.note());
         adjustments.flush();
 
-        validateNonNegativeHistory(companyId, product.getId());
+        validateHistory(companyId, product.getId());
         return InventoryAdjustmentResponse.from(adjustment);
     }
 
@@ -151,7 +151,7 @@ public class InventoryAdjustmentService {
 
         adjustments.delete(adjustment);
         adjustments.flush();
-        validateNonNegativeHistory(companyId, product.getId());
+        validateHistory(companyId, product.getId());
     }
 
     private ResolvedValues resolveValues(
@@ -241,9 +241,23 @@ public class InventoryAdjustmentService {
         return InventoryValuationCalculator.calculate(movements);
     }
 
-    private void validateNonNegativeHistory(UUID companyId, UUID productId) {
+    private void validateHistory(UUID companyId, UUID productId) {
+        List<InventoryAdjustment> history = adjustments.findHistory(companyId, productId);
         BigDecimal balance = BigDecimal.ZERO;
-        for (var item : adjustments.findHistory(companyId, productId)) {
+
+        for (var item : history) {
+            if (item.getType() == InventoryAdjustmentType.INBOUND && item.getUnitCost() == null) {
+                BigDecimal priorAverage = valuationBefore(
+                        history,
+                        null,
+                        item.getAdjustmentDate(),
+                        item.getMovementSequence()).averageUnitCost();
+                if (priorAverage.signum() <= 0) {
+                    throw new InventoryAdjustmentConflictException(
+                            InventoryAdjustmentConflictException.Reason.COST_HISTORY_INVALID);
+                }
+            }
+
             balance = balance.add(item.getQuantityDelta());
             if (balance.signum() < 0) {
                 throw new InventoryAdjustmentConflictException(
