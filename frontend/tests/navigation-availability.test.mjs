@@ -39,10 +39,10 @@ test("items without a published route are not shown", () => {
 test("modules left without available items disappear", () => {
   const moduleIds = visibleNavigation(navigationModules, () => true, () => true).map((module) => module.id)
 
-  for (const empty of ["grp", "est", "orc"]) {
+  for (const empty of ["grp", "orc"]) {
     assert.equal(moduleIds.includes(empty), false, empty)
   }
-  for (const published of ["fluxo", "rel", "div", "crm", "pes", "ctr", "pat", "cad", "ajuda", "dem"]) {
+  for (const published of ["fluxo", "rel", "div", "crm", "pes", "ctr", "est", "pat", "cad", "ajuda", "dem"]) {
     assert.equal(moduleIds.includes(published), true, published)
   }
 })
@@ -409,4 +409,26 @@ test("firm members are routed from the sidebar into the Accounting Area without 
   assert.match(sidebar, /item\.id === "ctb" && accountingAreaAvailable/)
   assert.match(sidebar, /\/contabilidade\/central-de-fechamento\/qualidade\/plano-de-contas/)
   assert.equal(findNavigationByPath(navigationModules, "/accounting-movements").item.id, "ctb")
+})
+
+
+test("Estoque publishes Produtos e saldos only for inventory permissions", () => {
+  assert.deepEqual(
+    ids(visibleNavigation(navigationModules, can("INVENTORY_VIEW"), none)),
+    ["est:estProd", "cad:empresas,cadEmp", "ajuda:faq,tutor"],
+  )
+
+  assert.deepEqual(
+    ids(visibleNavigation(navigationModules, can("INVENTORY_MANAGE"), none)),
+    ["est:estProd", "cad:empresas,cadEmp", "ajuda:faq,tutor"],
+  )
+
+  assert.equal(
+    visibleNavigation(navigationModules, none, none)
+      .flatMap((module) => module.items)
+      .some((item) => item.id === "estProd"),
+    false,
+  )
+
+  assert.equal(findNavigationByPath(navigationModules, "/inventory/products").item.id, "estProd")
 })
