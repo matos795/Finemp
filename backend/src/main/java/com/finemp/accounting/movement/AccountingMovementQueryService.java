@@ -120,31 +120,47 @@ public class AccountingMovementQueryService {
         AccountingMovementTotals totals;
 
         if (normalizedPrefix != null) {
-            result = accountingMovementRepository.searchByCompanySourceAndClassificationHierarchy(
-                    companyId,
-                    startDate,
-                    endDate,
-                    accountingSourceId,
-                    normalizedPrefix,
-                    metadataFilters.allBatchCodes(),
-                    metadataFilters.batchCode(),
-                    metadataFilters.allDocumentNumbers(),
-                    metadataFilters.documentNumber(),
-                    metadataFilters.allOriginCodes(),
-                    metadataFilters.originCode(),
-                    pageable);
-            totals = accountingMovementRepository.totalsByCompanySourceAndClassificationHierarchy(
-                    companyId,
-                    startDate,
-                    endDate,
-                    accountingSourceId,
-                    normalizedPrefix,
-                    metadataFilters.allBatchCodes(),
-                    metadataFilters.batchCode(),
-                    metadataFilters.allDocumentNumbers(),
-                    metadataFilters.documentNumber(),
-                    metadataFilters.allOriginCodes(),
-                    metadataFilters.originCode());
+            if (metadataFilters.none()) {
+                result = accountingMovementRepository.searchByCompanySourceAndClassificationHierarchy(
+                        companyId,
+                        startDate,
+                        endDate,
+                        accountingSourceId,
+                        normalizedPrefix,
+                        pageable);
+                totals = accountingMovementRepository.totalsByCompanySourceAndClassificationHierarchy(
+                        companyId,
+                        startDate,
+                        endDate,
+                        accountingSourceId,
+                        normalizedPrefix);
+            } else {
+                result = accountingMovementRepository.searchByCompanySourceAndClassificationHierarchy(
+                        companyId,
+                        startDate,
+                        endDate,
+                        accountingSourceId,
+                        normalizedPrefix,
+                        metadataFilters.allBatchCodes(),
+                        metadataFilters.batchCode(),
+                        metadataFilters.allDocumentNumbers(),
+                        metadataFilters.documentNumber(),
+                        metadataFilters.allOriginCodes(),
+                        metadataFilters.originCode(),
+                        pageable);
+                totals = accountingMovementRepository.totalsByCompanySourceAndClassificationHierarchy(
+                        companyId,
+                        startDate,
+                        endDate,
+                        accountingSourceId,
+                        normalizedPrefix,
+                        metadataFilters.allBatchCodes(),
+                        metadataFilters.batchCode(),
+                        metadataFilters.allDocumentNumbers(),
+                        metadataFilters.documentNumber(),
+                        metadataFilters.allOriginCodes(),
+                        metadataFilters.originCode());
+            }
         } else {
             UUID none = new UUID(0, 0);
             boolean allSources = accountingSourceId == null;
@@ -224,6 +240,10 @@ public class AccountingMovementQueryService {
             String documentNumber,
             boolean allOriginCodes,
             String originCode) {
+
+        private boolean none() {
+            return allBatchCodes && allDocumentNumbers && allOriginCodes;
+        }
 
         private static MetadataFilters of(String batchCode, String documentNumber, String originCode) {
             String batch = normalize(batchCode);
