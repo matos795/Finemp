@@ -1,5 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import {
   canSeeFinancialDashboard,
   dashboardMonthCash,
@@ -85,4 +86,22 @@ test("snapshot errors map to neutral messages, without zero values", () => {
   assert.match(describeDashboardError(new ApiError(404, "x")), /não está disponível neste ambiente/)
   assert.match(describeDashboardError(new ApiError(503, "x")), /Não foi possível carregar/)
   assert.match(describeDashboardError(new TypeError("offline")), /Não foi possível carregar/)
+})
+
+
+test("dashboard renders the three DRE margins directly from the backend snapshot", () => {
+  const page = readFileSync(
+    new URL("../src/features/dashboard/pages/dashboard-page.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(page, /Margem bruta/)
+  assert.match(page, /Margem EBITDA/)
+  assert.match(page, /Margem líquida/)
+  assert.match(page, /data\?\.indicators\.dre\?\.grossMargin/)
+  assert.match(page, /data\?\.indicators\.dre\?\.ebitdaMargin/)
+  assert.match(page, /data\?\.indicators\.dre\?\.netMargin/)
+  assert.doesNotMatch(page, /grossProfit\s*\//)
+  assert.doesNotMatch(page, /ebitda\s*\//)
+  assert.doesNotMatch(page, /netResult\s*\//)
 })

@@ -69,6 +69,9 @@ function DashboardCompanyPage() {
     const netResult = data?.operationalDre?.subtotals.netResult
     const cashMargin = formatIndicatorPercent(data?.indicators.cash.margin)
     const overdueRate = formatIndicatorPercent(data?.indicators.receivables.overdueRate)
+    const grossMargin = formatIndicatorPercent(data?.indicators.dre?.grossMargin)
+    const ebitdaMargin = formatIndicatorPercent(data?.indicators.dre?.ebitdaMargin)
+    const netMargin = formatIndicatorPercent(data?.indicators.dre?.netMargin)
 
     function openReport(path: string) {
         navigate(path)
@@ -213,6 +216,27 @@ function DashboardCompanyPage() {
                                     <div className="d">A receber vencido ÷ total a receber</div>
                                 </span>
                                 <b title={overdueRate ? undefined : "Indisponível: não há valores a receber"}>{overdueRate ?? "—"}</b>
+                            </li>
+                            <li>
+                                <span>
+                                    Margem bruta
+                                    <div className="d">Percentual calculado pela DRE operacional</div>
+                                </span>
+                                <b title={grossMargin ? undefined : "Indisponível: base da DRE operacional insuficiente"}>{grossMargin ?? "—"}</b>
+                            </li>
+                            <li>
+                                <span>
+                                    Margem EBITDA
+                                    <div className="d">Percentual calculado pela DRE operacional</div>
+                                </span>
+                                <b title={ebitdaMargin ? undefined : "Indisponível: base da DRE operacional insuficiente"}>{ebitdaMargin ?? "—"}</b>
+                            </li>
+                            <li>
+                                <span>
+                                    Margem líquida
+                                    <div className="d">Percentual calculado pela DRE operacional</div>
+                                </span>
+                                <b title={netMargin ? undefined : "Indisponível: base da DRE operacional insuficiente"}>{netMargin ?? "—"}</b>
                             </li>
                         </ul>
                     </div>
