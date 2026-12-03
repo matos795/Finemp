@@ -1,5 +1,6 @@
 package com.finemp.accounting.sync.schedule;
 
+import com.finemp.accounting.source.AccountingSourceRepository;
 import com.finemp.accounting.source.AccountingSourceType;
 import com.finemp.accounting.sync.*;
 import java.nio.charset.StandardCharsets;
@@ -15,14 +16,17 @@ public class AccountingSyncScheduleService {
     private final AccountingSyncScheduleRepository schedules;
     private final SyncRunRepository runs;
     private final SyncRunEventRepository events;
+    private final AccountingSourceRepository sources;
 
     public AccountingSyncScheduleService(
             AccountingSyncScheduleRepository schedules,
             SyncRunRepository runs,
-            SyncRunEventRepository events) {
+            SyncRunEventRepository events,
+            AccountingSourceRepository sources) {
         this.schedules = schedules;
         this.runs = runs;
         this.events = events;
+        this.sources = sources;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -36,8 +40,10 @@ public class AccountingSyncScheduleService {
             Instant dueAt = schedule.getNextRunAt();
             schedule.advanceAfter(dueAt, now);
 
-            var source = schedule.getAccountingSource();
-            if (!schedule.isEnabled()
+            var source = sources.findLockedForSyncById(schedule.getAccountingSource().getId())
+                    .orElse(null);
+            if (source == null
+                    || !schedule.isEnabled()
                     || !source.isActive()
                     || source.getType() != AccountingSourceType.QUESTOR) {
                 continue;
