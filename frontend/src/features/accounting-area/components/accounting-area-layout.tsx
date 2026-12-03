@@ -11,6 +11,7 @@ import { CfpreScreen } from "../pages/cfpre-screen"
 import { ChartScreen } from "../pages/chart-screen"
 import { DebitCreditTotalsScreen } from "../pages/debit-credit-totals-screen"
 import { DeparaScreen } from "../pages/depara-screen"
+import { DreStructureScreen } from "../pages/dre-structure-screen"
 import { DiagScreen } from "../pages/diag-screen"
 import { FileImportScreen } from "../pages/file-import-screen"
 import { MovementsScreen } from "../pages/movements-screen"
@@ -175,6 +176,8 @@ export function AccountingAreaLayout() {
                                 <main>
                                     {current.screen.id === "depara" ? (
                                         <DeparaScreen key={company?.companyId ?? "none"} />
+                                    ) : current.screen.id === "dreestr" ? (
+                                        <DreStructureScreen key={company?.companyId ?? "none"} />
                                     ) : current.screen.id === "plano" ? (
                                         <ChartScreen
                                             key={company?.companyId ?? "none"}
