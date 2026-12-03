@@ -33,6 +33,13 @@ test("metadata filters round-trip through the URL without dropping account/sourc
   assert.equal(next.get("lote"), "L-8")
   assert.equal(next.has("documento"), false)
   assert.equal(next.get("origem"), "FP")
+
+  const withInternalSpace = writeMovementMetadataFilters(new URLSearchParams(), {
+    batchCode: "",
+    documentNumber: " DOC 200 ",
+    originCode: "",
+  })
+  assert.equal(withInternalSpace.get("documento"), "DOC 200")
 })
 
 test("movement API sends metadata filters only when filled", async () => {
@@ -69,6 +76,9 @@ test("Movimentos exposes lote, documento and origem without calculating totals i
   assert.match(screen, /batchCode: metadataFilters\.batchCode/)
   assert.match(screen, /documentNumber: metadataFilters\.documentNumber/)
   assert.match(screen, /originCode: metadataFilters\.originCode/)
+  assert.match(screen, /defaultValue=\{metadataFilters\.batchCode\}/)
+  assert.match(screen, /defaultValue=\{metadataFilters\.documentNumber\}/)
+  assert.match(screen, /onBlur=/)
   assert.match(screen, /data\.totals\.debit/)
   assert.doesNotMatch(screen, /reduce\(/)
 })
