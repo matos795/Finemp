@@ -7,6 +7,8 @@ import {
 import { cn } from "cn"
 import type { PlatformPermission } from "../../features/auth/types/auth.types"
 import { useCompanyAccess } from "../../features/companies/company-access-context"
+import { useOrganizationAccess } from "../../features/accounting-area/hooks/use-accounting-area-queries"
+import { canEnterAccountingArea } from "../../features/accounting-area/lib/accounting-access"
 import { MenuIcon } from "./menu-icon"
 import {
     findNavigationByPath,
@@ -30,6 +32,8 @@ export function AppSidebar({
     onNavigate,
 }: AppSidebarProps) {
     const { user, hasPermission } = useCompanyAccess()
+    const organizationAccess = useOrganizationAccess()
+    const accountingAreaAvailable = organizationAccess.isSuccess && canEnterAccountingArea(organizationAccess.data)
 
     function hasPlatformPermission(
         permission: PlatformPermission,
@@ -84,7 +88,9 @@ export function AppSidebar({
                         >
                             {item.available ? (
                                 <NavLink
-                                    to={item.path}
+                                    to={item.id === "ctb" && accountingAreaAvailable
+                                        ? "/contabilidade/central-de-fechamento/qualidade/plano-de-contas"
+                                        : item.path}
                                     onClick={handleNavigate}
                                     className={({ isActive }) =>
                                         cn("mod-h unico", isActive && "on")
