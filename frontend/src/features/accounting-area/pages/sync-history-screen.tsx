@@ -214,7 +214,7 @@ export function SyncHistoryScreen(props: SyncHistoryScreenProps) {
             <ScreenHeader {...props} />
 
             {sourceId && selectedSource && canSync && (
-                <SyncSchedulePanel sourceId={sourceId} sourceActive={selectedSource.active} />
+                <SyncSchedulePanel key={sourceId} sourceId={sourceId} sourceActive={selectedSource.active} />
             )}
 
             <div className="panel">
