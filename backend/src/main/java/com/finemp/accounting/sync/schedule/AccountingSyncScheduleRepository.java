@@ -9,6 +9,13 @@ import org.springframework.data.repository.query.Param;
 
 public interface AccountingSyncScheduleRepository extends JpaRepository<AccountingSyncSchedule, UUID> {
 
+    java.util.Optional<AccountingSyncSchedule> findByAccountingSourceId(UUID accountingSourceId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select schedule from AccountingSyncSchedule schedule where schedule.accountingSource.id = :sourceId")
+    java.util.Optional<AccountingSyncSchedule> findLockedByAccountingSourceId(
+            @Param("sourceId") UUID sourceId);
+
     @Query(value = """
             select *
               from accounting_sync_schedules

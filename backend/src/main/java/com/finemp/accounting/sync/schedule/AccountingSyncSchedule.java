@@ -80,6 +80,18 @@ public class AccountingSyncSchedule {
         lastEnqueuedAt = Objects.requireNonNull(at);
     }
 
+    public void reconfigure(
+            boolean enabled,
+            LocalTime localTime,
+            ZoneId zoneId,
+            Instant nextRunAt) {
+        this.enabled = enabled;
+        this.localTime = Objects.requireNonNull(localTime);
+        this.zoneId = Objects.requireNonNull(zoneId).getId();
+        this.windowStrategy = AccountingSyncWindowStrategy.CURRENT_MONTH_TO_TODAY;
+        this.nextRunAt = Objects.requireNonNull(nextRunAt);
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
