@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +31,7 @@ class InventoryProductSecurityHttpIntegrationTest {
     @Autowired private UserAccountRepository users;
     @Autowired private CompanyRepository companies;
     @Autowired private CompanyAccessGrantRepository grants;
+    @Autowired private JdbcTemplate jdbc;
 
     @Test
     void viewerReadsButCannotCreateAndManagerCanCreate() throws Exception {
@@ -142,8 +144,9 @@ class InventoryProductSecurityHttpIntegrationTest {
                         .with(user(new UserAccountPrincipal(actor))))
                 .andExpect(status().isForbidden());
 
-        access.replaceAccess(CompanyAccessRole.CUSTOM, CostCenterScope.ALL, Set.of());
-        grants.saveAndFlush(access);
+        jdbc.update(
+                "DELETE FROM company_access_grant_permissions WHERE company_access_grant_id = ?",
+                access.getId());
 
         mvc.perform(post("/api/companies/{companyId}/inventory/products", owned.getId())
                         .with(user(new UserAccountPrincipal(actor))).with(csrf())
