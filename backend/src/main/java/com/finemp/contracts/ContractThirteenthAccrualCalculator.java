@@ -15,10 +15,6 @@ public final class ContractThirteenthAccrualCalculator {
 
     public static int countMonths(LocalDate startDate, LocalDate endDate, int year) {
         if (startDate == null
-                || !supported(startDate)
-                || endDate != null && !supported(endDate)
-                || year < 1
-                || year > 9999
                 || endDate != null && endDate.isBefore(startDate)) {
             throw new IllegalArgumentException("Período do 13º contratual inválido.");
         }
@@ -41,7 +37,4 @@ public final class ContractThirteenthAccrualCalculator {
         return Math.max(0, endMonth - startMonth + 1);
     }
 
-    private static boolean supported(LocalDate date) {
-        return date.getYear() >= 1 && date.getYear() <= 9999;
-    }
 }
