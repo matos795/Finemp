@@ -22,14 +22,8 @@ class EconomicIndexProviderContractTest {
 
     @Test
     void monthlyValueRequiresIdentityMonthAndExactDecimalButAcceptsZeroAndNegativeRates() {
-        var zero = new EconomicIndexMonthlyValue(
-                EconomicIndexType.IPCA,
-                YearMonth.of(2026, 1),
-                BigDecimal.ZERO);
-        var negative = new EconomicIndexMonthlyValue(
-                EconomicIndexType.IGP_M,
-                YearMonth.of(2026, 2),
-                new BigDecimal("-0.45"));
+        var zero = value(EconomicIndexType.IPCA, "2026-01", "0");
+        var negative = value(EconomicIndexType.IGP_M, "2026-02", "-0.45");
 
         assertThat(zero.percent()).isEqualByComparingTo("0");
         assertThat(negative.percent()).isEqualByComparingTo("-0.45");
@@ -47,42 +41,76 @@ class EconomicIndexProviderContractTest {
 
     @Test
     void requestRequiresAValidInclusiveRange() {
-        var request = new EconomicIndexProvider.Request(
-                EconomicIndexType.INPC,
-                YearMonth.of(2026, 1),
-                YearMonth.of(2026, 12));
+        var request = request(EconomicIndexType.INPC, "2026-01", "2026-12");
 
         assertThat(request.startInclusive()).isEqualTo(YearMonth.of(2026, 1));
         assertThat(request.endInclusive()).isEqualTo(YearMonth.of(2026, 12));
 
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new EconomicIndexProvider.Request(
-                        EconomicIndexType.INPC,
-                        YearMonth.of(2026, 12),
-                        YearMonth.of(2026, 1)));
+                .isThrownBy(() -> request(EconomicIndexType.INPC, "2026-12", "2026-01"));
     }
 
     @Test
     void missingMonthsRemainMissingInsteadOfBeingSynthesizedAsZero() {
-        EconomicIndexProvider provider = request -> List.of(
-                new EconomicIndexMonthlyValue(
-                        request.type(),
-                        request.startInclusive(),
-                        new BigDecimal("0.31")),
-                new EconomicIndexMonthlyValue(
-                        request.type(),
-                        request.endInclusive(),
-                        new BigDecimal("0.27")));
+        EconomicIndexProvider provider = request -> new EconomicIndexProvider.Response(
+                request,
+                List.of(
+                        new EconomicIndexMonthlyValue(
+                                request.type(),
+                                request.startInclusive(),
+                                new BigDecimal("0.31")),
+                        new EconomicIndexMonthlyValue(
+                                request.type(),
+                                request.endInclusive(),
+                                new BigDecimal("0.27"))));
 
-        var values = provider.read(new EconomicIndexProvider.Request(
+        var response = provider.read(request(
                 EconomicIndexType.IPCA,
-                YearMonth.of(2026, 1),
-                YearMonth.of(2026, 3)));
+                "2026-01",
+                "2026-03"));
 
-        assertThat(values).extracting(EconomicIndexMonthlyValue::month)
+        assertThat(response.values())
+                .extracting(EconomicIndexMonthlyValue::month)
                 .containsExactly(
                         YearMonth.of(2026, 1),
                         YearMonth.of(2026, 3));
+    }
+
+    @Test
+    void responseRejectsAnotherIndexOutsideMonthsAndDuplicateMonths() {
+        var request = request(EconomicIndexType.IPCA, "2026-01", "2026-03");
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new EconomicIndexProvider.Response(
+                        request,
+                        List.of(value(EconomicIndexType.IGP_M, "2026-01", "0.20"))));
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new EconomicIndexProvider.Response(
+                        request,
+                        List.of(value(EconomicIndexType.IPCA, "2025-12", "0.20"))));
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new EconomicIndexProvider.Response(
+                        request,
+                        List.of(
+                                value(EconomicIndexType.IPCA, "2026-02", "0.20"),
+                                value(EconomicIndexType.IPCA, "2026-02", "0.21"))));
+    }
+
+    @Test
+    void responseIsImmutableAtTheProviderBoundary() {
+        var mutable = new java.util.ArrayList<EconomicIndexMonthlyValue>();
+        mutable.add(value(EconomicIndexType.IPCA, "2026-01", "0.10"));
+
+        var response = new EconomicIndexProvider.Response(
+                request(EconomicIndexType.IPCA, "2026-01", "2026-02"),
+                mutable);
+        mutable.clear();
+
+        assertThat(response.values()).hasSize(1);
+        assertThatThrownBy(() -> response.values().clear())
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
@@ -93,5 +121,19 @@ class EconomicIndexProviderContractTest {
 
         assertThat(EconomicIndexProvider.class.getName()).doesNotContain("Bcb", "Http", "Sgs");
         assertThat(EconomicIndexMonthlyValue.class.getName()).doesNotContain("Entity", "Jpa");
+    }
+
+    private static EconomicIndexProvider.Request request(
+            EconomicIndexType type,
+            String start,
+            String end) {
+        return new EconomicIndexProvider.Request(type, YearMonth.parse(start), YearMonth.parse(end));
+    }
+
+    private static EconomicIndexMonthlyValue value(
+            EconomicIndexType type,
+            String month,
+            String percent) {
+        return new EconomicIndexMonthlyValue(type, YearMonth.parse(month), new BigDecimal(percent));
     }
 }
