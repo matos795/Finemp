@@ -14,10 +14,12 @@ import org.junit.jupiter.api.Test;
 class DreClassificationCatalogServiceTest {
 
     private final DreClassificationRepository catalog = mock(DreClassificationRepository.class);
+    private final AccountingAccountClassificationRepository classificationLinks =
+            mock(AccountingAccountClassificationRepository.class);
     private final CompanyPermissionAuthorizationService permissions =
             mock(CompanyPermissionAuthorizationService.class);
     private final DreClassificationCatalogService service =
-            new DreClassificationCatalogService(catalog, permissions);
+            new DreClassificationCatalogService(catalog, classificationLinks, permissions);
 
     @Test
     void createsFirstGlobalClassificationWhenActorCanManageCompany() {
@@ -101,6 +103,32 @@ class DreClassificationCatalogServiceTest {
         verify(catalog, never()).insertIfAbsent(any(), anyString(), anyString(), anyString());
     }
 
+
+    @Test
+    void editingCatalogSynchronizesCopiedReportFieldsInExistingLinks() {
+        UUID actor = UUID.randomUUID();
+        UUID company = UUID.randomUUID();
+        UUID classificationId = UUID.randomUUID();
+
+        var classification = new DreClassification("RESULTADO", "RECEITAS", "SERVICOS");
+        var account = mock(com.finemp.accounting.account.AccountingAccount.class);
+        var link = new AccountingAccountClassification(account, classification);
+
+        when(permissions.hasFreshPermission(actor, company, CompanyPermission.ACCOUNT_CLASSIFICATION_MANAGE))
+                .thenReturn(true);
+        when(catalog.findById(classificationId)).thenReturn(Optional.of(classification));
+        when(catalog.findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
+                "RESULTADO", "RECEITAS OPERACIONAIS", "SERVICOS"))
+                .thenReturn(Optional.empty());
+        when(classificationLinks.findAllByClassificationId(classificationId)).thenReturn(List.of(link));
+
+        service.update(actor, company, classificationId,
+                new DreClassificationUpdateRequest(
+                        "RESULTADO", "RECEITAS OPERACIONAIS", "SERVICOS", 0));
+
+        assertThat(link.getDreOpenClassification()).isEqualTo("RECEITAS OPERACIONAIS");
+        verify(classificationLinks).flush();
+    }
 
     @Test
     void failsClosedWhenPermissionWasRevoked() {
