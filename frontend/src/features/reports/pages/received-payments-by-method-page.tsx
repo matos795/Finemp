@@ -5,6 +5,8 @@ import { formatExactCurrency, formatExactDecimalCell } from "../../../lib/format
 import { todayIso } from "../../../lib/formatters/local-date"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { getReceivedPaymentsByMethod } from "../api/reports-api"
+import { paymentMethodLabel } from "../lib/received-payments"
+import type { ReceivedPaymentsBasis } from "../types/received-payments.types"
 
 function monthStart(today: string) {
     return `${today.slice(0, 7)}-01`
@@ -13,8 +15,10 @@ function monthStart(today: string) {
 /**
  * Clientes › Recebimentos por forma.
  *
- * O backend define quais lançamentos contam como recebidos e soma os valores.
- * O frontend apenas escolhe o período e apresenta os agregados exatos.
+ * O backend define quais lançamentos contam e soma os valores (#717):
+ * "Recebido" agrupa pela forma efetiva da baixa (data de pagamento);
+ * "A receber" agrupa pela forma planejada do lançamento (vencimento).
+ * O frontend apenas escolhe a base e o período e apresenta os agregados exatos.
  */
 export function ReceivedPaymentsByMethodPage() {
     const { selectedCompany } = useCompanyAccess()
@@ -23,12 +27,14 @@ export function ReceivedPaymentsByMethodPage() {
     const today = todayIso()
     const [from, setFrom] = useState(() => monthStart(today))
     const [to, setTo] = useState(today)
+    const [basis, setBasis] = useState<ReceivedPaymentsBasis>("RECEIVED")
+    const received = basis === "RECEIVED"
 
     const validPeriod = Boolean(from && to && from <= to)
 
     const report = useQuery({
-        queryKey: ["received-payments-by-method", companyId, from, to] as const,
-        queryFn: () => getReceivedPaymentsByMethod(companyId!, from, to),
+        queryKey: ["received-payments-by-method", companyId, basis, from, to] as const,
+        queryFn: () => getReceivedPaymentsByMethod(companyId!, from, to, basis),
         enabled: Boolean(companyId) && validPeriod,
         retry: false,
     })
@@ -39,7 +45,29 @@ export function ReceivedPaymentsByMethodPage() {
         <>
             <div className="filters">
                 <div className="f">
-                    <label htmlFor="receivedFrom">De</label>
+                    <label>Base</label>
+                    <div className="tabs">
+                        <button
+                            type="button"
+                            className={received ? "pill on" : "pill"}
+                            aria-pressed={received}
+                            onClick={() => setBasis("RECEIVED")}
+                        >
+                            Recebido
+                        </button>
+                        <button
+                            type="button"
+                            className={received ? "pill" : "pill on"}
+                            aria-pressed={!received}
+                            onClick={() => setBasis("OPEN")}
+                        >
+                            A receber
+                        </button>
+                    </div>
+                </div>
+
+                <div className="f">
+                    <label htmlFor="receivedFrom">{received ? "Recebido de" : "Vencendo de"}</label>
                     <input
                         id="receivedFrom"
                         type="date"
@@ -79,13 +107,13 @@ export function ReceivedPaymentsByMethodPage() {
                 <>
                     <div className="cards">
                         <div className="card">
-                            <div className="lb">Total recebido</div>
+                            <div className="lb">{received ? "Total recebido" : "Total a receber"}</div>
                             <div className="vl">
                                 {data ? formatExactCurrency(data.totalAmount) : "—"}
                             </div>
                             <div className="sub">
                                 {data
-                                    ? `${data.totalCount} recebimento(s) no período`
+                                    ? `${data.totalCount} ${received ? "recebimento(s)" : "título(s)"} no período`
                                     : "Carregando…"}
                             </div>
                         </div>
@@ -96,7 +124,9 @@ export function ReceivedPaymentsByMethodPage() {
                                 {data ? data.methods.length : "—"}
                             </div>
                             <div className="sub">
-                                Conforme informado nos lançamentos recebidos
+                                {received
+                                    ? "Forma usada em cada recebimento (baixa)"
+                                    : "Forma prevista em cada lançamento"}
                             </div>
                         </div>
                     </div>
@@ -113,15 +143,17 @@ export function ReceivedPaymentsByMethodPage() {
                                 <thead>
                                     <tr>
                                         <th>Forma de recebimento</th>
-                                        <th className="n">Recebimentos</th>
-                                        <th className="n">Valor recebido</th>
+                                        <th className="n">{received ? "Recebimentos" : "Títulos"}</th>
+                                        <th className="n">{received ? "Valor recebido" : "Valor a receber"}</th>
                                     </tr>
                                 </thead>
 
                                 <tbody>
                                     {data?.methods.map((method) => (
-                                        <tr key={method.paymentMethod}>
-                                            <td>{method.paymentMethod}</td>
+                                        <tr key={method.paymentMethod ?? "__unknown__"}>
+                                            <td className={method.paymentMethod ? undefined : "mut"}>
+                                                {paymentMethodLabel(method.paymentMethod)}
+                                            </td>
                                             <td className="n">{method.paymentCount}</td>
                                             <td className="n">
                                                 {formatExactDecimalCell(method.totalAmount)}
@@ -148,10 +180,18 @@ export function ReceivedPaymentsByMethodPage() {
                             <div className="empty">Carregando…</div>
                         ) : data?.methods.length === 0 ? (
                             <div className="empty">
-                                Nenhum recebimento encontrado neste período.
+                                {received
+                                    ? "Nenhum recebimento encontrado neste período."
+                                    : "Nenhum título a receber vencendo neste período."}
                             </div>
                         ) : null}
                     </div>
+
+                    <p className="help">
+                        {received
+                            ? "Valores recebidos pela data do recebimento, agrupados pela forma usada na baixa. Recebimentos antigos ou registrados sem forma aparecem como “Não informado”."
+                            : "Títulos em aberto pela data de vencimento, agrupados pela forma prevista no lançamento."}
+                    </p>
                 </>
             )}
         </>

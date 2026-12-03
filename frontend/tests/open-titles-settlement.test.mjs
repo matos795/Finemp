@@ -106,6 +106,7 @@ test("dialog starts from the title nominal amount and account, with no extra ent
     paymentDate: TODAY,
     amount: "2350,40",
     bankAccountId: BANK,
+    settlementPaymentMethod: "",
   })
   assert.equal(settlementDiffersFromNominal({ amount: "2.350,40" }, target), false)
   assert.equal(settlementDiffersFromNominal({ amount: "2.300,00" }, target), true)

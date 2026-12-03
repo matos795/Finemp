@@ -1,10 +1,15 @@
+/** RECEIVED: forma efetiva da baixa; OPEN: forma planejada do lançamento (#717). */
+export type ReceivedPaymentsBasis = "RECEIVED" | "OPEN"
+
 export interface ReceivedPaymentMethodTotal {
-    paymentMethod: string
+    /** null = forma não informada/desconhecida. */
+    paymentMethod: string | null
     paymentCount: number
     totalAmount: string
 }
 
 export interface ReceivedPaymentsByMethodReport {
+    basis: ReceivedPaymentsBasis
     from: string
     to: string
     totalCount: number

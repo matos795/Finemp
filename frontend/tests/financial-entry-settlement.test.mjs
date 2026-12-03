@@ -59,7 +59,7 @@ test("settlement posts exact text with Idempotency-Key and expectedVersion only"
     return Response.json({ companyId: COMPANY, commandId: "x", entryId: "e1", action: "SETTLED", version: 6 })
   }
 
-  const values = toSettlementValues({ paymentDate: "2026-11-09", amount: "1.510,00", bankAccountId: BANK })
+  const values = toSettlementValues({ paymentDate: "2026-11-09", amount: "1.510,00", bankAccountId: BANK, settlementPaymentMethod: "" })
   const receipt = await settleFinancialEntry(COMPANY, "e1", values, 5, KEY)
 
   const command = calls.find((call) => call.path !== "/api/auth/csrf")
@@ -70,7 +70,7 @@ test("settlement posts exact text with Idempotency-Key and expectedVersion only"
   const body = JSON.parse(command.options.body)
   assert.deepEqual(body, {
     expectedVersion: 5,
-    values: { paymentDate: "2026-11-09", paidAmount: "1510.00", bankAccountId: BANK },
+    values: { paymentDate: "2026-11-09", paidAmount: "1510.00", bankAccountId: BANK, settlementPaymentMethod: null },
   })
   assert.match(command.options.body, /"paidAmount":"1510\.00"/)
   assert.equal(receipt.action, "SETTLED")
@@ -95,6 +95,7 @@ test("dialog starts with today, the nominal amount and the entry account", () =>
     paymentDate: TODAY,
     amount: "1500,00",
     bankAccountId: BANK,
+    settlementPaymentMethod: "",
   })
   // Retenções não entram no valor inicial: continua o nominal.
   assert.equal(newSettlementForm(target({ values: { nominalAmount: "99.9" } }), TODAY).amount, "99,90")

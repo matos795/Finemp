@@ -79,7 +79,7 @@ test("received payments by method uses only company and inclusive period query p
 
   assert.equal(
     calls[0].path,
-    "/api/companies/company-1/financial-reports/received-by-method?from=2026-11-01&to=2026-11-30",
+    "/api/companies/company-1/financial-reports/received-by-method?from=2026-11-01&to=2026-11-30&basis=RECEIVED",
   )
   assert.equal(calls[0].options.credentials, "include")
   assert.equal(result.totalAmount, "0.00")

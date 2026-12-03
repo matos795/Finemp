@@ -53,6 +53,8 @@ export interface FinancialEntry {
     effectiveCostBehavior: CostBehavior
     effectiveAmount: DecimalText
     status: FinancialEntryStatus
+    /** Forma efetiva da baixa (#717); ausente quando não há baixa ou ela não registrou forma. */
+    settlementPaymentMethod?: string
     asOfDate: string
     createdAt: string
     updatedAt: string
@@ -104,6 +106,8 @@ export interface FinancialEntrySettlementValues {
     paymentDate: string
     paidAmount: DecimalText
     bankAccountId: string
+    /** Forma efetiva da baixa (#717); null = não informada. Não altera a forma planejada. */
+    settlementPaymentMethod: string | null
 }
 
 /** Filtros da listagem; vazios não são enviados ao servidor. */

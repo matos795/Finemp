@@ -23,6 +23,7 @@ import {
     type SettlementFormErrors,
     type SettlementTarget,
 } from "../lib/financial-entry-settlement"
+import { PAYMENT_METHODS } from "../lib/payment-methods"
 
 interface FinancialEntrySettlementDialogProps {
     companyId: string
@@ -148,6 +149,26 @@ export function FinancialEntrySettlementDialog({
                         ))}
                     </select>
                     {fieldError("bankAccountId")}
+                </div>
+
+                <div className="fl full">
+                    <label htmlFor="bForma">{target.direction === "INCOME" ? "Forma do recebimento" : "Forma do pagamento"}</label>
+                    <select
+                        id="bForma"
+                        value={form.settlementPaymentMethod}
+                        onChange={(event) => update({ settlementPaymentMethod: event.target.value })}
+                    >
+                        <option value="">Não informar</option>
+                        {PAYMENT_METHODS.map((method) => (
+                            <option key={method} value={method}>
+                                {method}
+                            </option>
+                        ))}
+                    </select>
+                    <span className="help">
+                        Como o dinheiro realmente entrou ou saiu.
+                        {target.plannedPaymentMethod ? ` Prevista no lançamento: ${target.plannedPaymentMethod} (não muda).` : ""}
+                    </span>
                 </div>
 
                 {differs ? (
