@@ -17,6 +17,7 @@ import type {
     WorkingCapitalSettings,
     WorkingCapitalSettingsUpdate,
 } from "../types/working-capital-cycle.types.ts"
+import type { WorkingCapitalReport } from "../types/working-capital-need.types.ts"
 import type {
     DailyCashTotals,
     MonthlyCashCategoryTotalsPage,
@@ -283,6 +284,19 @@ export async function getWorkingCapitalCycle(
 
     return apiRequest<WorkingCapitalCycleReport>(
         `${reportsPath(companyId)}/working-capital-cycle?${params}`,
+        { cache: "no-store" },
+    )
+}
+
+/** `GET …/financial-reports/working-capital` — NCG/Fleuriet calculado no backend (#732). */
+export async function getWorkingCapital(
+    companyId: string,
+    asOf: string,
+    baseMonths: number,
+): Promise<WorkingCapitalReport> {
+    const params = new URLSearchParams({ asOf, baseMonths: String(baseMonths) })
+    return apiRequest<WorkingCapitalReport>(
+        `${reportsPath(companyId)}/working-capital?${params}`,
         { cache: "no-store" },
     )
 }

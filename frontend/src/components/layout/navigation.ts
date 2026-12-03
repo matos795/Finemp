@@ -190,7 +190,15 @@ export const navigationModules: NavigationModule[] = [
                 path: "/reports/working-capital-cycle",
                 permissions: ["FINANCIAL_ENTRY_VIEW", "FINANCIAL_ENTRY_MANAGE"],
             },
-            { id: "ncg", label: "Capital de giro (NCG)" },
+            {
+                id: "ncg",
+                label: "Capital de giro (NCG)",
+                path: "/reports/working-capital",
+                permissionGroups: [
+                    ["FINANCIAL_ENTRY_VIEW", "FINANCIAL_ENTRY_MANAGE"],
+                    ["BANK_ACCOUNT_VIEW", "BANK_ACCOUNT_MANAGE"],
+                ],
+            },
             { id: "bal", label: "Balanço patrimonial" },
             { id: "indServ", label: "Indicadores de serviços" },
             {
