@@ -30,7 +30,7 @@ public record AccessCatalog(String version, Set<PlatformPermission> platformPerm
     }
 
     public static AccessCatalog current() {
-        return new AccessCatalog("2026-11-23.1", Set.of(PlatformPermission.values()),
+        return new AccessCatalog("2026-12-03.1", Set.of(PlatformPermission.values()),
                 Set.of(AccountingFirmPermission.values()), Set.of(CompanyPermission.values()), List.of(
                 new ScreenPreset("accounting-ledger", "Razão contábil", true, false,
                         Set.of(CompanyPermission.ACCOUNTING_MOVEMENT_VIEW), Set.of(), null),
@@ -58,6 +58,9 @@ public record AccessCatalog(String version, Set<PlatformPermission> platformPerm
                 new ScreenPreset("financial-entries", "Lançamentos financeiros", true, true,
                         Set.of(CompanyPermission.FINANCIAL_ENTRY_VIEW),
                         Set.of(CompanyPermission.FINANCIAL_ENTRY_VIEW,CompanyPermission.FINANCIAL_ENTRY_MANAGE),
-                        "FINANCE_ENTRIES_ENABLED","FINANCE_ENTRY_COMMANDS_ENABLED")));
+                        "FINANCE_ENTRIES_ENABLED","FINANCE_ENTRY_COMMANDS_ENABLED"),
+                new ScreenPreset("inventory-products", "Produtos de estoque", true, true,
+                        Set.of(CompanyPermission.INVENTORY_VIEW),
+                        Set.of(CompanyPermission.INVENTORY_VIEW, CompanyPermission.INVENTORY_MANAGE), null)));
     }
 }
