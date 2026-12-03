@@ -34,7 +34,7 @@ class AccountingSyncScheduleConfigurationServiceTest {
 
         allow(actor, sourceId, companyId);
         when(sources.findLockedForSyncById(sourceId)).thenReturn(Optional.of(source));
-        when(schedules.findByAccountingSourceId(sourceId)).thenReturn(Optional.empty());
+        when(schedules.findLockedByAccountingSourceId(sourceId)).thenReturn(Optional.empty());
         when(schedules.saveAndFlush(any(AccountingSyncSchedule.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -85,7 +85,7 @@ class AccountingSyncScheduleConfigurationServiceTest {
 
         allow(actor, sourceId, companyId);
         when(sources.findLockedForSyncById(sourceId)).thenReturn(Optional.of(source));
-        when(schedules.findByAccountingSourceId(sourceId)).thenReturn(Optional.of(existing));
+        when(schedules.findLockedByAccountingSourceId(sourceId)).thenReturn(Optional.of(existing));
         when(existing.getVersion()).thenReturn(5L);
 
         assertThatThrownBy(() -> service.save(actor, sourceId,
