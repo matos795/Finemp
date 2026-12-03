@@ -50,6 +50,7 @@ public class AccountingSyncScheduleConfigurationService {
         if (request == null) throw invalid();
 
         requireAccess(actorId, sourceId);
+        var existing = schedules.findLockedByAccountingSourceId(sourceId);
         AccountingSource source = sources.findLockedForSyncById(sourceId)
                 .orElseThrow(OrganizationAccessDeniedException::new);
         requireAccess(actorId, sourceId);
@@ -65,7 +66,6 @@ public class AccountingSyncScheduleConfigurationService {
         Instant now = clock.instant();
         Instant nextRunAt = nextOccurrence(localTime, zone, now);
 
-        var existing = schedules.findByAccountingSourceId(sourceId);
         if (existing.isEmpty()) {
             if (request.expectedVersion() != null) {
                 throw new AccountingSyncScheduleConflictException(
