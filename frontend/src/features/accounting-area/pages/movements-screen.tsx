@@ -376,26 +376,34 @@ export function MovementsScreen(props: MovementsScreenProps) {
                     <div className="f">
                         <label htmlFor="movement-batch">Lote</label>
                         <input
+                            key={`batch-${metadataFilters.batchCode}`}
                             id="movement-batch"
                             type="text"
                             maxLength={255}
-                            value={metadataFilters.batchCode}
-                            onChange={(event) =>
-                                changeMetadataFilters({ ...metadataFilters, batchCode: event.target.value })
+                            defaultValue={metadataFilters.batchCode}
+                            onBlur={(event) =>
+                                changeMetadataFilters({ ...metadataFilters, batchCode: event.currentTarget.value })
                             }
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") event.currentTarget.blur()
+                            }}
                             placeholder="Código exato"
                         />
                     </div>
                     <div className="f">
                         <label htmlFor="movement-document">Documento</label>
                         <input
+                            key={`document-${metadataFilters.documentNumber}`}
                             id="movement-document"
                             type="text"
                             maxLength={255}
-                            value={metadataFilters.documentNumber}
-                            onChange={(event) =>
-                                changeMetadataFilters({ ...metadataFilters, documentNumber: event.target.value })
+                            defaultValue={metadataFilters.documentNumber}
+                            onBlur={(event) =>
+                                changeMetadataFilters({ ...metadataFilters, documentNumber: event.currentTarget.value })
                             }
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") event.currentTarget.blur()
+                            }}
                             placeholder="Número exato"
                         />
                     </div>
@@ -422,13 +430,17 @@ export function MovementsScreen(props: MovementsScreenProps) {
                             </select>
                         ) : (
                             <input
+                                key={`origin-${metadataFilters.originCode}`}
                                 id="movement-origin"
                                 type="text"
                                 maxLength={255}
-                                value={metadataFilters.originCode}
-                                onChange={(event) =>
-                                    changeMetadataFilters({ ...metadataFilters, originCode: event.target.value })
+                                defaultValue={metadataFilters.originCode}
+                                onBlur={(event) =>
+                                    changeMetadataFilters({ ...metadataFilters, originCode: event.currentTarget.value })
                                 }
+                                onKeyDown={(event) => {
+                                    if (event.key === "Enter") event.currentTarget.blur()
+                                }}
                                 placeholder="Código exato"
                             />
                         )}
