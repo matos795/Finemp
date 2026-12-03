@@ -13,6 +13,7 @@ import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import { effectiveSource, useAccountingSources } from "../hooks/use-accounting-sources"
 import { useOriginCatalogs } from "../hooks/use-origin-catalogs"
 import { accountFilterLabel, readLedgerParams } from "../lib/account-ledger"
+import { readMovementMetadataFilters, writeMovementMetadataFilters } from "../lib/movement-metadata-filters"
 import type { AccountingScreen } from "../lib/accounting-screens"
 import { accountingV2Access, defaultMonthRange, formatDay, formatInstant, totalsPeriod } from "../lib/accounting-v2"
 import { formatExactDecimal, isNegativeDecimal } from "../lib/exact-decimal"
@@ -51,6 +52,7 @@ export function MovementsScreen(props: MovementsScreenProps) {
     // Razão por conta (#583): conta e fonte vêm da URL para abrir a partir de outras telas.
     const [searchParams, setSearchParams] = useSearchParams()
     const ledger = readLedgerParams(searchParams)
+    const metadataFilters = readMovementMetadataFilters(searchParams)
     // Só vale filtro de conta de uma fonte desta empresa (URL antiga de outra empresa não filtra).
     const sourceKnown = ledger.sourceId !== null && sources.options.some((option) => option.id === ledger.sourceId)
     const accountId = sourceKnown ? ledger.accountId : null
@@ -60,9 +62,16 @@ export function MovementsScreen(props: MovementsScreenProps) {
     const [chosenSource, setChosenSource] = useState<string | null>(null)
     // A fonte da URL (razão da conta) prevalece: Voltar/Avançar do navegador restauram conta e fonte juntas.
     const sourceId = effectiveSource(sources.options, ledger.sourceId ?? chosenSource)
+    const activeSource = sources.items.find((source) => source.id === sourceId) ?? null
     const [chosenRange, setRange] = useState<{ from: string; to: string } | null>(null)
     // A página pertence ao filtro: outra conta/fonte (inclusive por Voltar/Avançar) começa na página 1.
-    const filterKey = `${accountId ?? "-"}|${sourceId ?? "-"}`
+    const filterKey = [
+        accountId ?? "-",
+        sourceId ?? "-",
+        metadataFilters.batchCode,
+        metadataFilters.documentNumber,
+        metadataFilters.originCode,
+    ].join("|")
     const [pageState, setPageState] = useState({ key: filterKey, page: 0 })
     const page = pageState.key === filterKey ? pageState.page : 0
     const setPage = (next: number) => setPageState({ key: filterKey, page: next })
@@ -89,12 +98,26 @@ export function MovementsScreen(props: MovementsScreenProps) {
 
     const movements = useQuery({
         queryKey: accountingQueryKey(
-            userId, "movements", companyId, "v2", sourceId, accountId, period.startDate, period.endDate, page,
+            userId,
+            "movements",
+            companyId,
+            "v2",
+            sourceId,
+            accountId,
+            metadataFilters.batchCode,
+            metadataFilters.documentNumber,
+            metadataFilters.originCode,
+            period.startDate,
+            period.endDate,
+            page,
         ),
         queryFn: () =>
             searchMovements(companyId as string, {
                 accountId: accountId ?? undefined,
                 accountingSourceId: sourceId ?? undefined,
+                batchCode: metadataFilters.batchCode,
+                documentNumber: metadataFilters.documentNumber,
+                originCode: metadataFilters.originCode,
                 startDate: period.startDate,
                 endDate: period.endDate,
                 page,
@@ -102,10 +125,16 @@ export function MovementsScreen(props: MovementsScreenProps) {
             }),
         enabled:
             companyId !== null && access.ledger && period.valid && !sources.loading && !coverage.isLoading && !ledgerPending,
-        // Só mantém a página anterior para a mesma fonte e conta (ex.: troca de página ou período);
-        // outra conta nunca exibe linhas/totais do filtro anterior como se fossem dela.
+        // Só mantém a página anterior quando fonte, conta e metadados são os mesmos.
+        // Outro filtro nunca exibe linhas/totais anteriores como se fossem dele.
         placeholderData: (previous, previousQuery) =>
-            previousQuery?.queryKey[5] === sourceId && previousQuery?.queryKey[6] === accountId ? previous : undefined,
+            previousQuery?.queryKey[5] === sourceId &&
+            previousQuery?.queryKey[6] === accountId &&
+            previousQuery?.queryKey[7] === metadataFilters.batchCode &&
+            previousQuery?.queryKey[8] === metadataFilters.documentNumber &&
+            previousQuery?.queryKey[9] === metadataFilters.originCode
+                ? previous
+                : undefined,
         retry: false,
     })
 
@@ -139,6 +168,12 @@ export function MovementsScreen(props: MovementsScreenProps) {
         }
 
         setSearchParams(next)
+        setPage(0)
+        setOpen(null)
+    }
+
+    function changeMetadataFilters(nextFilters: typeof metadataFilters) {
+        setSearchParams(writeMovementMetadataFilters(searchParams, nextFilters))
         setPage(0)
         setOpen(null)
     }
@@ -255,6 +290,12 @@ export function MovementsScreen(props: MovementsScreenProps) {
                                                 <MovementMetadataDetail
                                                     item={item}
                                                     originDescriptions={catalogs.get(item.accountingSourceId)}
+                                                    onFilter={(field, value) =>
+                                                        changeMetadataFilters({
+                                                            ...metadataFilters,
+                                                            [field]: value,
+                                                        })
+                                                    }
                                                 />
                                             </td>
                                         </tr>
@@ -331,6 +372,76 @@ export function MovementsScreen(props: MovementsScreenProps) {
                         </label>
                     </div>
                 </div>
+
+                <div className="filters" aria-label="Filtros de metadados do lançamento">
+                    <div className="f">
+                        <label htmlFor="movement-batch">Lote</label>
+                        <input
+                            id="movement-batch"
+                            type="text"
+                            maxLength={255}
+                            value={metadataFilters.batchCode}
+                            onChange={(event) =>
+                                changeMetadataFilters({ ...metadataFilters, batchCode: event.target.value })
+                            }
+                            placeholder="Código exato"
+                        />
+                    </div>
+                    <div className="f">
+                        <label htmlFor="movement-document">Documento</label>
+                        <input
+                            id="movement-document"
+                            type="text"
+                            maxLength={255}
+                            value={metadataFilters.documentNumber}
+                            onChange={(event) =>
+                                changeMetadataFilters({ ...metadataFilters, documentNumber: event.target.value })
+                            }
+                            placeholder="Número exato"
+                        />
+                    </div>
+                    <div className="f">
+                        <label htmlFor="movement-origin">Origem</label>
+                        {catalog.data?.availability === "AVAILABLE" ? (
+                            <select
+                                id="movement-origin"
+                                value={metadataFilters.originCode}
+                                onChange={(event) =>
+                                    changeMetadataFilters({ ...metadataFilters, originCode: event.target.value })
+                                }
+                            >
+                                <option value="">Todas</option>
+                                {metadataFilters.originCode &&
+                                !catalog.data.items.some((entry) => entry.originCode === metadataFilters.originCode) ? (
+                                    <option value={metadataFilters.originCode}>{metadataFilters.originCode}</option>
+                                ) : null}
+                                {catalog.data.items.map((entry) => (
+                                    <option key={entry.originCode} value={entry.originCode}>
+                                        {entry.originCode} · {entry.description}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : (
+                            <input
+                                id="movement-origin"
+                                type="text"
+                                maxLength={255}
+                                value={metadataFilters.originCode}
+                                onChange={(event) =>
+                                    changeMetadataFilters({ ...metadataFilters, originCode: event.target.value })
+                                }
+                                placeholder="Código exato"
+                            />
+                        )}
+                    </div>
+                </div>
+
+                {(metadataFilters.batchCode || metadataFilters.documentNumber || metadataFilters.originCode) &&
+                activeSource?.type === "FILE_IMPORT" ? (
+                    <div className="alert i">
+                        Filtros por lote, documento e origem só encontram lançamentos com metadados sincronizados pelo Connector.
+                    </div>
+                ) : null}
 
                 {company && access.ledger && sourceId !== null && (
                     <CoverageStatus companyId={company.companyId} accountingSourceId={sourceId} dataset="MOVEMENTS" />
