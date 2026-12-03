@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface AccountingSyncScheduleRepository extends JpaRepository<AccountingSyncSchedule, UUID> {
 
+    java.util.Optional<AccountingSyncSchedule> findByAccountingSourceId(UUID accountingSourceId);
+
     @Query(value = """
             select *
               from accounting_sync_schedules
