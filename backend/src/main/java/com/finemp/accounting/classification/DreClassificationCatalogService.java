@@ -12,12 +12,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class DreClassificationCatalogService {
 
     private final DreClassificationRepository catalog;
+    private final AccountingAccountClassificationRepository classificationLinks;
     private final CompanyPermissionAuthorizationService permissions;
 
     public DreClassificationCatalogService(
             DreClassificationRepository catalog,
+            AccountingAccountClassificationRepository classificationLinks,
             CompanyPermissionAuthorizationService permissions) {
         this.catalog = catalog;
+        this.classificationLinks = classificationLinks;
         this.permissions = permissions;
     }
 
@@ -91,7 +94,14 @@ public class DreClassificationCatalogService {
                 });
 
         classification.replace(dre, dreOpen, ebitda);
+
+        var linkedAccounts = classificationLinks.findAllByClassificationId(classificationId);
+        linkedAccounts.forEach(link -> link.reclassify(classification));
+
         catalog.flush();
+        if (!linkedAccounts.isEmpty()) {
+            classificationLinks.flush();
+        }
         return DreClassificationResponse.from(classification);
     }
 
