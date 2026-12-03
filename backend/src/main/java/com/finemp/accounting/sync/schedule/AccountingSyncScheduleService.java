@@ -60,7 +60,7 @@ public class AccountingSyncScheduleService {
                     SyncRun.scheduled(
                             source,
                             key,
-                            SyncRunMode.INCREMENTAL,
+                            SyncRunMode.INITIAL,
                             start,
                             end,
                             now));
