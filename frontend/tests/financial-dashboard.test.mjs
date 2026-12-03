@@ -1,6 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { dashboardCashYearChartData } from "../src/features/dashboard/lib/dashboard-cash-year-chart.ts"
 import {
   canSeeFinancialDashboard,
   dashboardMonthCash,
@@ -104,4 +105,46 @@ test("dashboard renders the three DRE margins directly from the backend snapshot
   assert.doesNotMatch(page, /grossProfit\s*\//)
   assert.doesNotMatch(page, /ebitda\s*\//)
   assert.doesNotMatch(page, /netResult\s*\//)
+})
+
+
+test("annual dashboard chart preserves exact backend decimals and only adapts plot coordinates", () => {
+  const cashYear = snapshot().cashYear
+  const points = dashboardCashYearChartData(cashYear)
+
+  assert.equal(points.length, 12)
+  assert.deepEqual(points[10], {
+    month: 11,
+    label: "Nov",
+    realIncome: "1200.50",
+    realExpense: "800.00",
+    plotIncome: 1200.5,
+    plotExpense: 800,
+  })
+
+  const adapter = readFileSync(
+    new URL("../src/features/dashboard/lib/dashboard-cash-year-chart.ts", import.meta.url),
+    "utf8",
+  )
+  assert.doesNotMatch(adapter, /\.reduce\s*\(/)
+  assert.doesNotMatch(adapter, /totalRealIncome|totalRealExpense/)
+})
+
+test("dashboard renders the annual realized cash chart from cashYear without adding a request", () => {
+  const page = readFileSync(
+    new URL("../src/features/dashboard/pages/dashboard-page.tsx", import.meta.url),
+    "utf8",
+  )
+  const component = readFileSync(
+    new URL("../src/features/dashboard/components/dashboard-cash-year-chart.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(page, /<DashboardCashYearChart cashYear=\{data\.cashYear\}/)
+  assert.match(component, /dashboardCashYearChartData\(cashYear\)/)
+  assert.match(component, /name === "Entradas"/)
+  assert.match(component, /point\.realIncome/)
+  assert.match(component, /point\.realExpense/)
+  assert.match(component, /formatExactCurrency\(exact\)/)
+  assert.doesNotMatch(component, /getPresentationSnapshot|apiRequest|fetch\s*\(/)
 })

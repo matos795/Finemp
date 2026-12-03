@@ -7,6 +7,7 @@ import { apiErrorStatus } from "../../../lib/api/api-errors"
 import { currentUserQueryKey } from "../../auth/hooks/use-current-user"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { formatCompetence } from "../../reports/lib/calendar-labels"
+import { DashboardCashYearChart } from "../components/dashboard-cash-year-chart"
 import { useDashboardSnapshot } from "../hooks/use-dashboard-snapshot"
 import {
     canSeeFinancialDashboard,
@@ -22,8 +23,9 @@ import {
  * backend já calcula no presentation-snapshot: entradas e saídas do mês
  * (realizadas e em aberto), geração e margem de caixa, títulos a receber
  * e a pagar com vencidos, inadimplência e o resultado da DRE operacional
- * parcial quando habilitada. Saldo, projeção, autonomia, comparação com o
- * mês anterior e gráficos ficam fora até existirem na API.
+ * parcial quando habilitada. O gráfico anual de entradas/saídas realizadas
+ * usa o cashYear do mesmo snapshot. Saldo, projeção 90d, autonomia e comparação
+ * com o mês anterior ficam fora até existirem contratos oficiais na API.
  */
 export function DashboardPage() {
     const { selectedCompany } = useCompanyAccess()
@@ -199,6 +201,8 @@ function DashboardCompanyPage() {
                             </div>
                         </div>
                     </div>
+
+                    <DashboardCashYearChart cashYear={data.cashYear} />
 
                     <div className="panel">
                         <h2>Indicadores</h2>
