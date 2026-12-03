@@ -18,9 +18,7 @@ CREATE TABLE accounting_sync_schedules (
     CONSTRAINT ck_accounting_sync_schedule_strategy
         CHECK (window_strategy IN ('CURRENT_MONTH_TO_TODAY')),
     CONSTRAINT ck_accounting_sync_schedule_zone
-        CHECK (char_length(trim(zone_id)) > 0),
-    CONSTRAINT ck_accounting_sync_schedule_last
-        CHECK (last_enqueued_at IS NULL OR last_enqueued_at <= updated_at)
+        CHECK (char_length(trim(zone_id)) > 0)
 );
 
 CREATE INDEX ix_accounting_sync_schedule_due
