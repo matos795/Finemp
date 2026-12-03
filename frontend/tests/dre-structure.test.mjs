@@ -34,6 +34,9 @@ test("DRE catalog API is company-scoped and supports lifecycle with optimistic v
   const calls = []
   globalThis.fetch = async (path, init = {}) => {
     calls.push({ path, init })
+    if (path === "/api/auth/csrf") {
+      return Response.json({ token: "test-csrf-token" })
+    }
     return Response.json({
       id: "d1",
       dreClassification: "EBITDA",
@@ -63,11 +66,13 @@ test("DRE catalog API is company-scoped and supports lifecycle with optimistic v
   assert.equal(calls[1].path, "/api/auth/csrf")
   assert.equal(calls[2].path, "/api/companies/c1/dre-classifications")
   assert.equal(calls[2].init.method, "POST")
-  assert.equal(calls[3].path, "/api/companies/c1/dre-classifications/d1")
-  assert.equal(calls[3].init.method, "PUT")
-  assert.match(calls[3].init.body, /"expectedVersion":3/)
-  assert.equal(calls[4].path, "/api/companies/c1/dre-classifications/d1/deactivate?expectedVersion=4")
-  assert.equal(calls[4].init.method, "POST")
+  assert.equal(calls[3].path, "/api/auth/csrf")
+  assert.equal(calls[4].path, "/api/companies/c1/dre-classifications/d1")
+  assert.equal(calls[4].init.method, "PUT")
+  assert.match(calls[4].init.body, /"expectedVersion":3/)
+  assert.equal(calls[5].path, "/api/auth/csrf")
+  assert.equal(calls[6].path, "/api/companies/c1/dre-classifications/d1/deactivate?expectedVersion=4")
+  assert.equal(calls[6].init.method, "POST")
 })
 
 test("De-Para requests only active classifications and points empty catalog to maintenance", () => {
