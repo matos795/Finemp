@@ -47,14 +47,20 @@ public class InventoryAdjustmentExceptionHandler {
 
     @ExceptionHandler(InventoryAdjustmentConflictException.class)
     ProblemDetail conflict(InventoryAdjustmentConflictException exception) {
-        return problem(
-                HttpStatus.CONFLICT,
-                exception.reason() == InventoryAdjustmentConflictException.Reason.NEGATIVE_HISTORY
-                        ? "A operação criaria saldo de estoque negativo no histórico."
-                        : "O ajuste foi alterado. Consulte o estado atual.",
-                exception.reason() == InventoryAdjustmentConflictException.Reason.NEGATIVE_HISTORY
-                        ? "INVENTORY_NEGATIVE_HISTORY"
-                        : "INVENTORY_ADJUSTMENT_STALE_VERSION");
+        return switch (exception.reason()) {
+            case NEGATIVE_HISTORY -> problem(
+                    HttpStatus.CONFLICT,
+                    "A operação criaria saldo de estoque negativo no histórico.",
+                    "INVENTORY_NEGATIVE_HISTORY");
+            case COST_HISTORY_INVALID -> problem(
+                    HttpStatus.CONFLICT,
+                    "A operação deixaria uma entrada sem custo médio anterior válido.",
+                    "INVENTORY_COST_HISTORY_INVALID");
+            case STALE_VERSION -> problem(
+                    HttpStatus.CONFLICT,
+                    "O ajuste foi alterado. Consulte o estado atual.",
+                    "INVENTORY_ADJUSTMENT_STALE_VERSION");
+        };
     }
 
     @ExceptionHandler({
