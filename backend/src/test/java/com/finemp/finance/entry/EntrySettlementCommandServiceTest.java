@@ -36,7 +36,7 @@ class EntrySettlementCommandServiceTest {
         var receipt=service.settle(actor,company,command,entry,0L,data());
         assertThat(receipt.action()).isEqualTo(EntryCommandAction.SETTLED);assertThat(row.getValues().actualPaidAmount()).isEqualByComparingTo("110.00");
         verify(references).validateBank(company,bank);verifyNoMoreInteractions(references);verify(entries).flush();
-        verify(journal).append(eq(actor),anyString(),eq(receipt),eq(0L),any(),eq(row.getValues()));
+        verify(journal).append(eq(actor),anyString(),eq(receipt),eq(0L),any(),isNull(),eq(row.getValues()),isNull());
     }
     @Test void reversalMustPreserveTheBankAndNotRevalidateCatalogsOrNewEntrySettings() {
         allow();var row=row();row.replace(EntrySettlement.settle(row.getValues(),data()),actor);owned(row,0);

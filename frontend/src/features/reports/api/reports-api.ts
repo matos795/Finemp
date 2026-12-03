@@ -11,7 +11,7 @@ import type { AccountBalancesReport } from "../types/account-balances.types.ts"
 import type { MonthlyCashFlowQuery, MonthlyCashFlowStatement } from "../types/cash-flow-statement.types.ts"
 import type { CashVsDreReport } from "../types/cash-vs-dre.types.ts"
 import type { ConsistencyDiagnosticsReport } from "../types/consistency-diagnostics.types.ts"
-import type { ReceivedPaymentsByMethodReport } from "../types/received-payments.types.ts"
+import type { ReceivedPaymentsBasis, ReceivedPaymentsByMethodReport } from "../types/received-payments.types.ts"
 import type { WorkingCapitalCycleReport } from "../types/working-capital-cycle.types.ts"
 import type {
     DailyCashTotals,
@@ -241,8 +241,9 @@ export async function getReceivedPaymentsByMethod(
     companyId: string,
     from: string,
     to: string,
+    basis: ReceivedPaymentsBasis = "RECEIVED",
 ): Promise<ReceivedPaymentsByMethodReport> {
-    const params = new URLSearchParams({ from, to })
+    const params = new URLSearchParams({ from, to, basis })
 
     return apiRequest<ReceivedPaymentsByMethodReport>(
         `${reportsPath(companyId)}/received-by-method?${params}`,

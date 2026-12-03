@@ -42,8 +42,10 @@ public class EntryCommandJsonDecoder {
     public SettlementRequest decodeSettlement(byte[] body) {
         try {
             var root=root(body);fields(root,Set.of("values","expectedVersion"));var values=root.get("values");
-            fields(values,Set.of("paymentDate","paidAmount","bankAccountId"));
-            var data=new EntrySettlementData(date(values,"paymentDate",true),money(values,"paidAmount"),uuid(values,"bankAccountId",true));
+            fields(values,Set.of("paymentDate","paidAmount","bankAccountId","settlementPaymentMethod"));
+            // Forma efetiva opcional (#717): ausente/null/vazia = não informada.
+            var method=nullable(values,"settlementPaymentMethod")?null:text(values,"settlementPaymentMethod",false);
+            var data=new EntrySettlementData(date(values,"paymentDate",true),money(values,"paidAmount"),uuid(values,"bankAccountId",true),method);
             return new SettlementRequest(data,version(root,true));
         }catch(RuntimeException invalid) {throw invalid();}
     }

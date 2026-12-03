@@ -16,6 +16,8 @@ export interface SettlementForm {
     /** Valor pago digitado, ex.: "1.500,00". */
     amount: string
     bankAccountId: string
+    /** Forma efetiva da baixa (#717); "" = não informada. Começa vazia: nunca copia a planejada. */
+    settlementPaymentMethod: string
 }
 
 export type SettlementFormErrors = Partial<Record<keyof SettlementForm, string>>
@@ -35,6 +37,8 @@ export interface SettlementTarget {
     bankAccountId: string
     /** Nome da conta atual, quando a origem o traz (só Lançamentos hoje). */
     bankLabel?: string
+    /** Forma planejada do lançamento, só para referência na janela (não é copiada). */
+    plannedPaymentMethod?: string
 }
 
 /** Lançamento lido em Lançamentos → alvo da baixa. */
@@ -53,6 +57,10 @@ export function settlementTargetFromEntry(
 
     if (entry.labels.bankName) {
         target.bankLabel = entry.labels.bankName
+    }
+
+    if (entry.values.paymentMethod) {
+        target.plannedPaymentMethod = entry.values.paymentMethod
     }
 
     return target
@@ -87,6 +95,7 @@ export function newSettlementForm(
         paymentDate: today,
         amount: amountInputFromDecimal(target.nominalAmount),
         bankAccountId: target.bankAccountId,
+        settlementPaymentMethod: "",
     }
 }
 
@@ -184,6 +193,7 @@ export function toSettlementValues(
         paymentDate: form.paymentDate,
         paidAmount: amount.value,
         bankAccountId: form.bankAccountId,
+        settlementPaymentMethod: form.settlementPaymentMethod.trim() || null,
     }
 }
 

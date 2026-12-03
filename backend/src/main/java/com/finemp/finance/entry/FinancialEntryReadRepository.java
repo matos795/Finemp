@@ -19,7 +19,7 @@ public interface FinancialEntryReadRepository extends Repository<FinancialEntry,
               entry.id,entry.company.id,entry.values,bank.name,category.code,category.name,
               case when partner.profile.tradeName<>'' then partner.profile.tradeName else coalesce(partner.profile.name,'') end,
               coalesce(center.code,''),coalesce(center.name,''),
-            """+COST+",entry.createdAt,entry.updatedAt,entry.version,seriesGroup.id,seriesGroup.definition.mode,seriesMember.number,seriesGroup.definition.quantity) ";
+            """+COST+",entry.createdAt,entry.updatedAt,entry.version,seriesGroup.id,seriesGroup.definition.mode,seriesMember.number,seriesGroup.definition.quantity,entry.settlementPaymentMethod) ";
     String FROM="""
             from FinancialEntry entry
             join BankAccount bank on bank.id=entry.values.bankAccountId and bank.company.id=entry.company.id

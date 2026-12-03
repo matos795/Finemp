@@ -41,12 +41,12 @@ public class FinancialEntryCommandService {
         long currentVersion=transactions.lockEntryVersion(company,entry).orElseThrow(()->new SaasResourceNotFoundException("Lançamento financeiro"));
         var row=entries.findByIdAndCompanyId(entry,company).orElseThrow(()->new SaasResourceNotFoundException("Lançamento financeiro"));
         if(currentVersion!=expectedVersion || row.getVersion()!=currentVersion)throw new FinancialEntryCommandConflictException(FinancialEntryCommandConflictException.Reason.STALE_VERSION);
-        var before=row.getValues();long beforeVersion=row.getVersion();references.validate(company,data,before);
+        var before=row.getValues();long beforeVersion=row.getVersion();String beforeMethod=row.getSettlementPaymentMethod();references.validate(company,data,before);
         transactions.requireEntryPeriodsOpen(company,before,data.values(before.actualPaidAmount()));
         transactions.requireLinkedStatementPeriodsOpen(company,java.util.List.of(entry));
         row.replace(data.values(before.actualPaidAmount()),actor);entries.flush();
         var receipt=new FinancialEntryCommandReceipt(company,command,entry,EntryCommandAction.UPDATED,row.getVersion());
-        journal.append(actor,fingerprint,receipt,beforeVersion,before,row.getValues());return receipt;
+        journal.append(actor,fingerprint,receipt,beforeVersion,before,beforeMethod,row.getValues(),row.getSettlementPaymentMethod());return receipt;
     }
     private Company owner(UUID actor,UUID company) {
         requireManage(actor,company);transactions.requireReadCommitted();

@@ -32,17 +32,8 @@ import type {
     FinancialEntry,
     FinancialEntryCommandValues,
 } from "../types/financial-entry.types"
+import { PAYMENT_METHODS } from "../lib/payment-methods"
 
-const PAYMENT_METHODS = [
-    "Pix",
-    "Boleto",
-    "Transferência",
-    "Cartão de crédito",
-    "Cartão de débito",
-    "Dinheiro",
-    "Débito automático",
-    "Cheque",
-]
 
 interface FinancialEntryDialogProps {
     companyId: string

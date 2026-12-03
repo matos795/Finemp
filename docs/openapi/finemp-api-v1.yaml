@@ -5836,6 +5836,10 @@ components:
             paymentDate: {type: string, format: date, description: Data ISO entre anos0001 e9999.}
             paidAmount: {$ref: '#/components/schemas/PositiveCanonicalCentAmount'}
             bankAccountId: {type: string, format: uuid, description: Conta da mesma Empresa; sem veto universal por inatividade.}
+            settlementPaymentMethod:
+              type: [string, 'null']
+              maxLength: 80
+              description: Forma efetiva da baixa (#717). Opcional; ausente, null ou vazio = não informada. Nunca altera values.paymentMethod (forma planejada).
     FinancialEntrySettlementReversalCommand:
       type: object
       additionalProperties: false
@@ -5980,6 +5984,7 @@ components:
         companyId: {type: string, format: uuid}
         values: {$ref: '#/components/schemas/FinancialEntryValues'}
         series: {$ref: '#/components/schemas/FinancialEntrySeriesInfo'}
+        settlementPaymentMethod: {type: string, maxLength: 80, description: Forma efetiva da baixa (#717). Ausente quando não há baixa ou ela não registrou forma (desconhecida). A forma planejada fica em values.paymentMethod.}
         labels:
           type: object
           properties:

@@ -24,7 +24,8 @@ public class ReceivedPaymentsByMethodController {
             @AuthenticationPrincipal UserAccountPrincipal actor,
             @PathVariable UUID companyId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "RECEIVED") ReceivedPaymentsByMethodService.Basis basis) {
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -32,6 +33,7 @@ public class ReceivedPaymentsByMethodController {
                         actor.getUserAccountId(),
                         companyId,
                         from,
-                        to));
+                        to,
+                        basis));
     }
 }
