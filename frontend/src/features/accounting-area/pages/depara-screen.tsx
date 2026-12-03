@@ -80,7 +80,7 @@ interface EditorProps {
     creating: boolean
     onCancel: () => void
     onSave: (classificationId: string) => void
-    onCreate: (values: { dreClassification: string; dreOpenClassification: string; ebitdaClassification: string }) => void
+    onCreate: (values: { dreClassification: string; dreOpenClassification: string; ebitdaClassification: string }) => Promise<DreCatalogEntry>
 }
 
 /** Editor da conta (dpEditor do protótipo), no modo "Escolher na estrutura das demonstrações". */
@@ -174,13 +174,18 @@ function ClassificationEditor({ account, catalog, saving, creating, onCancel, on
                                             type="button"
                                             className="btn sec sq"
                                             disabled={creating || !dre.trim() || !dreOpen.trim() || !ebitda.trim()}
-                                            onClick={() =>
-                                                onCreate({
+                                            onClick={async () => {
+                                                const created = await onCreate({
                                                     dreClassification: dre,
                                                     dreOpenClassification: dreOpen,
                                                     ebitdaClassification: ebitda,
                                                 })
-                                            }
+                                                setSelected(created.id)
+                                                setCreatingNew(false)
+                                                setDre("")
+                                                setDreOpen("")
+                                                setEbitda("")
+                                            }}
                                         >
                                             {creating ? "Criando…" : "Adicionar ao catálogo"}
                                         </button>
@@ -362,7 +367,7 @@ export function DeparaScreen() {
                                 onSave={(classificationId) =>
                                     classify.mutate({ accountId: account.accountId, classificationId })
                                 }
-                                onCreate={(values) => createClassification.mutate(values)}
+                                onCreate={(values) => createClassification.mutateAsync(values)}
                                 onDrilldown={() => setDrilldown(account)}
                                 membership={
                                     membership.fullChartSources.has(account.accountingSourceId)
@@ -579,7 +584,7 @@ interface AccountRowsProps {
     creating: boolean
     onToggle: () => void
     onSave: (classificationId: string) => void
-    onCreate: (values: { dreClassification: string; dreOpenClassification: string; ebitdaClassification: string }) => void
+    onCreate: (values: { dreClassification: string; dreOpenClassification: string; ebitdaClassification: string }) => Promise<DreCatalogEntry>
     onDrilldown: () => void
     /** Só quando a fonte tem plano completo publicado (FULL_CHART); null = sem informação. */
     membership: { inChart: boolean; accountType: string | null } | null
