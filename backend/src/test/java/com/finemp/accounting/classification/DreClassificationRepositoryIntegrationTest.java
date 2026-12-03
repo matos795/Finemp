@@ -82,6 +82,35 @@ class DreClassificationRepositoryIntegrationTest {
     }
 
     @Test
+    void shouldLoadCanonicalFinempSeedFromFlyway() {
+        var revenue = repository
+                .findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
+                        "EBITDA",
+                        "RECEITA BRUTA",
+                        "LOCAÇÃO DE BENS MÓVEIS")
+                .orElseThrow();
+
+        var financial = repository
+                .findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
+                        "FINANCEIRAS",
+                        "FINANCEIRAS",
+                        "(-) DESPESAS FINANCEIRAS")
+                .orElseThrow();
+
+        var incomeTax = repository
+                .findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
+                        "(-) IR E CS",
+                        "(-) IR E CS",
+                        "(-) IR E CS")
+                .orElseThrow();
+
+        assertThat(revenue.isSystemSeed()).isTrue();
+        assertThat(revenue.isActive()).isTrue();
+        assertThat(financial.isSystemSeed()).isTrue();
+        assertThat(incomeTax.isSystemSeed()).isTrue();
+    }
+
+    @Test
     void shouldPreserveSpecialClassificationMarkers() {
 
         DreClassification classification = repository.save(
