@@ -16,6 +16,8 @@ class ConnectorManagerDiagnosticsContractTest {
                 "src/main/java/com/finemp/connector/manager/ConnectorManagerRuntimeDiagnosticsReader.java"));
         String service = Files.readString(Path.of(
                 "src/main/java/com/finemp/connector/manager/ConnectorManagerService.java"));
+        String logViewer = Files.readString(Path.of(
+                "src/main/java/com/finemp/connector/manager/ConnectorManagerLogViewer.java"));
 
         assertThat(frame)
                 .contains(
@@ -25,16 +27,26 @@ class ConnectorManagerDiagnosticsContractTest {
                         "Último log",
                         "lastDiagnostics.logSummary().displayText()",
                         "Desinstalar runtime",
-                        "Desktop.getDesktop().open(lastDiagnostics.logDirectory().toFile())",
+                        "new ConnectorManagerLogViewer().read(lastDiagnostics.logDirectory())",
+                        "Logs do FINEMP Connector",
                         "ConnectorManagerLifecycleAction.UNINSTALL",
                         "runtimeAllowsSourceManagement()")
                 .doesNotContain(
+                        "Desktop.getDesktop().open",
                         "cmd.exe",
                         "explorer.exe",
                         "Runtime.getRuntime().exec");
 
         assertThat(service)
                 .contains("Runtime desinstalado. Configuração, secrets e logs locais foram preservados.");
+
+        assertThat(logViewer)
+                .contains(
+                        "LinkOption.NOFOLLOW_LINKS",
+                        "MAX_BYTES = 128 * 1024",
+                        "name.startsWith(\"connector-\") && name.endsWith(\".log\")",
+                        "FileChannel.open(path, StandardOpenOption.READ)")
+                .doesNotContain("connector.properties", "connector-secrets.clixml");
 
         assertThat(reader)
                 .contains(
