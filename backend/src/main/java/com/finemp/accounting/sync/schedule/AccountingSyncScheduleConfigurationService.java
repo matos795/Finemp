@@ -67,7 +67,8 @@ public class AccountingSyncScheduleConfigurationService {
         Instant nextRunAt = nextOccurrence(localTime, zone, now);
 
         if (existing.isEmpty()) {
-            if (request.expectedVersion() != null) {
+            var createdConcurrently = schedules.findByAccountingSourceId(sourceId);
+            if (createdConcurrently.isPresent() || request.expectedVersion() != null) {
                 throw new AccountingSyncScheduleConflictException(
                         AccountingSyncScheduleConflictException.Reason.STALE_VERSION);
             }
