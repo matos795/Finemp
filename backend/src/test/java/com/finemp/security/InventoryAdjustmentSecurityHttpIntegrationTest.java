@@ -13,6 +13,7 @@ import com.finemp.company.CompanyRepository;
 import java.math.BigDecimal;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,12 +22,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
-@Transactional
 class InventoryAdjustmentSecurityHttpIntegrationTest {
 
     @Autowired private MockMvc mvc;
@@ -145,6 +144,32 @@ class InventoryAdjustmentSecurityHttpIntegrationTest {
     }
 
     @Test
+    void deletingCostBasisCannotOrphanALaterCostlessInbound() throws Exception {
+        var actor = actor("inventory-adjustment-cost-history@example.invalid");
+        var company = company("Synthetic Cost History Company", "55555555000132");
+        grant(actor, company, CompanyPermission.INVENTORY_MANAGE);
+        UUID productId = createProduct(actor, company, "COST-1");
+
+        UUID priced = createAdjustment(actor, company, inboundJson(
+                productId, "2026-02-10", "10.000", "5.0000", null));
+        createAdjustment(actor, company, inboundJson(
+                productId, "2026-02-11", "5.000", null, null));
+
+        mvc.perform(delete("/api/companies/{companyId}/inventory/adjustments/{adjustmentId}",
+                        company.getId(), priced)
+                        .param("expectedVersion", "0")
+                        .with(user(new UserAccountPrincipal(actor))).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVENTORY_COST_HISTORY_INVALID"));
+
+        Integer count = jdbc.queryForObject(
+                "select count(*) from inventory_adjustments where company_id = ? and product_id = ?",
+                Integer.class,
+                company.getId(), productId);
+        assertThat(count).isEqualTo(2);
+    }
+
+    @Test
     void sameDaySequenceIsStableAndCountUsesPriorSameDayMovements() throws Exception {
         var actor = actor("inventory-sequence@example.invalid");
         var company = company("Synthetic Sequence Company", "55555555000167");
@@ -210,6 +235,24 @@ class InventoryAdjustmentSecurityHttpIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(inboundJson(ownProduct, "2026-04-02", "1.000", "1.0000", null)))
                 .andExpect(status().isForbidden());
+    }
+
+    @AfterEach
+    void cleanupSyntheticInventoryFixtures() {
+        jdbc.update("""
+                delete from inventory_adjustments
+                 where company_id in (select id from companies where cnpj like '55555555%')
+                """);
+        jdbc.update("""
+                delete from inventory_products
+                 where company_id in (select id from companies where cnpj like '55555555%')
+                """);
+        jdbc.update("""
+                delete from company_access_grants
+                 where company_id in (select id from companies where cnpj like '55555555%')
+                """);
+        jdbc.update("delete from companies where cnpj like '55555555%'");
+        jdbc.update("delete from user_accounts where email like 'inventory-adjustment-%@example.invalid'");
     }
 
     private UUID createProduct(UserAccount actor, Company company, String sku) throws Exception {
