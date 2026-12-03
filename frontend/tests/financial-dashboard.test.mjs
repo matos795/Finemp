@@ -142,7 +142,9 @@ test("dashboard renders the annual realized cash chart from cashYear without add
 
   assert.match(page, /<DashboardCashYearChart cashYear=\{data\.cashYear\}/)
   assert.match(component, /dashboardCashYearChartData\(cashYear\)/)
-  assert.match(component, /formatExactCurrency\(point\.realIncome\)/)
-  assert.match(component, /formatExactCurrency\(point\.realExpense\)/)
+  assert.match(component, /name === "Entradas"/)
+  assert.match(component, /point\.realIncome/)
+  assert.match(component, /point\.realExpense/)
+  assert.match(component, /formatExactCurrency\(exact\)/)
   assert.doesNotMatch(component, /getPresentationSnapshot|apiRequest|fetch\s*\(/)
 })
