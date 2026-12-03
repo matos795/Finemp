@@ -19,7 +19,7 @@ CREATE TABLE inventory_adjustments (
     CONSTRAINT ck_inventory_adjustments_type CHECK (type IN ('COUNT', 'INBOUND', 'OUTBOUND')),
     CONSTRAINT ck_inventory_adjustments_reason CHECK (char_length(trim(reason)) >= 2),
     CONSTRAINT ck_inventory_adjustments_values CHECK (
-        (type = 'INBOUND' AND quantity_delta > 0 AND unit_cost IS NOT NULL AND unit_cost > 0)
+        (type = 'INBOUND' AND quantity_delta > 0 AND (unit_cost IS NULL OR unit_cost > 0))
         OR (type = 'OUTBOUND' AND quantity_delta < 0 AND unit_cost IS NULL)
         OR (type = 'COUNT' AND unit_cost IS NULL)
     )
