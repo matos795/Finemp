@@ -30,10 +30,11 @@ class AccessCatalogHttpIntegrationTest {
         mvc.perform(get("/api/auth/access-catalog")).andExpect(status().isUnauthorized());
         var actor = users.saveAndFlush(new UserAccount("Synthetic", UUID.randomUUID() + "@example.invalid", "hash"));
         mvc.perform(get("/api/auth/access-catalog").with(user(new UserAccountPrincipal(actor))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value("2026-11-23.1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value("2026-12-03.1"))
                 .andExpect(jsonPath("$.accountingFirmPermissions.length()").value(6))
-                .andExpect(jsonPath("$.companyScreenPresets.length()").value(10))
+                .andExpect(jsonPath("$.companyScreenPresets.length()").value(11))
                 .andExpect(jsonPath("$.companyScreenPresets[9].editAvailabilityCondition").value("FINANCE_ENTRY_COMMANDS_ENABLED"))
+                .andExpect(jsonPath("$.companyScreenPresets[10].id").value("inventory-products"))
                 .andExpect(jsonPath("$.companies").doesNotExist()).andExpect(jsonPath("$.userId").doesNotExist());
     }
 }
