@@ -51,6 +51,7 @@ public class DreClassificationCatalogService {
             var classification = existing.get();
             if (!classification.isActive()) {
                 classification.activate();
+                catalog.flush();
             }
             return DreClassificationResponse.from(classification);
         }
@@ -63,6 +64,7 @@ public class DreClassificationCatalogService {
 
         if (!persisted.isActive()) {
             persisted.activate();
+            catalog.flush();
         }
         return DreClassificationResponse.from(persisted);
     }
@@ -89,6 +91,7 @@ public class DreClassificationCatalogService {
                 });
 
         classification.replace(dre, dreOpen, ebitda);
+        catalog.flush();
         return DreClassificationResponse.from(classification);
     }
 
@@ -104,6 +107,7 @@ public class DreClassificationCatalogService {
                 .orElseThrow(() -> new DreClassificationNotFoundException(classificationId));
         requireVersion(classification, expectedVersion);
         if (active) classification.activate(); else classification.deactivate();
+        catalog.flush();
         return DreClassificationResponse.from(classification);
     }
 
