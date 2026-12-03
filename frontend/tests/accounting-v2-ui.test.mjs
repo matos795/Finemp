@@ -11,6 +11,7 @@ import {
   totalsPeriod,
 } from "../src/features/accounting-area/lib/accounting-v2.ts"
 import {
+  createDreClassification,
   getAccountingChart,
   getDatasetCoverage,
   getDebitCreditTotals,
@@ -346,4 +347,44 @@ test("period screens open on the last imported month, never on a sync run", () =
     assert.match(source, /defaultMonthRange\(/, path)
     assert.doesNotMatch(source, /syncedUntil|latestSucceededRun/, path)
   }
+})
+
+
+test("De-Para creates a missing DRE catalog entry through the Company-scoped API", async () => {
+  const calls = []
+  globalThis.fetch = async (path, options = {}) => {
+    calls.push({ path, options })
+
+    if (path === "/api/auth/csrf") {
+      return Response.json({ headerName: "X-CSRF-TOKEN", token: "csrf-token" })
+    }
+
+    return Response.json({
+      id: "dre-1",
+      dreClassification: "RESULTADO",
+      dreOpenClassification: "RECEITAS",
+      ebitdaClassification: "SERVICOS",
+    })
+  }
+
+  const created = await createDreClassification("company-1", {
+    dreClassification: "RESULTADO",
+    dreOpenClassification: "RECEITAS",
+    ebitdaClassification: "SERVICOS",
+  })
+
+  assert.equal(calls[1].path, "/api/companies/company-1/dre-classifications")
+  assert.equal(calls[1].options.method, "POST")
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    dreClassification: "RESULTADO",
+    dreOpenClassification: "RECEITAS",
+    ebitdaClassification: "SERVICOS",
+  })
+  assert.equal(created.id, "dre-1")
+
+  const depara = read("features/accounting-area/pages/depara-screen.tsx")
+  assert.match(depara, /O catálogo DRE ainda está vazio/)
+  assert.match(depara, /Criar nova classificação DRE/)
+  assert.match(depara, /setSelected\(created\.id\)/)
+  assert.doesNotMatch(depara, /const .*DRE.*= \[/)
 })
