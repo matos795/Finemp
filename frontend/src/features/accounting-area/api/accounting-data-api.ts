@@ -109,6 +109,9 @@ export function searchMovements(
         accountId?: string
         accountingSourceId?: string
         classificationPrefix?: string
+        batchCode?: string
+        documentNumber?: string
+        originCode?: string
         startDate: string
         endDate: string
         page: number
@@ -120,6 +123,9 @@ export function searchMovements(
     if (filters.accountId) params.set("accountId", filters.accountId)
     if (filters.accountingSourceId) params.set("accountingSourceId", filters.accountingSourceId)
     if (filters.classificationPrefix) params.set("classificationPrefix", filters.classificationPrefix)
+    if (filters.batchCode?.trim()) params.set("batchCode", filters.batchCode.trim())
+    if (filters.documentNumber?.trim()) params.set("documentNumber", filters.documentNumber.trim())
+    if (filters.originCode?.trim()) params.set("originCode", filters.originCode.trim())
     params.set("startDate", filters.startDate)
     params.set("endDate", filters.endDate)
     params.set("page", String(filters.page))

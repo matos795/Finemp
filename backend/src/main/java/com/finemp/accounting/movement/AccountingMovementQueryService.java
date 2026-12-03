@@ -61,7 +61,7 @@ public class AccountingMovementQueryService {
             UUID accountId,
             int page,
             int size) {
-        return search(companyId, startDate, endDate, accountingSourceId, accountId, null, page, size);
+        return search(companyId, startDate, endDate, accountingSourceId, accountId, null, null, null, null, page, size);
     }
 
     public AccountingMovementSearchResponse search(
@@ -71,6 +71,34 @@ public class AccountingMovementQueryService {
             UUID accountingSourceId,
             UUID accountId,
             String classificationPrefix,
+            int page,
+            int size) {
+        return search(
+                companyId,
+                startDate,
+                endDate,
+                accountingSourceId,
+                accountId,
+                classificationPrefix,
+                null,
+                null,
+                null,
+                page,
+                size);
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public AccountingMovementSearchResponse search(
+            UUID companyId,
+            LocalDate startDate,
+            LocalDate endDate,
+            UUID accountingSourceId,
+            UUID accountId,
+            String classificationPrefix,
+            String batchCode,
+            String documentNumber,
+            String originCode,
             int page,
             int size) {
         validatePeriod(startDate, endDate);
@@ -85,16 +113,54 @@ public class AccountingMovementQueryService {
             throw new IllegalArgumentException(
                     "Hierarchical movement search requires accountingSourceId and no direct accountId.");
         }
+        var metadataFilters = MetadataFilters.of(batchCode, documentNumber, originCode);
 
         var pageable = org.springframework.data.domain.PageRequest.of(page, size);
         org.springframework.data.domain.Page<AccountingMovement> result;
         AccountingMovementTotals totals;
 
         if (normalizedPrefix != null) {
-            result = accountingMovementRepository.searchByCompanySourceAndClassificationHierarchy(
-                    companyId, startDate, endDate, accountingSourceId, normalizedPrefix, pageable);
-            totals = accountingMovementRepository.totalsByCompanySourceAndClassificationHierarchy(
-                    companyId, startDate, endDate, accountingSourceId, normalizedPrefix);
+            if (metadataFilters.none()) {
+                result = accountingMovementRepository.searchByCompanySourceAndClassificationHierarchy(
+                        companyId,
+                        startDate,
+                        endDate,
+                        accountingSourceId,
+                        normalizedPrefix,
+                        pageable);
+                totals = accountingMovementRepository.totalsByCompanySourceAndClassificationHierarchy(
+                        companyId,
+                        startDate,
+                        endDate,
+                        accountingSourceId,
+                        normalizedPrefix);
+            } else {
+                result = accountingMovementRepository.searchByCompanySourceAndClassificationHierarchy(
+                        companyId,
+                        startDate,
+                        endDate,
+                        accountingSourceId,
+                        normalizedPrefix,
+                        metadataFilters.allBatchCodes(),
+                        metadataFilters.batchCode(),
+                        metadataFilters.allDocumentNumbers(),
+                        metadataFilters.documentNumber(),
+                        metadataFilters.allOriginCodes(),
+                        metadataFilters.originCode(),
+                        pageable);
+                totals = accountingMovementRepository.totalsByCompanySourceAndClassificationHierarchy(
+                        companyId,
+                        startDate,
+                        endDate,
+                        accountingSourceId,
+                        normalizedPrefix,
+                        metadataFilters.allBatchCodes(),
+                        metadataFilters.batchCode(),
+                        metadataFilters.allDocumentNumbers(),
+                        metadataFilters.documentNumber(),
+                        metadataFilters.allOriginCodes(),
+                        metadataFilters.originCode());
+            }
         } else {
             UUID none = new UUID(0, 0);
             boolean allSources = accountingSourceId == null;
@@ -103,9 +169,34 @@ public class AccountingMovementQueryService {
             UUID account = allAccounts ? none : accountId;
 
             result = accountingMovementRepository.searchByCompanyAndPeriod(
-                    companyId, startDate, endDate, allSources, sourceId, allAccounts, account, pageable);
+                    companyId,
+                    startDate,
+                    endDate,
+                    allSources,
+                    sourceId,
+                    allAccounts,
+                    account,
+                    metadataFilters.allBatchCodes(),
+                    metadataFilters.batchCode(),
+                    metadataFilters.allDocumentNumbers(),
+                    metadataFilters.documentNumber(),
+                    metadataFilters.allOriginCodes(),
+                    metadataFilters.originCode(),
+                    pageable);
             totals = accountingMovementRepository.totalsByCompanyAndPeriod(
-                    companyId, startDate, endDate, allSources, sourceId, allAccounts, account);
+                    companyId,
+                    startDate,
+                    endDate,
+                    allSources,
+                    sourceId,
+                    allAccounts,
+                    account,
+                    metadataFilters.allBatchCodes(),
+                    metadataFilters.batchCode(),
+                    metadataFilters.allDocumentNumbers(),
+                    metadataFilters.documentNumber(),
+                    metadataFilters.allOriginCodes(),
+                    metadataFilters.originCode());
         }
 
         var metadata = sourceMetadataFor(result.getContent());
@@ -140,6 +231,46 @@ public class AccountingMovementQueryService {
             }
         }
         return bySourceEntry;
+    }
+
+    private record MetadataFilters(
+            boolean allBatchCodes,
+            String batchCode,
+            boolean allDocumentNumbers,
+            String documentNumber,
+            boolean allOriginCodes,
+            String originCode) {
+
+        private boolean none() {
+            return allBatchCodes && allDocumentNumbers && allOriginCodes;
+        }
+
+        private static MetadataFilters of(String batchCode, String documentNumber, String originCode) {
+            String batch = normalize(batchCode);
+            String document = normalize(documentNumber);
+            String origin = normalize(originCode);
+            return new MetadataFilters(
+                    batch == null,
+                    batch == null ? "" : batch,
+                    document == null,
+                    document == null ? "" : document,
+                    origin == null,
+                    origin == null ? "" : origin);
+        }
+
+        private static String normalize(String value) {
+            if (value == null) {
+                return null;
+            }
+            String normalized = value.trim();
+            if (normalized.isEmpty()) {
+                return null;
+            }
+            if (normalized.length() > 255) {
+                throw new IllegalArgumentException("Movement metadata filter is too long.");
+            }
+            return normalized;
+        }
     }
 
     private record SourceEntry(UUID accountingSourceId, String sourceEntryKey) {}
