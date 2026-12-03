@@ -77,6 +77,10 @@ public class InventoryAdjustmentService {
 
         InventoryProduct product = lockedProduct(companyId, request.productId());
         requireManage(actor, companyId);
+        if (!product.isActive()) {
+            throw new InventoryAdjustmentConflictException(
+                    InventoryAdjustmentConflictException.Reason.INACTIVE_PRODUCT);
+        }
 
         var resolved = resolveValues(companyId, product.getId(), null, Long.MAX_VALUE, request);
         var adjustment = adjustments.saveAndFlush(new InventoryAdjustment(
