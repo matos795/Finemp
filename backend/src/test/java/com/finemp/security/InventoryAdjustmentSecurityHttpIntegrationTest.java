@@ -153,7 +153,7 @@ class InventoryAdjustmentSecurityHttpIntegrationTest {
         UUID priced = createAdjustment(actor, company, inboundJson(
                 productId, "2026-02-10", "10.000", "5.0000", null));
         createAdjustment(actor, company, inboundJson(
-                productId, "2026-02-11", "5.000", null, null));
+                productId, "2026-02-10", "5.000", null, null));
 
         mvc.perform(delete("/api/companies/{companyId}/inventory/adjustments/{adjustmentId}",
                         company.getId(), priced)
