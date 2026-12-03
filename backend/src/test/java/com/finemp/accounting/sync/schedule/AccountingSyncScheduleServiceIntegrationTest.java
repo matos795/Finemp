@@ -44,7 +44,8 @@ class AccountingSyncScheduleServiceIntegrationTest {
         assertThat(created).isEqualTo(1);
         var run = runs.findFirstByAccountingSourceIdOrderByRequestedAtDescIdDesc(source.getId()).orElseThrow();
         assertThat(run.getRequestedByUserId()).isNull();
-        assertThat(run.getMode()).isEqualTo(SyncRunMode.INCREMENTAL);
+        assertThat(run.getRequestActorType()).isEqualTo(SyncRunActorType.SYSTEM);
+        assertThat(run.getMode()).isEqualTo(SyncRunMode.INITIAL);
         assertThat(run.getStartDate()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(run.getEndDate()).isEqualTo(LocalDate.of(2026, 12, 3));
         assertThat(run.getStatus()).isEqualTo(SyncRunStatus.REQUESTED);
