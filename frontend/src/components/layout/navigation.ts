@@ -480,7 +480,7 @@ export const navigationModules: NavigationModule[] = [
             {
                 id: "ctb",
                 label: "Contabilidade",
-                path: "/accounting-movements",
+                path: "/contabilidade/central-de-fechamento/qualidade/plano-de-contas",
                 permissions: ["ACCOUNTING_MOVEMENT_VIEW"],
             },
             {
