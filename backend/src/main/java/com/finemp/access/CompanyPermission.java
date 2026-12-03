@@ -50,6 +50,9 @@ public enum CompanyPermission {
     ASSET_VIEW,
     ASSET_MANAGE,
 
+    INVENTORY_VIEW,
+    INVENTORY_MANAGE,
+
     EMPLOYEE_VIEW,
     EMPLOYEE_MANAGE
 }
