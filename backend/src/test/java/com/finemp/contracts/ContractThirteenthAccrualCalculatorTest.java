@@ -68,6 +68,14 @@ class ContractThirteenthAccrualCalculatorTest {
         assertThatThrownBy(() -> ContractThirteenthAccrualCalculator.countMonths(
                 LocalDate.of(2026, 1, 1), null, 10_000))
                 .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> ContractThirteenthAccrualCalculator.countMonths(
+                LocalDate.of(0, 1, 1), null, 2026))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> ContractThirteenthAccrualCalculator.countMonths(
+                LocalDate.of(2026, 1, 1), LocalDate.of(10_000, 1, 1), 2026))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static int count(String start, String end, int year) {
