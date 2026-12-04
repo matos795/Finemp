@@ -13,9 +13,13 @@ import org.springframework.web.bind.annotation.*;
 public class InventoryProductController {
 
     private final InventoryProductService service;
+    private final InventoryProductImportService imports;
 
-    public InventoryProductController(InventoryProductService service) {
+    public InventoryProductController(
+            InventoryProductService service,
+            InventoryProductImportService imports) {
         this.service = service;
+        this.imports = imports;
     }
 
     @GetMapping
@@ -50,6 +54,22 @@ public class InventoryProductController {
             @PathVariable UUID companyId,
             @Valid @RequestBody InventoryProductRequest request) {
         return service.create(actor.getUserAccountId(), companyId, request);
+    }
+
+    @PostMapping("/import/preview")
+    public InventoryProductImportPreview previewImport(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @RequestBody InventoryProductImportRequest request) {
+        return imports.preview(actor.getUserAccountId(), companyId, request);
+    }
+
+    @PostMapping("/import/apply")
+    public InventoryProductImportApplyResult applyImport(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @RequestBody InventoryProductImportRequest request) {
+        return imports.apply(actor.getUserAccountId(), companyId, request);
     }
 
     @PutMapping("/{productId}")

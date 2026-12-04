@@ -309,6 +309,11 @@ public class InventoryAdjustmentService {
         if (request == null || request.expectedVersion() != null || request.productId() == null) throw invalid();
     }
 
+    static void validateInitialStockValues(String quantity, String unitCost) {
+        positive(quantity, 3);
+        positive(unitCost, 4);
+    }
+
     private static BigDecimal positive(String raw, int scale) {
         BigDecimal value = decimal(raw, scale);
         if (value.signum() <= 0) throw invalid();
