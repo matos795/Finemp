@@ -606,6 +606,7 @@ function ContractAdjustmentDialog({
     const [indexType, setIndexType] = useState<EconomicIndexType | "">("")
     const [negativeConfirmed, setNegativeConfirmed] = useState(false)
     const [error, setError] = useState("")
+    const queryClient = useQueryClient()
 
     const history = useQuery({
         queryKey: ["contract-adjustments", companyId, contract.id, contract.version] as const,
@@ -626,7 +627,11 @@ function ContractAdjustmentDialog({
             return applyContractAdjustment(companyId, contract.id, request)
         },
         onSuccess: () => onApplied(),
-        onError: (caught) => {
+        onError: async (caught) => {
+            if (caught instanceof ApiError && caught.status === 409) {
+                // Versão obsoleta: recarrega a lista para que reabrir use a versão atual.
+                await queryClient.invalidateQueries({ queryKey: ["contracts", companyId] })
+            }
             setError(
                 caught instanceof Error && caught.message === "VALIDATION"
                     ? "Informe um percentual entre -100 e 100, com até 4 casas decimais."

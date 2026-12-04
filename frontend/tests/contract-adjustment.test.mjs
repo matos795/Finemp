@@ -80,4 +80,6 @@ test("contracts page offers Reajustar and explains the locked amount", () => {
   assert.match(page, /Reajustar/)
   assert.match(page, /CONTRACT_AMOUNT_LOCKED_BY_ADJUSTMENTS/)
   assert.match(page, /ContractAdjustmentDialog/)
+  const dialog = page.slice(page.indexOf("function ContractAdjustmentDialog"))
+  assert.match(dialog, /status === 409[\s\S]*invalidateQueries\(\{ queryKey: \["contracts", companyId\] \}\)/)
 })
