@@ -28,11 +28,13 @@ class DebtAgreementResponseTest {
                 BigDecimal.ZERO,
                 DebtRateInputPeriod.MONTHLY,
                 null,
+                LocalDate.of(2025, 12, 15),
                 LocalDate.of(2026, 1, 31)));
         when(agreement.getBusinessPartner()).thenReturn(null);
 
         var response = DebtAgreementResponse.from(agreement);
 
+        assertThat(response.referenceDate()).isEqualTo(LocalDate.of(2025, 12, 15));
         assertThat(response.inputRate()).isEqualTo("0");
         assertThat(response.effectiveMonthlyRate()).isEqualTo("0.000000000000");
         assertThat(response.effectiveMonthlyRate()).doesNotContainIgnoringCase("E");
