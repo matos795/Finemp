@@ -169,6 +169,21 @@ function IndicatorsContent({ report }: { report: FinancialIndicatorsReport }) {
                     sub="Passivo não circulante ÷ Patrimônio líquido"
                 />
                 <MetricCard
+                    label="Capital circulante líquido"
+                    value={formatExactCurrency(report.workingCapital)}
+                    sub="Ativo circulante − Passivo circulante"
+                />
+                <MetricCard
+                    label="Composição do endividamento"
+                    value={formatPercent(report.debtCompositionPercent)}
+                    sub="Passivo circulante ÷ Passivo total"
+                />
+                <MetricCard
+                    label="Imobilização do PL"
+                    value={formatPercent(report.fixedAssetToEquityPercent)}
+                    sub="Ativo não circulante ÷ Patrimônio líquido"
+                />
+                <MetricCard
                     label="ROA"
                     value={formatPercent(report.roaPercent)}
                     sub="Resultado líquido ÷ Ativo total"
@@ -223,6 +238,10 @@ function IndicatorsContent({ report }: { report: FinancialIndicatorsReport }) {
                             <BasisRow
                                 label="Estoque valorizado"
                                 value={report.inventoryValue}
+                            />
+                            <BasisRow
+                                label="Ativo não circulante"
+                                value={report.nonCurrentAssets}
                             />
                             <BasisRow
                                 label="Passivo não circulante"
