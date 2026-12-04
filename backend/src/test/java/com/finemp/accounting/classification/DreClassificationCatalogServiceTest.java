@@ -116,7 +116,7 @@ class DreClassificationCatalogServiceTest {
 
         when(permissions.hasFreshPermission(actor, company, CompanyPermission.ACCOUNT_CLASSIFICATION_MANAGE))
                 .thenReturn(true);
-        when(catalog.findById(classificationId)).thenReturn(Optional.of(classification));
+        when(catalog.findByIdForUpdate(classificationId)).thenReturn(Optional.of(classification));
         when(catalog.findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
                 "RESULTADO", "RECEITAS OPERACIONAIS", "SERVICOS"))
                 .thenReturn(Optional.empty());
