@@ -35,27 +35,32 @@ const originConfig: Record<
         title: string
         itemName: string
         partnerRequired: boolean
+        referenceDateLabel: string
     }
 > = {
     BANK: {
         title: "Dívidas bancárias",
         itemName: "dívida bancária",
         partnerRequired: true,
+        referenceDateLabel: "Data da contratação",
     },
     SUPPLIER: {
         title: "Dívidas com fornecedores",
         itemName: "dívida com fornecedor",
         partnerRequired: true,
+        referenceDateLabel: "Vencimento original",
     },
     TAX: {
         title: "Parcelamentos de impostos",
         itemName: "parcelamento de imposto",
         partnerRequired: false,
+        referenceDateLabel: "Vencimento original",
     },
     THIRD_PARTY: {
         title: "Mútuos e terceiros",
         itemName: "dívida com terceiro",
         partnerRequired: true,
+        referenceDateLabel: "Vencimento original",
     },
 }
 
@@ -199,6 +204,7 @@ function DebtOriginCompanyPage({ origin }: { origin: DebtOrigin }) {
                                     <th className="n">Principal</th>
                                     <th className="n">Parcelas</th>
                                     <th className="n">Taxa efetiva a.m.</th>
+                                    <th>Referência</th>
                                     <th>1º vencimento</th>
                                     <th>Ações</th>
                                 </tr>
@@ -219,6 +225,11 @@ function DebtOriginCompanyPage({ origin }: { origin: DebtOrigin }) {
                                         <td className="n">{debt.installmentCount}</td>
                                         <td className="n">
                                             {formatExactRate(debt.effectiveMonthlyRate)}
+                                        </td>
+                                        <td>
+                                            {debt.referenceDate
+                                                ? formatIsoDate(debt.referenceDate)
+                                                : "—"}
                                         </td>
                                         <td>{formatIsoDate(debt.firstDueDate)}</td>
                                         <td>
@@ -341,6 +352,8 @@ function DebtDialog({
     const [inputRate, setInputRate] = useState(debt?.inputRate ?? "0")
     const [fixedInstallmentAmount, setFixedInstallmentAmount] =
         useState(debt?.fixedInstallmentAmount ?? "")
+    const [referenceDate, setReferenceDate] =
+        useState(debt?.referenceDate ?? "")
     const [firstDueDate, setFirstDueDate] =
         useState(debt?.firstDueDate ?? "")
     const [error, setError] = useState("")
@@ -417,6 +430,7 @@ function DebtDialog({
                     system === "FIXED"
                         ? parseMoneyInput(fixedInstallmentAmount) ?? ""
                         : null,
+                referenceDate: referenceDate || null,
                 firstDueDate,
             }
 
@@ -561,6 +575,24 @@ function DebtDialog({
                             <option value="SAC">SAC</option>
                             <option value="FIXED">Parcela fixa</option>
                         </select>
+                    </div>
+
+                    <div className="fl">
+                        <label htmlFor="debtReferenceDate">
+                            {config.referenceDateLabel}
+                        </label>
+                        <input
+                            id="debtReferenceDate"
+                            type="date"
+                            value={referenceDate}
+                            onChange={(event) =>
+                                setReferenceDate(event.target.value)
+                            }
+                        />
+                        <p className="help">
+                            Opcional. Define quando a dívida passa a existir nas
+                            posições históricas; sem ela, usa-se o primeiro vencimento.
+                        </p>
                     </div>
 
                     <div className="fl">
