@@ -96,7 +96,15 @@ test("debt portfolio pages only format backend monetary strings", () => {
   }
 
   assert.match(overview, /Não representa baixas, pagamentos realizados nem saldo efetivamente em aberto/)
-  assert.match(schedule, /Não indica se uma parcela foi paga, está em aberto ou em atraso/)
+  assert.doesNotMatch(schedule, /Não indica se uma parcela foi paga, está em aberto ou em atraso/)
+  assert.match(schedule, /statusLabel/)
+  assert.match(schedule, /Programada/)
+  assert.match(schedule, /Em aberto/)
+  assert.match(schedule, /Vencida/)
+  assert.match(schedule, /Paga/)
+  assert.match(schedule, /item\.paymentDate/)
+  assert.match(schedule, /item\.paidAmount/)
+  assert.doesNotMatch(schedule, /new Date\(|Date\.now\(/)
   assert.match(schedule, /type="month"/)
   assert.match(schedule, /<Pager/)
 })
