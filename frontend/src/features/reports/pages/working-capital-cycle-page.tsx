@@ -149,12 +149,12 @@ function CompanyWorkingCapitalCycle() {
                         <MetricCard
                             label="PMR"
                             value={formatDays(data.receivablesDays)}
-                            sub={`${data.receivableTitles} título(s) de receita`}
+                            sub={termSource(data.receivablesRealDays, data.receivableTitles, data.receivedTitles)}
                         />
                         <MetricCard
                             label="PMP"
                             value={formatDays(data.payablesDays)}
-                            sub={`${data.payableTitles} título(s) de despesa`}
+                            sub={termSource(data.payablesRealDays, data.payableTitles, data.paidTitles)}
                         />
                         <MetricCard
                             label="PME"
@@ -183,6 +183,38 @@ function CompanyWorkingCapitalCycle() {
                     </div>
 
                     <Panel
+                        title="Prazos concedidos × realizados"
+                        help="O prazo principal usa o realizado quando existem baixas no período; sem baixas, usa o prazo concedido pelos vencimentos."
+                    >
+                        <div className="tblwrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Indicador</th>
+                                        <th className="n">Concedido</th>
+                                        <th className="n">Realizado</th>
+                                        <th className="n">Principal</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Recebimentos (PMR)</td>
+                                        <td className="n">{formatDays(data.receivablesGrantedDays)}</td>
+                                        <td className="n">{formatDays(data.receivablesRealDays)}</td>
+                                        <td className="n">{formatDays(data.receivablesDays)}</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Pagamentos (PMP)</td>
+                                        <td className="n">{formatDays(data.payablesGrantedDays)}</td>
+                                        <td className="n">{formatDays(data.payablesRealDays)}</td>
+                                        <td className="n">{formatDays(data.payablesDays)}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </Panel>
+
+                    <Panel
                         title="Base do cálculo"
                         help="Esta visão não substitui o relatório completo de Capital de giro (NCG/Fleuriet), que permanece separado até suas dependências estarem implementadas."
                     >
@@ -203,6 +235,12 @@ function CompanyWorkingCapitalCycle() {
                                         <td>Receita diária média</td>
                                         <td className="n">
                                             {formatExactCurrency(data.dailyRevenue)}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>Compras/despesas operacionais por dia</td>
+                                        <td className="n">
+                                            {formatExactCurrency(data.dailyPurchases)}
                                         </td>
                                     </tr>
                                 </tbody>
@@ -345,6 +383,13 @@ function InventoryDaysForm({
 function formatDays(value: string | null) {
     return value === null ? "—" : `${formatExactDecimal(value)} dias`
 }
+
+function termSource(real: string | null, issued: number, settled: number) {
+    return real !== null
+        ? `realizado · ${settled} baixa(s) no período`
+        : `concedido · ${issued} título(s) emitido(s)`
+}
+
 
 function MetricCard({
     label,
