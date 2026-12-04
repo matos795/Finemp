@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { Modal } from "../../../components/finemp/modal"
 import { useToast } from "../../../components/finemp/toast-context"
 import {
     applyBusinessPartnerImport,
@@ -109,19 +110,17 @@ export function BusinessPartnerImportDialog({
         !applyMutation.isPending
 
     return (
-        <div className="modal">
-            <div className="box" style={{ width: "min(920px, 96vw)" }}>
-                <div className="modalhead">
-                    <div>
-                        <h2>Importar clientes e fornecedores</h2>
-                        <div className="mut">
-                            Template FINEMP · criação somente · nenhum cadastro existente é sobrescrito
-                        </div>
-                    </div>
-                    <button type="button" className="btn sec sm" onClick={onClose}>
-                        ✕
-                    </button>
-                </div>
+        <Modal
+            width={920}
+            labelledBy="business-partner-import-title"
+            onClose={applyMutation.isPending ? undefined : onClose}
+        >
+            <h2 id="business-partner-import-title">
+                Importar clientes e fornecedores
+            </h2>
+            <div className="mut" style={{ marginBottom: 12 }}>
+                Template FINEMP · criação somente · nenhum cadastro existente é sobrescrito
+            </div>
 
                 <div className="filters">
                     <div className="f">
@@ -207,7 +206,7 @@ export function BusinessPartnerImportDialog({
                     </div>
                 ) : null}
 
-                <div className="modalfoot">
+            <div className="mact">
                     <button type="button" className="btn sec" onClick={onClose}>
                         Cancelar
                     </button>
@@ -221,9 +220,8 @@ export function BusinessPartnerImportDialog({
                             ? "Importando…"
                             : `Importar ${preview?.ready ?? 0} cadastro(s)`}
                     </button>
-                </div>
             </div>
-        </div>
+        </Modal>
     )
 }
 
