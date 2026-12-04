@@ -196,6 +196,83 @@ class BusinessPartnerIntegrationTest {
         assertThat(partners.findById(partnerId)).isPresent();
     }
 
+    @Test void importPreviewClassifiesNewExistingInvalidAndDuplicateRows() throws Exception {
+        String payload = """
+                {"rows":[
+                  {"personType":"INDIVIDUAL","document":"987.654.321-00","name":"Novo cliente","role":"CUSTOMER"},
+                  {"personType":"LEGAL_ENTITY","document":"12ABC34501DE35","name":"Já cadastrado","role":"SUPPLIER"},
+                  {"personType":"INDIVIDUAL","document":"111.111.111-11","name":"Documento inválido","role":"CUSTOMER"},
+                  {"personType":"LEGAL_ENTITY","document":"98ZYX76543WV39","name":"Duplicado A","role":"SUPPLIER"},
+                  {"personType":"LEGAL_ENTITY","document":"98ZYX76543WV39","name":"Duplicado B","role":"SUPPLIER"}
+                ]}
+                """;
+
+        mvc.perform(post(route()+"/import/preview")
+                        .with(user(principal(actor))).with(csrf())
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ready").value(1))
+                .andExpect(jsonPath("$.alreadyExists").value(1))
+                .andExpect(jsonPath("$.invalid").value(3))
+                .andExpect(jsonPath("$.rows[0].rowNumber").value(2))
+                .andExpect(jsonPath("$.rows[0].status").value("READY"))
+                .andExpect(jsonPath("$.rows[1].status").value("ALREADY_EXISTS"))
+                .andExpect(jsonPath("$.rows[2].status").value("INVALID_DOCUMENT"))
+                .andExpect(jsonPath("$.rows[3].status").value("CONFLICTING_DUPLICATE"))
+                .andExpect(jsonPath("$.rows[4].status").value("CONFLICTING_DUPLICATE"));
+    }
+
+    @Test void importApplyCreatesOnlyReadyRowsAndSkipsExistingWithoutOverwriting() throws Exception {
+        String payload = """
+                {"rows":[
+                  {"personType":"INDIVIDUAL","document":"987.654.321-00","name":"Novo cliente","role":"CUSTOMER","email":"novo@example.invalid","city":"Atibaia","stateCode":"SP"},
+                  {"personType":"LEGAL_ENTITY","document":"12ABC34501DE35","name":"Nome que não pode sobrescrever","role":"SUPPLIER"}
+                ]}
+                """;
+
+        mvc.perform(post(route()+"/import/apply")
+                        .with(user(principal(actor))).with(csrf())
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.created").value(1))
+                .andExpect(jsonPath("$.alreadyExists").value(1));
+
+        var created = partners.findAll().stream()
+                .filter(p -> p.getCompany().getId().equals(owner.getId()))
+                .filter(p -> p.getProfile().document().equals("98765432100"))
+                .findFirst().orElseThrow();
+        assertThat(created.getProfile().name()).isEqualTo("Novo cliente");
+        assertThat(created.getProfile().email()).isEqualTo("novo@example.invalid");
+        assertThat(created.getProfile().active()).isTrue();
+
+        assertThat(partners.findById(partnerId).orElseThrow().getProfile().name())
+                .doesNotContain("Nome que não pode sobrescrever");
+    }
+
+    @Test void importApplyRejectsInvalidBatchAndViewerCannotImport() throws Exception {
+        String invalidPayload = """
+                {"rows":[
+                  {"personType":"INDIVIDUAL","document":"987.654.321-00","name":"Não deve persistir","role":"CUSTOMER"},
+                  {"personType":"INDIVIDUAL","document":"11111111111","name":"Inválido","role":"SUPPLIER"}
+                ]}
+                """;
+
+        mvc.perform(post(route()+"/import/apply")
+                        .with(user(principal(actor))).with(csrf())
+                        .contentType("application/json").content(invalidPayload))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_BUSINESS_PARTNER"));
+
+        assertThat(partners.findAll().stream()
+                .filter(p -> p.getCompany().getId().equals(owner.getId()))
+                .noneMatch(p -> p.getProfile().document().equals("98765432100"))).isTrue();
+
+        mvc.perform(post(route()+"/import/preview")
+                        .with(user(principal(viewer))).with(csrf())
+                        .contentType("application/json").content(invalidPayload))
+                .andExpect(status().isForbidden());
+    }
+
     @Test void ambientRepeatableReadMustBeRefusedBeforeMutation() {
         var template=new TransactionTemplate(transactions);template.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         assertThatThrownBy(()->template.execute(status->service.delete(actor.getId(),owner.getId(),partnerId,0)))

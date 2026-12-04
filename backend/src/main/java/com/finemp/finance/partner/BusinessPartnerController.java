@@ -14,7 +14,13 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/companies/{companyId}/business-partners")
 public class BusinessPartnerController {
     private final BusinessPartnerService service;
-    public BusinessPartnerController(BusinessPartnerService service) {this.service=service;}
+    private final BusinessPartnerImportService imports;
+    public BusinessPartnerController(
+            BusinessPartnerService service,
+            BusinessPartnerImportService imports) {
+        this.service=service;
+        this.imports=imports;
+    }
     @GetMapping
     public PagedResponse<BusinessPartnerResponse> list(@AuthenticationPrincipal UserAccountPrincipal actor,@PathVariable UUID companyId,
             @RequestParam(defaultValue="") String search,@RequestParam(required=false) PartnerRole role,@RequestParam(required=false) Boolean active,
@@ -33,6 +39,22 @@ public class BusinessPartnerController {
     public BusinessPartnerResponse update(@AuthenticationPrincipal UserAccountPrincipal actor,@PathVariable UUID companyId,@PathVariable UUID partnerId,@Valid @RequestBody BusinessPartnerRequest request) {
         return service.update(actor.getUserAccountId(),companyId,partnerId,request);
     }
+    @PostMapping("/import/preview")
+    public BusinessPartnerImportPreview previewImport(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @RequestBody BusinessPartnerImportRequest request) {
+        return imports.preview(actor.getUserAccountId(), companyId, request);
+    }
+
+    @PostMapping("/import/apply")
+    public BusinessPartnerImportApplyResult applyImport(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @RequestBody BusinessPartnerImportRequest request) {
+        return imports.apply(actor.getUserAccountId(), companyId, request);
+    }
+
     @DeleteMapping("/{partnerId}")
     public BusinessPartnerService.DeleteResult delete(@AuthenticationPrincipal UserAccountPrincipal actor,@PathVariable UUID companyId,@PathVariable UUID partnerId,@RequestParam long version) {
         return service.delete(actor.getUserAccountId(),companyId,partnerId,version);

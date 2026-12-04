@@ -246,7 +246,9 @@ public class SecurityConfiguration {
 
                                                 .requestMatchers(
                                                                 "/api/companies/{companyId}/business-partners",
-                                                                "/api/companies/{companyId}/business-partners/{partnerId}")
+                                                                "/api/companies/{companyId}/business-partners/{partnerId}",
+                                                                "/api/companies/{companyId}/business-partners/import/preview",
+                                                                "/api/companies/{companyId}/business-partners/import/apply")
                                                 .authenticated()
 
                                                 .requestMatchers(
