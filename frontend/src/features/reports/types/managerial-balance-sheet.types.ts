@@ -33,6 +33,9 @@ export interface ManagerialBalanceSheetReport {
     receivableCount: number
     otherCurrentAssets: string
     currentAssets: string
+    assetBookValue: string
+    assetCount: number
+    otherNonCurrentAssets: string
     nonCurrentAssets: string
     totalAssets: string
     payables: string

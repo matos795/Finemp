@@ -82,6 +82,8 @@ class ManagerialBalanceSheetReadIntegrationTest {
 
     @AfterEach
     void cleanup() {
+        jdbc.update("DELETE FROM asset_disposals WHERE company_id=?", company.getId());
+        jdbc.update("DELETE FROM assets WHERE company_id=?", company.getId());
         jdbc.update("DELETE FROM managerial_balance_adjustments WHERE company_id=?", company.getId());
         jdbc.update("DELETE FROM financial_entries WHERE company_id=?", company.getId());
         jdbc.update("DELETE FROM financial_categories WHERE company_id=?", company.getId());
@@ -103,6 +105,19 @@ class ManagerialBalanceSheetReadIntegrationTest {
     @Test
     void reconstructsHistoricalPositionAndEquityFromCoveredSources() throws Exception {
         LocalDate asOf = LocalDate.of(2026, 6, 30);
+
+        asset(
+                "Notebook ativo",
+                "2026-01-10",
+                "1200.00",
+                false,
+                null);
+        asset(
+                "Máquina baixada",
+                "2026-01-10",
+                "1200.00",
+                true,
+                "2026-03-15");
 
         saveEntry(
                 FinancialDirection.INCOME,
@@ -173,11 +188,11 @@ class ManagerialBalanceSheetReadIntegrationTest {
                 ManagerialBalanceSheetReadService.Source.BANK_ACCOUNTS,
                 ManagerialBalanceSheetReadService.Source.RECEIVABLES,
                 ManagerialBalanceSheetReadService.Source.PAYABLES,
-                ManagerialBalanceSheetReadService.Source.MANUAL_ADJUSTMENTS);
+                ManagerialBalanceSheetReadService.Source.MANUAL_ADJUSTMENTS,
+                ManagerialBalanceSheetReadService.Source.ASSETS);
         assertThat(report.unavailableSources())
                 .extracting(ManagerialBalanceSheetReadService.MissingSource::source)
                 .containsExactly(
-                        ManagerialBalanceSheetReadService.Source.ASSETS,
                         ManagerialBalanceSheetReadService.Source.DEBTS,
                         ManagerialBalanceSheetReadService.Source.INVENTORY);
 
@@ -186,8 +201,11 @@ class ManagerialBalanceSheetReadIntegrationTest {
         assertThat(report.receivableCount()).isEqualTo(1);
         assertThat(report.otherCurrentAssets()).isEqualByComparingTo("40.00");
         assertThat(report.currentAssets()).isEqualByComparingTo("370.00");
-        assertThat(report.nonCurrentAssets()).isEqualByComparingTo("300.00");
-        assertThat(report.totalAssets()).isEqualByComparingTo("670.00");
+        assertThat(report.assetBookValue()).isEqualByComparingTo("600.00");
+        assertThat(report.assetCount()).isEqualTo(1);
+        assertThat(report.otherNonCurrentAssets()).isEqualByComparingTo("300.00");
+        assertThat(report.nonCurrentAssets()).isEqualByComparingTo("900.00");
+        assertThat(report.totalAssets()).isEqualByComparingTo("1270.00");
 
         assertThat(report.payables()).isEqualByComparingTo("90.00");
         assertThat(report.payableCount()).isEqualTo(2);
@@ -195,7 +213,7 @@ class ManagerialBalanceSheetReadIntegrationTest {
         assertThat(report.currentLiabilities()).isEqualByComparingTo("110.00");
         assertThat(report.nonCurrentLiabilities()).isEqualByComparingTo("100.00");
         assertThat(report.totalLiabilities()).isEqualByComparingTo("210.00");
-        assertThat(report.equity()).isEqualByComparingTo("460.00");
+        assertThat(report.equity()).isEqualByComparingTo("1060.00");
 
         assertThat(report.manualAdjustments())
                 .extracting(ManagerialBalanceSheetReadService.ManualAdjustmentItem::description)
@@ -217,9 +235,12 @@ class ManagerialBalanceSheetReadIntegrationTest {
                         "Cache-Control",
                         org.hamcrest.Matchers.containsString("no-store")))
                 .andExpect(jsonPath("$.partial").value(true))
-                .andExpect(jsonPath("$.totalAssets").value("670.00"))
+                .andExpect(jsonPath("$.assetBookValue").value("600.00"))
+                .andExpect(jsonPath("$.assetCount").value(1))
+                .andExpect(jsonPath("$.otherNonCurrentAssets").value("300.00"))
+                .andExpect(jsonPath("$.totalAssets").value("1270.00"))
                 .andExpect(jsonPath("$.totalLiabilities").value("210.00"))
-                .andExpect(jsonPath("$.equity").value("460.00"));
+                .andExpect(jsonPath("$.equity").value("1060.00"));
     }
 
     @Test
@@ -244,6 +265,33 @@ class ManagerialBalanceSheetReadIntegrationTest {
         assertThat(report.receivables()).isEqualByComparingTo("35.00");
         assertThat(report.receivableCount()).isEqualTo(1);
         assertThat(report.cashAndBanks()).isEqualByComparingTo("125.00");
+    }
+
+    @Test
+    void assetDisposedAfterTheDateBaseStillBelongsToTheHistoricalBalance() {
+        UUID assetId = asset(
+                "Veículo histórico",
+                "2026-01-10",
+                "1200.00",
+                true,
+                "2026-03-15");
+
+        var before = service.report(
+                viewer.getId(),
+                company.getId(),
+                LocalDate.of(2026, 2, 28));
+        assertThat(before.assetBookValue()).isEqualByComparingTo("1000.00");
+        assertThat(before.assetCount()).isEqualTo(1);
+
+        var onDisposal = service.report(
+                viewer.getId(),
+                company.getId(),
+                LocalDate.of(2026, 3, 15));
+        assertThat(onDisposal.assetBookValue()).isEqualByComparingTo("0.00");
+        assertThat(onDisposal.assetCount()).isZero();
+
+        // O usuário do Balanço não recebeu ASSET_VIEW; a composição interna não amplia a rota de Bens.
+        assertThat(assetId).isNotNull();
     }
 
     @Test
@@ -280,6 +328,47 @@ class ManagerialBalanceSheetReadIntegrationTest {
                         LocalDate.of(2026, 6, 30)))
                 .isInstanceOf(
                         com.finemp.administration.OrganizationAccessDeniedException.class);
+    }
+
+    private UUID asset(
+            String description,
+            String acquisitionDate,
+            String acquisitionValue,
+            boolean disposed,
+            String disposalDate) {
+        UUID assetId = UUID.randomUUID();
+
+        jdbc.update("""
+                INSERT INTO assets (
+                    id, company_id, description, category, acquisition_date,
+                    acquisition_value, quantity, useful_life_months,
+                    residual_percent, depreciable, status, version,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, 'IT', ?::date, ?::numeric, 1, 12,
+                          0.00, TRUE, ?, 0, now(), now())
+                """,
+                assetId,
+                company.getId(),
+                description,
+                acquisitionDate,
+                acquisitionValue,
+                disposed ? "DISPOSED" : "IN_USE");
+
+        if (disposed) {
+            jdbc.update("""
+                    INSERT INTO asset_disposals (
+                        id, company_id, asset_id, disposal_date, reason, amount,
+                        created_at, created_by_user_id, version
+                    ) VALUES (?, ?, ?, ?::date, 'DONATION', 0.00, now(), ?, 0)
+                    """,
+                    UUID.randomUUID(),
+                    company.getId(),
+                    assetId,
+                    disposalDate,
+                    viewer.getId());
+        }
+
+        return assetId;
     }
 
     private void adjustment(

@@ -16,7 +16,6 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +36,7 @@ public class AssetService {
     private final BusinessPartnerRepository partners;
     private final ResultCenterRepository centers;
     private final CompanyPermissionAuthorizationService permissions;
+    private final AssetHistoricalPositionReadService historicalPosition;
     private final Clock clock;
 
     public AssetService(
@@ -46,6 +46,7 @@ public class AssetService {
             BusinessPartnerRepository partners,
             ResultCenterRepository centers,
             CompanyPermissionAuthorizationService permissions,
+            AssetHistoricalPositionReadService historicalPosition,
             Clock clock) {
         this.assets = assets;
         this.disposals = disposals;
@@ -53,6 +54,7 @@ public class AssetService {
         this.partners = partners;
         this.centers = centers;
         this.permissions = permissions;
+        this.historicalPosition = historicalPosition;
         this.clock = clock;
     }
 
@@ -101,51 +103,21 @@ public class AssetService {
     }
 
     /**
-     * Posição patrimonial em {@code asOf} (padrão: hoje). Segue {@code bemAtivoEm} da
-     * referência: participa quem foi adquirido até a data e não tem baixa vigente com
-     * data menor ou igual a ela. O status atual não apaga o passado.
+     * Posição patrimonial em {@code asOf} (padrão: hoje).
+     *
+     * <p>A autorização de Bens continua aqui; a regra histórica é compartilhada pelo
+     * {@link AssetHistoricalPositionReadService}, também usado por relatórios agregados.
      */
     public AssetSummaryResponse summary(UUID actor, UUID companyId, LocalDate requestedAsOf) {
         requireRead(actor, companyId);
         LocalDate asOf = requestedAsOf == null ? LocalDate.now(clock) : requestedAsOf;
-
-        Map<UUID, LocalDate> disposalDates = new HashMap<>();
-        for (var disposal : disposals.findAllActive(companyId)) {
-            disposalDates.put(disposal.getAsset().getId(), disposal.getDisposalDate());
-        }
-
-        long count = 0;
-        BigDecimal acquisition = BigDecimal.ZERO;
-        BigDecimal book = BigDecimal.ZERO;
-        BigDecimal monthly = BigDecimal.ZERO;
-
-        try (var stream = assets.streamByCompany(companyId)) {
-            var iterator = stream.iterator();
-            while (iterator.hasNext()) {
-                Asset asset = iterator.next();
-                LocalDate disposalDate = disposalDates.get(asset.getId());
-                if (asset.getAcquisitionDate().isAfter(asOf)
-                        // Sem fato datado de baixa não há como situar o bem no tempo: fora.
-                        || asset.getStatus() == AssetStatus.DISPOSED && disposalDate == null
-                        || disposalDate != null && !disposalDate.isAfter(asOf)) {
-                    continue;
-                }
-                count += 1;
-                acquisition = acquisition.add(asset.getAcquisitionValue());
-                var input = asset.depreciationInput(disposalDate);
-                book = book.add(AssetDepreciationCalculator.bookValue(input, asOf));
-                monthly = monthly.add(
-                        AssetDepreciationCalculator.depreciationForMonth(
-                                input,
-                                YearMonth.from(asOf)));
-            }
-        }
+        var position = historicalPosition.read(companyId, asOf);
 
         return new AssetSummaryResponse(
-                count,
-                money(acquisition),
-                money(book),
-                money(monthly));
+                position.activeCount(),
+                money(position.acquisitionValue()),
+                money(position.bookValue()),
+                money(position.monthlyDepreciation()));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
