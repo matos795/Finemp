@@ -67,7 +67,7 @@ class AccountingAccountClassificationServiceTest {
                 when(accountingAccountRepository.findById(accountId))
                                 .thenReturn(Optional.of(account));
 
-                when(dreClassificationRepository.findById(classificationId))
+                when(dreClassificationRepository.findByIdForUpdate(classificationId))
                                 .thenReturn(Optional.of(globalClassification));
 
                 AccountingAccountClassificationService service = new AccountingAccountClassificationService(
@@ -126,7 +126,7 @@ class AccountingAccountClassificationServiceTest {
 
                 when(accountingAccountRepository.findById(accountId))
                                 .thenReturn(Optional.of(account));
-                when(dreClassificationRepository.findById(classificationId))
+                when(dreClassificationRepository.findByIdForUpdate(classificationId))
                                 .thenReturn(Optional.of(inactive));
 
                 AccountingAccountClassificationService service = new AccountingAccountClassificationService(
@@ -170,7 +170,7 @@ class AccountingAccountClassificationServiceTest {
                                 .hasMessageContaining(accountId.toString());
 
                 verify(dreClassificationRepository, never())
-                                .findById(any());
+                                .findByIdForUpdate(any());
 
                 verify(classificationRepository, never())
                                 .save(any());
