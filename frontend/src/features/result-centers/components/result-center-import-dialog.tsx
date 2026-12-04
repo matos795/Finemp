@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { Modal } from "../../../components/finemp/modal"
 import {
     applyResultCenterImport,
     previewResultCenterImport,
@@ -104,17 +105,15 @@ export function ResultCenterImportDialog({
         !applyMutation.isPending
 
     return (
-        <div className="modal">
-            <div className="box" style={{ width: "min(860px, 96vw)" }}>
-                <div className="modalhead">
-                    <div>
-                        <h2>Importar centros de resultado</h2>
-                        <div className="mut">
-                            A ordem importa: cadastre o pai antes dos subcentros.
-                        </div>
-                    </div>
-                    <button type="button" className="btn sec sm" onClick={onClose}>✕</button>
-                </div>
+        <Modal
+            width={860}
+            labelledBy="result-center-import-title"
+            onClose={applyMutation.isPending ? undefined : onClose}
+        >
+            <h2 id="result-center-import-title">Importar centros de resultado</h2>
+            <div className="mut" style={{ marginBottom: 12 }}>
+                A ordem importa: cadastre o pai antes dos subcentros.
+            </div>
 
                 <div className="filters">
                     <div className="f">
@@ -192,7 +191,7 @@ export function ResultCenterImportDialog({
                     </div>
                 ) : null}
 
-                <div className="modalfoot">
+            <div className="mact">
                     <button type="button" className="btn sec" onClick={onClose}>Cancelar</button>
                     <button
                         type="button"
@@ -204,9 +203,8 @@ export function ResultCenterImportDialog({
                             ? "Importando…"
                             : `Importar ${preview?.ready ?? 0} centro(s)`}
                     </button>
-                </div>
             </div>
-        </div>
+        </Modal>
     )
 }
 
