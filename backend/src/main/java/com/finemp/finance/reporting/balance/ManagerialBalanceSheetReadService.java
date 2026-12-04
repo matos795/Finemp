@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.finemp.access.CompanyPermission;
 import com.finemp.access.CompanyPermissionAuthorizationService;
 import com.finemp.administration.OrganizationAccessDeniedException;
+import com.finemp.assets.AssetHistoricalPositionReadService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -23,12 +24,15 @@ public class ManagerialBalanceSheetReadService {
 
     private final CompanyPermissionAuthorizationService permissions;
     private final NamedParameterJdbcTemplate jdbc;
+    private final AssetHistoricalPositionReadService assetPosition;
 
     public ManagerialBalanceSheetReadService(
             CompanyPermissionAuthorizationService permissions,
-            NamedParameterJdbcTemplate jdbc) {
+            NamedParameterJdbcTemplate jdbc,
+            AssetHistoricalPositionReadService assetPosition) {
         this.permissions = permissions;
         this.jdbc = jdbc;
+        this.assetPosition = assetPosition;
     }
 
     public Report report(UUID actor, UUID companyId, LocalDate asOf) {
@@ -131,6 +135,8 @@ public class ManagerialBalanceSheetReadService {
             position = Position.zero();
         }
 
+        var assetPositionAtDate = assetPosition.read(companyId, asOf);
+
         var manualItems = jdbc.query(
                 """
                 SELECT id, description, adjustment_group, amount, valid_from, valid_until
@@ -154,7 +160,8 @@ public class ManagerialBalanceSheetReadService {
         BigDecimal currentAssets = position.cashAndBanks()
                 .add(position.receivables())
                 .add(position.otherCredits());
-        BigDecimal nonCurrentAssets = position.manualNonCurrentAssets();
+        BigDecimal nonCurrentAssets = assetPositionAtDate.bookValue()
+                .add(position.manualNonCurrentAssets());
         BigDecimal totalAssets = currentAssets.add(nonCurrentAssets);
 
         BigDecimal currentLiabilities = position.payables()
@@ -170,11 +177,9 @@ public class ManagerialBalanceSheetReadService {
                         Source.BANK_ACCOUNTS,
                         Source.RECEIVABLES,
                         Source.PAYABLES,
-                        Source.MANUAL_ADJUSTMENTS),
+                        Source.MANUAL_ADJUSTMENTS,
+                        Source.ASSETS),
                 List.of(
-                        new MissingSource(
-                                Source.ASSETS,
-                                "Bens ainda aguardam baixa/alienação histórica confiável."),
                         new MissingSource(
                                 Source.DEBTS,
                                 "Dívidas ainda aguardam situação financeira real por parcela."),
@@ -186,6 +191,9 @@ public class ManagerialBalanceSheetReadService {
                 position.receivableCount(),
                 money(position.otherCredits()),
                 money(currentAssets),
+                money(assetPositionAtDate.bookValue()),
+                assetPositionAtDate.activeCount(),
+                money(position.manualNonCurrentAssets()),
                 money(nonCurrentAssets),
                 money(totalAssets),
                 money(position.payables()),
@@ -267,6 +275,9 @@ public class ManagerialBalanceSheetReadService {
             long receivableCount,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal otherCurrentAssets,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal currentAssets,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal assetBookValue,
+            long assetCount,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal otherNonCurrentAssets,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal nonCurrentAssets,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal totalAssets,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal payables,
