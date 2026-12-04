@@ -392,8 +392,10 @@ function InventoryProductDialog({
                 return
             }
 
-            if (!product && caught instanceof ApiError && caught.status === 400) {
-                setError("Confira os dados do produto e do saldo inicial (quantidade e custo maiores que zero).")
+            if (caught instanceof ApiError && caught.status === 400) {
+                setError(!product && (initialQuantity.trim() || initialUnitCost.trim())
+                    ? "Confira os dados do produto e do saldo inicial (quantidade e custo maiores que zero)."
+                    : "Confira os dados do produto.")
                 return
             }
 
