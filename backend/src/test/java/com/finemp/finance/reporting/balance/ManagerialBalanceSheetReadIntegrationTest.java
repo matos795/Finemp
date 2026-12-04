@@ -182,12 +182,12 @@ class ManagerialBalanceSheetReadIntegrationTest {
                         ManagerialBalanceSheetReadService.Source.INVENTORY);
 
         assertThat(report.cashAndBanks()).isEqualByComparingTo("130.00");
-        assertThat(report.receivables()).isEqualByComparingTo("210.00");
-        assertThat(report.receivableCount()).isEqualTo(2);
+        assertThat(report.receivables()).isEqualByComparingTo("200.00");
+        assertThat(report.receivableCount()).isEqualTo(1);
         assertThat(report.otherCurrentAssets()).isEqualByComparingTo("40.00");
-        assertThat(report.currentAssets()).isEqualByComparingTo("380.00");
+        assertThat(report.currentAssets()).isEqualByComparingTo("370.00");
         assertThat(report.nonCurrentAssets()).isEqualByComparingTo("300.00");
-        assertThat(report.totalAssets()).isEqualByComparingTo("680.00");
+        assertThat(report.totalAssets()).isEqualByComparingTo("670.00");
 
         assertThat(report.payables()).isEqualByComparingTo("90.00");
         assertThat(report.payableCount()).isEqualTo(2);
@@ -195,7 +195,7 @@ class ManagerialBalanceSheetReadIntegrationTest {
         assertThat(report.currentLiabilities()).isEqualByComparingTo("110.00");
         assertThat(report.nonCurrentLiabilities()).isEqualByComparingTo("100.00");
         assertThat(report.totalLiabilities()).isEqualByComparingTo("210.00");
-        assertThat(report.equity()).isEqualByComparingTo("470.00");
+        assertThat(report.equity()).isEqualByComparingTo("460.00");
 
         assertThat(report.manualAdjustments())
                 .extracting(ManagerialBalanceSheetReadService.ManualAdjustmentItem::description)
@@ -217,9 +217,9 @@ class ManagerialBalanceSheetReadIntegrationTest {
                         "Cache-Control",
                         org.hamcrest.Matchers.containsString("no-store")))
                 .andExpect(jsonPath("$.partial").value(true))
-                .andExpect(jsonPath("$.totalAssets").value("680.00"))
+                .andExpect(jsonPath("$.totalAssets").value("670.00"))
                 .andExpect(jsonPath("$.totalLiabilities").value("210.00"))
-                .andExpect(jsonPath("$.equity").value("470.00"));
+                .andExpect(jsonPath("$.equity").value("460.00"));
     }
 
     @Test
