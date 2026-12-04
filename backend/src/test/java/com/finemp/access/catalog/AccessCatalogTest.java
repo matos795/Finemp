@@ -14,7 +14,7 @@ class AccessCatalogTest {
     void shouldExposeOnlyImplementedScreenPresetsWithoutInferringFinancialAccessFromAdministration() {
         var catalog = AccessCatalog.current();
         assertThat(catalog.companyScreenPresets()).extracting(AccessCatalog.ScreenPreset::id)
-                .containsExactly("accounting-ledger", "accounting-dre", "account-classification", "questor-import", "sync-history", "financial-bank-accounts", "business-partners", "result-centers", "financial-categories", "financial-entries", "inventory-products");
+                .containsExactly("accounting-ledger", "accounting-dre", "account-classification", "questor-import", "sync-history", "financial-bank-accounts", "business-partners", "result-centers", "financial-categories", "financial-entries", "inventory-products", "balance-sheet");
         var dre = catalog.companyScreenPresets().get(1);
         assertThat(dre.viewPermissions()).containsExactly(CompanyPermission.DRE_VIEW);
         assertThat(dre.editAvailable()).isFalse();
@@ -33,6 +33,11 @@ class AccessCatalogTest {
         assertThat(entries.editPermissions()).contains(CompanyPermission.FINANCIAL_ENTRY_MANAGE);
         assertThat(entries.availabilityCondition()).isEqualTo("FINANCE_ENTRIES_ENABLED");
         assertThat(entries.editAvailabilityCondition()).isEqualTo("FINANCE_ENTRY_COMMANDS_ENABLED");
+        var balance = catalog.companyScreenPresets().get(11);
+        assertThat(balance.viewPermissions()).containsExactly(CompanyPermission.BALANCE_SHEET_VIEW);
+        assertThat(balance.editPermissions()).containsExactlyInAnyOrder(
+                CompanyPermission.BALANCE_SHEET_VIEW,
+                CompanyPermission.BALANCE_SHEET_MANAGE);
     }
 
     @Test
