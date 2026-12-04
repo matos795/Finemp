@@ -1,8 +1,8 @@
-import { apiRequest } from "../../../lib/api/api-client"
+import { apiRequest } from "../../../lib/api/api-client.ts"
 import type {
     ManagerialBalanceAdjustment,
     ManagerialBalanceAdjustmentValues,
-} from "../types/managerial-balance-adjustment.types"
+} from "../types/managerial-balance-adjustment.types.ts"
 
 function path(companyId: string) {
     return `/api/companies/${encodeURIComponent(companyId)}/managerial-balance/adjustments`
