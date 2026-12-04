@@ -42,10 +42,14 @@ test("managerial balance API sends the explicit date-base and no-store", async (
       asOf: "2026-06-30",
       partial: true,
       coveredSources: [],
+      partialSources: [],
       unavailableSources: [],
       cashAndBanks: "0.00",
       receivables: "0.00",
       receivableCount: 0,
+      inventoryValue: "0.00",
+      inventoryValuedProducts: 0,
+      inventoryUnvaluedProducts: 0,
       otherCurrentAssets: "0.00",
       currentAssets: "0.00",
       assetBookValue: "0.00",
@@ -102,7 +106,13 @@ test("balance page presents server totals and coverage without recomputing them"
   assert.match(source, /Dívidas — longo prazo/)
   assert.match(source, /report\.equity/)
   assert.match(source, /report\.coveredSources/)
+  assert.match(source, /report\.partialSources/)
   assert.match(source, /report\.unavailableSources/)
+  assert.match(source, /report\.inventoryValue/)
+  assert.match(source, /report\.inventoryValuedProducts/)
+  assert.match(source, /report\.inventoryUnvaluedProducts/)
+  assert.match(source, /Estoque valorizado/)
+  assert.match(source, />Parcial</)
   assert.match(source, /Cobertura parcial/)
   assert.match(source, /Complementos patrimoniais/)
   assert.doesNotMatch(source, /\.reduce\(/)
@@ -121,4 +131,20 @@ test("unavailable sources are described instead of rendered as synthetic zero to
   assert.match(source, /item\.reason/)
   assert.match(source, /Não disponível/)
   assert.doesNotMatch(source, /unavailableSources[\s\S]{0,200}formatExactCurrency/)
+})
+
+
+test("partial inventory source is explained instead of pretending full coverage", () => {
+  const source = readFileSync(
+    new URL(
+      "../src/features/reports/pages/managerial-balance-sheet-page.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  )
+
+  assert.match(source, /item\.coverage\.join/)
+  assert.match(source, /item\.unresolvedItems/)
+  assert.match(source, /item\.reason/)
+  assert.doesNotMatch(source, /inventoryValue\s*[+\-*/]/)
 })
