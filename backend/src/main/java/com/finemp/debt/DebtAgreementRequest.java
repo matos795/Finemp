@@ -13,6 +13,7 @@ public record DebtAgreementRequest(
         String inputRate,
         DebtRateInputPeriod inputRatePeriod,
         String fixedInstallmentAmount,
+        LocalDate referenceDate,
         LocalDate firstDueDate,
         Long expectedVersion) {
 }
