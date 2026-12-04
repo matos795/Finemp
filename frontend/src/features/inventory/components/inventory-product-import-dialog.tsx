@@ -140,6 +140,7 @@ export function InventoryProductImportDialog({
                         id="inventoryProductImportFile"
                         type="file"
                         accept=".csv,text/csv"
+                        disabled={applyMutation.isPending}
                         onChange={(event) => void read(event.target.files?.[0])}
                     />
                 </div>
