@@ -8,6 +8,7 @@ import { ApiError } from "../../../lib/api/api-client"
 import { useCompanyPage } from "../../../lib/api/use-company-page"
 import { formatExactCurrency, formatPreciseDecimal } from "../../../lib/formatters/decimal"
 import { useCompanyAccess } from "../../companies/company-access-context"
+import { InventoryAdjustmentDialog } from "../components/inventory-adjustment-dialog"
 import {
     createInventoryProduct,
     deactivateInventoryProduct,
@@ -48,6 +49,7 @@ function InventoryProductsCompanyPage() {
         active: "true",
     })
     const [dialog, setDialog] = useState<DialogState>(null)
+    const [adjustment, setAdjustment] = useState<DialogState>(null)
     const [page, setPage] = useCompanyPage(companyId, JSON.stringify(filters))
     const [actionError, setActionError] = useState("")
 
@@ -145,6 +147,15 @@ function InventoryProductsCompanyPage() {
                         </button>
                     </div>
                 ) : null}
+
+                {canManage ? (
+                    <div className="f">
+                        <label>&nbsp;</label>
+                        <button type="button" className="btn sec" onClick={() => setAdjustment({})}>
+                            Ajuste / inventário
+                        </button>
+                    </div>
+                ) : null}
             </div>
 
             {actionError ? <div className="warnbar">{actionError}</div> : null}
@@ -215,6 +226,15 @@ function InventoryProductsCompanyPage() {
                                                     <button
                                                         type="button"
                                                         className="btn sec sm"
+                                                        onClick={() => setAdjustment({ product })}
+                                                    >
+                                                        Ajustar
+                                                    </button>
+                                                ) : null}
+                                                {product.active ? (
+                                                    <button
+                                                        type="button"
+                                                        className="btn sec sm"
                                                         disabled={deactivate.isPending}
                                                         onClick={() => {
                                                             if (window.confirm(`Inativar ${product.description}? O histórico futuro será preservado.`)) {
@@ -262,6 +282,19 @@ function InventoryProductsCompanyPage() {
                         setDialog(null)
                     }}
                     onClose={() => setDialog(null)}
+                />
+            ) : null}
+
+            {adjustment && companyId && canManage ? (
+                <InventoryAdjustmentDialog
+                    key={adjustment.product?.id ?? "any-product"}
+                    companyId={companyId}
+                    product={adjustment.product}
+                    onSaved={() => {
+                        showToast("Ajuste registrado.")
+                        setAdjustment(null)
+                    }}
+                    onClose={() => setAdjustment(null)}
                 />
             ) : null}
         </>
