@@ -45,6 +45,7 @@ import { ResultCentersPage } from "../../features/result-centers/pages/result-ce
 import { FinancialPeriodsPage } from "../../features/financial-periods/pages/financial-periods-page"
 import { FaqPage } from "../../features/help/pages/faq-page"
 import { TutorialsPage } from "../../features/help/pages/tutorials-page"
+import { ImportCenterPage } from "../../features/import-center/pages/import-center-page"
 import { AccountingAccountsPage } from "../../features/accounting/pages/accounting-accounts-page"
 import { AccountingMovementsPage } from "../../features/accounting/pages/accounting-movements-page"
 import { CompaniesPage } from "../../features/companies/pages/companies-page"
@@ -192,6 +193,8 @@ export function AppRouter() {
                             </RequirePermission>
                         }
                     />
+
+                    <Route path="/imports" element={<ImportCenterPage />} />
 
                     <Route path="/help/faq" element={<FaqPage />} />
                     <Route path="/help/tutorials" element={<TutorialsPage />} />

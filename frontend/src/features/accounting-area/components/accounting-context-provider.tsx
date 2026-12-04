@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react"
+import { useLocation } from "react-router"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { AccountingContext } from "../accounting-context"
-import { resolveSelection, type AccountingPortfolio, type PortfolioSelection } from "../lib/accounting-access"
+import { resolveSelection, selectionForCompany, type AccountingPortfolio, type PortfolioSelection } from "../lib/accounting-access"
 
 const SELECTION_PREFERENCE_KEY = "finemp.ui.ctb-selection"
 
@@ -32,7 +33,11 @@ interface AccountingContextProviderProps {
 
 export function AccountingContextProvider({ portfolio, children }: AccountingContextProviderProps) {
     const { user } = useCompanyAccess()
-    const [selection, setSelection] = useState<PortfolioSelection>(readSelection)
+    const location = useLocation()
+    const requestedCompanyId = new URLSearchParams(location.search).get("companyId")
+    const [selection, setSelection] = useState<PortfolioSelection>(
+        () => selectionForCompany(portfolio, requestedCompanyId) ?? readSelection(),
+    )
     const [competence, setCompetence] = useState<string | null>(null)
     const { firm, client, company } = resolveSelection(portfolio, selection)
 

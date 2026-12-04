@@ -38,7 +38,7 @@ test("cadPlano keeps financial-category permissions while accounting accounts st
     const visible = visibleNavigation(navigationModules, can(permission), () => false)
     assert.deepEqual(
       visible.map((module) => `${module.id}:${module.items.map((item) => item.id).join(",")}`),
-      ["cad:empresas,cadEmp,cadPlano", "ajuda:faq,tutor"],
+      ["cad:empresas,cadEmp,cadPlano", "ajuda:faq,tutor", "dem:impexp"],
       permission,
     )
   }

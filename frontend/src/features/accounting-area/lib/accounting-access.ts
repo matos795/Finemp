@@ -84,6 +84,27 @@ export interface ResolvedSelection {
  * devolvida pela sessão. Uma escolha guardada que não está mais na carteira
  * (grant revogado, empresa movida) é ignorada e cai na primeira opção válida.
  */
+export function selectionForCompany(
+    portfolio: AccountingPortfolio | null | undefined,
+    companyId: string | null | undefined,
+): PortfolioSelection | null {
+    if (!companyId) return null
+
+    for (const firm of portfolio?.accountingFirms ?? []) {
+        for (const client of firm.clients) {
+            if (client.companies.some((company) => company.companyId === companyId)) {
+                return {
+                    firmId: firm.accountingFirmId,
+                    clientId: client.clientId,
+                    companyId,
+                }
+            }
+        }
+    }
+
+    return null
+}
+
 export function resolveSelection(
     portfolio: AccountingPortfolio | null | undefined,
     selection: PortfolioSelection,
