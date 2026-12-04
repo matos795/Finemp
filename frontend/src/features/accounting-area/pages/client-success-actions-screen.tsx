@@ -186,6 +186,11 @@ export function ClientSuccessActionsScreen(props: Props) {
         setMutationError("")
         try {
             await deleteClientSuccessAction(companyId, item.id, item.version)
+            const refreshed = await query.refetch()
+            const nextTotalPages = refreshed.data?.totalPages ?? 0
+            if ((refreshed.data?.items.length ?? 0) === 0 && page > 0 && page >= nextTotalPages) {
+                setPage(Math.max(0, nextTotalPages - 1))
+            }
             await refresh()
         } catch (error) {
             setMutationError(errorMessage(error))
