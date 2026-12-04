@@ -10,6 +10,7 @@ import { formatExactCurrency, formatPreciseDecimal } from "../../../lib/formatte
 import { todayIso } from "../../../lib/formatters/local-date"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { InventoryAdjustmentDialog } from "../components/inventory-adjustment-dialog"
+import { InventoryProductImportDialog } from "../components/inventory-product-import-dialog"
 import { inventoryAdjustmentInvalidationKeys } from "../lib/inventory-adjustment-form"
 import { buildInventoryInitialStock } from "../lib/inventory-initial-stock"
 import {
@@ -53,6 +54,7 @@ function InventoryProductsCompanyPage() {
     })
     const [dialog, setDialog] = useState<DialogState>(null)
     const [adjustment, setAdjustment] = useState<DialogState>(null)
+    const [importOpen, setImportOpen] = useState(false)
     const [page, setPage] = useCompanyPage(companyId, JSON.stringify(filters))
     const [actionError, setActionError] = useState("")
 
@@ -156,6 +158,15 @@ function InventoryProductsCompanyPage() {
                         <label>&nbsp;</label>
                         <button type="button" className="btn sec" onClick={() => setAdjustment({})}>
                             Ajuste / inventário
+                        </button>
+                    </div>
+                ) : null}
+
+                {canManage ? (
+                    <div className="f">
+                        <label>&nbsp;</label>
+                        <button type="button" className="btn sec" onClick={() => setImportOpen(true)}>
+                            Importar CSV
                         </button>
                     </div>
                 ) : null}
@@ -299,6 +310,14 @@ function InventoryProductsCompanyPage() {
                         setAdjustment(null)
                     }}
                     onClose={() => setAdjustment(null)}
+                />
+            ) : null}
+
+            {importOpen && companyId && canManage ? (
+                <InventoryProductImportDialog
+                    key={companyId}
+                    companyId={companyId}
+                    onClose={() => setImportOpen(false)}
                 />
             ) : null}
         </>
