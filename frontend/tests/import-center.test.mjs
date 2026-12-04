@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { getCompanyImplementationSignals } from "../src/features/import-center/api/implementation-signals-api.ts"
 
 const page = readFileSync(
   new URL("../src/features/import-center/pages/import-center-page.tsx", import.meta.url),
@@ -63,4 +64,37 @@ test("import center respects capability permissions before enabling links", () =
   assert.match(page, /BANK_ACCOUNT_MANAGE/)
   assert.match(page, /INVENTORY_MANAGE/)
   assert.match(page, /ASSET_MANAGE/)
+})
+
+
+test("implementation signals are user/company scoped facts, not a universal readiness boolean", async () => {
+  const calls = []
+  globalThis.fetch = async (url) => {
+    calls.push(String(url))
+    return Response.json({
+      bankAccounts: "AVAILABLE",
+      financialCategories: "NONE",
+      resultCenters: "NO_ACCESS",
+      inventoryProducts: "NONE",
+      assets: "NO_ACCESS",
+    })
+  }
+
+  const signals = await getCompanyImplementationSignals("company-1")
+
+  assert.deepEqual(calls, ["/api/companies/company-1/implementation/signals"])
+  assert.equal(signals.bankAccounts, "AVAILABLE")
+  assert.equal(signals.resultCenters, "NO_ACCESS")
+
+  const api = readFileSync(
+    new URL("../src/features/import-center/api/implementation-signals-api.ts", import.meta.url),
+    "utf8",
+  )
+  assert.doesNotMatch(api, /ready\s*:/i)
+  assert.match(page, /\["implementation-signals", user\.id, selectedCompany\?\.id/)
+  assert.match(page, /Sem acesso para avaliar/)
+  assert.match(page, /Obrigatório para Financeiro/)
+  assert.match(page, /Quando aplicável/)
+  assert.match(page, /não um status universal de pronta ou não pronta/)
+  assert.doesNotMatch(page, /company\.ready|empresa pronta\s*[:=]/i)
 })

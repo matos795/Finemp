@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router"
 import { Panel } from "../../../components/finemp/panel"
 import { useCompanyAccess } from "../../companies/company-access-context"
@@ -10,6 +11,10 @@ import {
     selectionForCompany,
 } from "../../accounting-area/lib/accounting-access"
 import type { CompanyPermission } from "../../auth/types/auth.types"
+import {
+    getCompanyImplementationSignals,
+    type ImplementationSignalState,
+} from "../api/implementation-signals-api"
 
 type ImportState = "IMPORTABLE" | "SYNCED" | "MANUAL" | "PARTIAL" | "VALIDATING"
 
@@ -122,9 +127,15 @@ const capabilities: ImportCapability[] = [
     },
 ]
 
+const implementationStateLabel: Record<ImplementationSignalState, string> = {
+    AVAILABLE: "Disponível",
+    NONE: "Ainda não cadastrado",
+    NO_ACCESS: "Sem acesso para avaliar",
+}
+
 export function ImportCenterPage() {
     const navigate = useNavigate()
-    const { selectedCompany, hasPermission } = useCompanyAccess()
+    const { user, selectedCompany, hasPermission } = useCompanyAccess()
     const organizationAccess = useOrganizationAccess()
     const canEnterAccounting = canEnterAccountingArea(organizationAccess.data)
     const accountingPortfolio = useAccountingPortfolio(canEnterAccounting)
@@ -132,6 +143,42 @@ export function ImportCenterPage() {
         accountingPortfolio.data,
         selectedCompany?.id,
     )
+    const implementationSignals = useQuery({
+        queryKey: ["implementation-signals", user.id, selectedCompany?.id ?? null],
+        queryFn: () => getCompanyImplementationSignals(selectedCompany!.id),
+        enabled: Boolean(selectedCompany),
+        retry: false,
+    })
+
+    const implementationItems = implementationSignals.data
+        ? [
+              {
+                  label: "Contas financeiras",
+                  state: implementationSignals.data.bankAccounts,
+                  use: "Obrigatório para Financeiro",
+              },
+              {
+                  label: "Categorias financeiras",
+                  state: implementationSignals.data.financialCategories,
+                  use: "Obrigatório para Financeiro",
+              },
+              {
+                  label: "Centros de resultado",
+                  state: implementationSignals.data.resultCenters,
+                  use: "Quando aplicável",
+              },
+              {
+                  label: "Produtos de estoque",
+                  state: implementationSignals.data.inventoryProducts,
+                  use: "Quando aplicável",
+              },
+              {
+                  label: "Bens patrimoniais",
+                  state: implementationSignals.data.assets,
+                  use: "Quando aplicável",
+              },
+          ]
+        : []
 
     return (
         <>
@@ -146,6 +193,44 @@ export function ImportCenterPage() {
                 {!selectedCompany ? (
                     <div className="alert i">
                         Selecione uma empresa para abrir os fluxos de cadastro e importação.
+                    </div>
+                ) : null}
+            </Panel>
+
+            <Panel
+                title="Sinais de implantação"
+                help="São fatos da empresa, não um status universal de pronta ou não pronta."
+            >
+                <p>
+                    Contas e categorias são necessárias para operar o Financeiro. Os demais módulos
+                    só precisam ser configurados quando fizerem parte da operação da empresa.
+                </p>
+                {implementationSignals.isPending && selectedCompany ? (
+                    <div className="empty">Conferindo cadastros…</div>
+                ) : null}
+                {implementationSignals.isError && selectedCompany ? (
+                    <div className="alert e">Não foi possível conferir os sinais de implantação.</div>
+                ) : null}
+                {implementationItems.length > 0 ? (
+                    <div className="tbl-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Cadastro</th>
+                                    <th>Situação</th>
+                                    <th>Uso</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {implementationItems.map((item) => (
+                                    <tr key={item.label}>
+                                        <td><b>{item.label}</b></td>
+                                        <td><span className="tag">{implementationStateLabel[item.state]}</span></td>
+                                        <td>{item.use}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
                     </div>
                 ) : null}
             </Panel>
