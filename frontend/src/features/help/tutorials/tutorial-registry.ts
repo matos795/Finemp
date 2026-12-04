@@ -305,6 +305,7 @@ export const tutorialCatalog: CatalogTutorial[] = [
             "Importe o CSV, confira o preview e corrija qualquer linha inválida antes de aplicar. Documentos já cadastrados são preservados.",
             "Abra Cadastros › Centros de resultado, baixe o template e coloque cada centro pai antes de seus subcentros.",
             "Confira o preview dos centros e corrija códigos duplicados, linhas inválidas ou filhos cujo pai ainda não esteja disponível.",
+            "Abra Estoque › Produtos e saldos, baixe o template FINEMP e importe os produtos por SKU. SKU já cadastrado é preservado; saldo inicial pode ser informado no mesmo arquivo.",
             "Cadastre Contas bancárias e caixa manualmente: saldo inicial e data de abertura são fatos financeiros e não são importados por um arquivo genérico.",
             "Em Plano de contas, aplique o plano padrão FINEMP ou mantenha as categorias necessárias antes do primeiro lançamento.",
         ],
