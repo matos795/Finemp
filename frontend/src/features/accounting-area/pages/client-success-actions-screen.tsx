@@ -150,7 +150,33 @@ export function ClientSuccessActionsScreen(props: Props) {
             await refresh()
             setFormOpen(false)
         } catch (error) {
-            setMutationError(errorMessage(error))
+            if (error instanceof ApiError && error.status === 409 && editing) {
+                const refreshed = await query.refetch()
+                const current =
+                    refreshed.data?.items.find((item) => item.id === editing.id) ?? null
+                if (current) {
+                    setEditing(current)
+                    setForm({
+                        title: current.title,
+                        description: current.description ?? "",
+                        responsible: current.responsible,
+                        status: current.status,
+                        startOn: current.startOn ?? "",
+                        dueOn: current.dueOn ?? "",
+                        notes: current.notes ?? "",
+                    })
+                    setMutationError(
+                        "Esta ação mudou enquanto você editava. Os dados atuais foram recarregados; revise e salve novamente.",
+                    )
+                } else {
+                    setFormOpen(false)
+                    setMutationError(
+                        "Esta ação mudou ou não está mais disponível. A lista foi atualizada.",
+                    )
+                }
+            } else {
+                setMutationError(errorMessage(error))
+            }
         } finally {
             setBusy(false)
         }
