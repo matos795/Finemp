@@ -150,7 +150,19 @@ class AssetImportHttpIntegrationTest {
     }
 
     private static String row(String tag, String description) {
-        return asset(tag, description).replace(",\"status\":\"IN_USE\",\"expectedVersion\":null", "");
+        return """
+                {
+                  "assetTag":"%s",
+                  "description":"%s",
+                  "category":"IT",
+                  "acquisitionDate":"2026-01-10",
+                  "acquisitionValue":"1200.00",
+                  "quantity":1,
+                  "usefulLifeMonths":12,
+                  "residualPercent":"0.00",
+                  "depreciable":true
+                }
+                """.formatted(tag, description);
     }
 
     private static String asset(String tag, String description) {
@@ -168,6 +180,7 @@ class AssetImportHttpIntegrationTest {
                   "status":"IN_USE",
                   "expectedVersion":null
                 }
-                """.formatted(tag, description).replaceAll("\\s+", "");
+                """.formatted(tag, description);
     }
+
 }
