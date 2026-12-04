@@ -47,7 +47,7 @@ export function BusinessPartnerImportDialog({
         mutationFn: () => applyBusinessPartnerImport(companyId, rows),
         onSuccess: (result) => {
             void queryClient.invalidateQueries({
-                queryKey: ["business-partners", companyId],
+                queryKey: ["companies", companyId, "business-partners"],
             })
             toast(
                 result.created
