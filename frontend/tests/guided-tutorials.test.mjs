@@ -163,7 +163,7 @@ test("the overlay is keyboard friendly and closes predictably", () => {
   assert.match(provider, /if \(run && activeRoute !== pathname\) setRun\(null\)/)
 })
 
-test("catalog keeps the four text tutorials and offers only allowed guided starts", () => {
+test("catalog keeps the text tutorials and offers only allowed guided starts", () => {
   assert.deepEqual(tutorialCatalog.map((item) => item.title), [
     "Preparar uma empresa para o primeiro lançamento",
     "Registrar pagamento ou recebimento",
