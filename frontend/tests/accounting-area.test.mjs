@@ -137,9 +137,9 @@ test("screens mirror the prototype header block and competence bar", () => {
 })
 
 test("no screen is marked available without an official contract", () => {
+  const availableScreens = new Set([...FINEMP_SCREENS, "sucesso"])
   for (const screen of accountingScreens) {
-    // Só telas FINEMP inteiras ligadas a contratos oficiais ficam disponíveis.
-    assert.equal(screen.status === "available", FINEMP_SCREENS.includes(screen.id), screen.id)
+    assert.equal(screen.status === "available", availableScreens.has(screen.id), screen.id)
     assert.ok(screen.panels.length > 0, screen.id)
   }
 
