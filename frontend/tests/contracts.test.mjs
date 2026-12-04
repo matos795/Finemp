@@ -2,7 +2,9 @@ import { test, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import {
+  closeContract,
   createContract,
+  deleteContract,
   listContractPartnerOptions,
   listContracts,
   updateContract,
@@ -131,6 +133,74 @@ test("contract writes preserve exact money as text and optimistic version", asyn
   assert.equal(updateBody.expectedVersion, 2)
 })
 
+test("close and delete use explicit optimistic commands", async () => {
+  const calls = []
+
+  globalThis.fetch = async (path, options) => {
+    calls.push({ path, options })
+    if (options?.method === "DELETE") {
+      return new Response(null, { status: 204 })
+    }
+    return Response.json({
+      id: "contract-1",
+      companyId: "company-1",
+      businessPartnerId: "partner-1",
+      businessPartnerName: "Cliente",
+      direction: "INCOME",
+      description: "Mensalidade",
+      startDate: "2026-01-01",
+      endDate: "2026-12-04",
+      billingDay: 10,
+      monthlyAmount: "1234.56",
+      active: false,
+      billingPeriodMonths: 1,
+      dueNextMonth: false,
+      version: 3,
+      createdAt: "",
+      updatedAt: "",
+    })
+  }
+
+  const contract = {
+    id: "contract-1",
+    companyId: "company-1",
+    businessPartnerId: "partner-1",
+    businessPartnerName: "Cliente",
+    direction: "INCOME",
+    description: "Mensalidade",
+    startDate: "2026-01-01",
+    endDate: null,
+    billingDay: 10,
+    monthlyAmount: "1234.56",
+    active: true,
+    billingPeriodMonths: 1,
+    dueNextMonth: false,
+    version: 2,
+    createdAt: "",
+    updatedAt: "",
+  }
+
+  await closeContract("company-1", contract, "2026-12-04")
+  await deleteContract("company-1", contract)
+
+  const writes = calls.filter((call) => call.path !== "/api/auth/csrf")
+  assert.equal(
+    writes[0].path,
+    "/api/companies/company-1/contracts/contract-1/closure",
+  )
+  assert.equal(writes[0].options.method, "POST")
+  assert.deepEqual(JSON.parse(writes[0].options.body), {
+    closureDate: "2026-12-04",
+    expectedVersion: 2,
+  })
+
+  assert.equal(
+    writes[1].path,
+    "/api/companies/company-1/contracts/contract-1?expectedVersion=2",
+  )
+  assert.equal(writes[1].options.method, "DELETE")
+})
+
 test("Contratos e reajustes is a real permission-guarded route", () => {
   const router = readFileSync(
     new URL("../src/app/router/app-router.tsx", import.meta.url),
@@ -164,6 +234,11 @@ test("Contratos e reajustes is a real permission-guarded route", () => {
   assert.match(page, /listContractPartnerOptions/)
   assert.match(page, /selectedPartnerMissing/)
   assert.match(page, /CONTRACT_REFERENCED_PARTNER_CHANGE/)
+  assert.match(page, /Encerrar este contrato hoje\? O histórico será preservado\./)
+  assert.match(page, /Excluir este contrato\? A exclusão só é permitida quando não existe histórico vinculado\./)
+  assert.match(page, /CONTRACT_HAS_HISTORY/)
+  assert.match(page, /Use Encerrar para preservá-lo/)
+  assert.match(page, /todayLocalIso/)
   assert.match(page, /nota fiscal vinculada/i)
   assert.match(page, /invalidateQueries\(\{[\s\S]*?queryKey: \["contracts", companyId\]/)
 })
