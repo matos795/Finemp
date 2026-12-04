@@ -93,6 +93,50 @@ class DebtInstallmentEntryLinkIntegrationTest {
     }
 
     @Test
+    void batchSituationsReuseTheSameDerivedFinancialFacts() {
+        var f = fixture("41414141000896");
+        var debt = debt(f.company(), 3);
+
+        UUID paid = entry(f, "300.00", "2026-01-31", "2026-01-30", "300.00");
+        UUID overdue = entry(f, "300.00", "2026-02-28", null, null);
+        links.link(
+                f.manager().getId(),
+                f.company().getId(),
+                debt.getId(),
+                1,
+                paid,
+                DebtInstallmentComponent.PRINCIPAL);
+        links.link(
+                f.manager().getId(),
+                f.company().getId(),
+                debt.getId(),
+                2,
+                overdue,
+                DebtInstallmentComponent.PRINCIPAL);
+
+        var installmentIds = debt.getInstallments().stream()
+                .map(DebtInstallment::getId)
+                .toList();
+
+        var situations = links.situationsForInstallments(
+                f.company().getId(),
+                installmentIds);
+
+        assertThat(situations.get(installmentIds.get(0)).status())
+                .isEqualTo(DebtInstallmentStatus.PAID);
+        assertThat(situations.get(installmentIds.get(0)).paymentDate())
+                .isEqualTo(LocalDate.of(2026, 1, 30));
+        assertThat(situations.get(installmentIds.get(0)).paidAmount())
+                .isEqualByComparingTo("300.00");
+
+        assertThat(situations.get(installmentIds.get(1)).status())
+                .isEqualTo(DebtInstallmentStatus.OVERDUE);
+
+        // Sem vínculo continua ausente do mapa: o consumidor aplica SCHEDULED como default.
+        assertThat(situations).doesNotContainKey(installmentIds.get(2));
+    }
+
+    @Test
     void linksAreCompanyScopedUniqueAndOnlyForExpenses() {
         var f = fixture("41414141000292");
         var other = fixture("41414141000373");
