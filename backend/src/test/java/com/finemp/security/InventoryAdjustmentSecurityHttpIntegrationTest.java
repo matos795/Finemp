@@ -303,6 +303,25 @@ class InventoryAdjustmentSecurityHttpIntegrationTest {
                 productId, "2026-06-01", "9999999999999999.999", "999999999999999.9999", null));
     }
 
+    @Test
+    void costlessFirstInboundWithoutCurrentAverageIsRejected() throws Exception {
+        var actor = actor("inventory-adjustment-no-average@example.invalid");
+        var company = company("Synthetic No Average Company", "55555555000396");
+        grant(actor, company, CompanyPermission.INVENTORY_MANAGE);
+        UUID productId = createProduct(actor, company, "NO-AVG-1");
+
+        for (String cost : new String[] {null, "0.0000"}) {
+            mvc.perform(post("/api/companies/{companyId}/inventory/adjustments", company.getId())
+                            .with(user(new UserAccountPrincipal(actor))).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(inboundJson(productId, "2026-07-01", "2.000", cost, null)))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(jdbc.queryForObject(
+                "select count(*) from inventory_adjustments where product_id = ?", Integer.class, productId))
+                .isZero();
+    }
+
     @AfterEach
     void cleanupSyntheticInventoryFixtures() {
         jdbc.update("""

@@ -195,6 +195,31 @@ class InventoryProductSecurityHttpIntegrationTest {
                 .andExpect(status().isCreated());
     }
 
+    @Test
+    void emptyOrShortDescriptionAndEmptyUnitAreRejected() throws Exception {
+        var actor = actor("inventory-description@example.invalid");
+        var company = company("Synthetic Inventory Description", "66666666000282");
+        grant(actor, company, CompanyPermission.INVENTORY_MANAGE);
+
+        String[] invalid = {
+                productJson("DESC-1", null).replace("\"Produto sintético\"", "\"\""),
+                productJson("DESC-2", null).replace("\"Produto sintético\"", "\"A\""),
+                productJson("DESC-3", null).replace("\"Produto sintético\"", "\"   \""),
+                productJson("DESC-4", null).replace("\"UN\"", "\"\""),
+        };
+        for (String json : invalid) {
+            mvc.perform(post("/api/companies/{companyId}/inventory/products", company.getId())
+                            .with(user(new UserAccountPrincipal(actor))).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/api/companies/{companyId}/inventory/products", company.getId())
+                        .with(user(new UserAccountPrincipal(actor))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(0));
+    }
+
     private UserAccount actor(String email) {
         return users.saveAndFlush(new UserAccount("Synthetic Inventory User", email, "hash"));
     }
