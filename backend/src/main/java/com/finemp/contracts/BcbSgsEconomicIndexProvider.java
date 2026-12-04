@@ -1,7 +1,7 @@
 package com.finemp.contracts;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -40,7 +40,7 @@ public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider 
     private final Duration timeout;
     private final int maxResponseBytes;
     private final HttpClient httpClient;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     public BcbSgsEconomicIndexProvider(URI baseUri) {
         this(baseUri, DEFAULT_TIMEOUT, DEFAULT_MAX_RESPONSE_BYTES);
@@ -60,7 +60,7 @@ public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider 
                 .connectTimeout(timeout)
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
-        this.objectMapper = new ObjectMapper();
+        this.objectMapper = JsonMapper.builder().build();
     }
 
     @Override
