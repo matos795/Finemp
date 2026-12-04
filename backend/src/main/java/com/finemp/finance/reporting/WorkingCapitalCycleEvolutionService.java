@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Evolução mensal do Ciclo financeiro usando exatamente o relatório homologado
@@ -26,6 +28,7 @@ public class WorkingCapitalCycleEvolutionService {
         this.cycle = cycle;
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 10)
     public Report report(
             UUID actor,
             UUID companyId,
