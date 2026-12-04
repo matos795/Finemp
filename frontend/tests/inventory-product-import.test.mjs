@@ -88,7 +88,7 @@ test("inventory import UI delegates preview and apply to the backend", () => {
   assert.match(dialog, /generationRef/)
   assert.match(dialog, /preview\.invalid === 0/)
   assert.match(dialog, /preview\.ready > 0/)
-  assert.match(dialog, /disabled=\{applyMutation\.isPending\}[\s\S]*?inventoryProductImportFile/)
+  assert.match(dialog, /id="inventoryProductImportFile"[\s\S]*?disabled=\{applyMutation\.isPending\}/)
   assert.match(dialog, /disabled=\{applyMutation\.isPending\}[\s\S]*?Cancelar/)
   assert.match(dialog, /inventoryAdjustmentInvalidationKeys\(companyId\)/)
   assert.doesNotMatch(dialog, /Number\(|parseFloat\(|parseInt\(/)
