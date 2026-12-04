@@ -135,6 +135,26 @@ class BcbSgsEconomicIndexProviderTest {
     }
 
     @Test
+    void timesOutWhenHeadersArriveButResponseBodyStalls() throws Exception {
+        startServer(exchange -> {
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write("[".getBytes(StandardCharsets.UTF_8));
+            exchange.getResponseBody().flush();
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.getResponseBody().write("]".getBytes(StandardCharsets.UTF_8));
+        });
+
+        assertThatThrownBy(() -> provider(Duration.ofMillis(50)).read(request()))
+                .isInstanceOf(BcbSgsEconomicIndexProviderException.class)
+                .hasMessageContaining("tempo");
+    }
+
+    @Test
     void rejectsInvalidBaseUriAndOversizedResponses() throws Exception {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new BcbSgsEconomicIndexProvider(
