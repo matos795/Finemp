@@ -2,15 +2,15 @@ package com.finemp.contracts;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.net.http.HttpTimeoutException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -19,7 +19,14 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider {
 
@@ -67,41 +74,47 @@ public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider 
                 .GET()
                 .build();
 
+        CompletableFuture<HttpResponse<byte[]>> future = httpClient.sendAsync(
+                httpRequest,
+                responseInfo -> {
+                    if (responseInfo.statusCode() < 200 || responseInfo.statusCode() >= 300) {
+                        return HttpResponse.BodySubscribers.replacing(new byte[0]);
+                    }
+                    return new LimitedByteArraySubscriber(maxResponseBytes);
+                });
+
+        final HttpResponse<byte[]> response;
         try {
-            var response = httpClient.send(
-                    httpRequest,
-                    HttpResponse.BodyHandlers.ofInputStream());
-
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                closeQuietly(response.body());
-                throw new BcbSgsEconomicIndexProviderException(
-                        "BCB/SGS respondeu HTTP " + response.statusCode() + ".");
-            }
-
-            byte[] body;
-            try (InputStream stream = response.body()) {
-                body = stream.readNBytes(maxResponseBytes + 1);
-            }
-            if (body.length > maxResponseBytes) {
-                throw new BcbSgsEconomicIndexProviderException(
-                        "Resposta BCB/SGS excede o limite de tamanho.");
-            }
-
-            return parse(request, body);
-        } catch (HttpTimeoutException timeoutFailure) {
+            response = future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException timeoutFailure) {
+            future.cancel(true);
             throw new BcbSgsEconomicIndexProviderException(
                     "BCB/SGS excedeu o tempo limite da consulta.",
                     timeoutFailure);
         } catch (InterruptedException interrupted) {
+            future.cancel(true);
             Thread.currentThread().interrupt();
             throw new BcbSgsEconomicIndexProviderException(
                     "Consulta BCB/SGS interrompida.",
                     interrupted);
-        } catch (IOException ioFailure) {
+        } catch (ExecutionException executionFailure) {
+            Throwable cause = rootCause(executionFailure);
+            if (cause instanceof ResponseTooLargeException) {
+                throw new BcbSgsEconomicIndexProviderException(
+                        "Resposta BCB/SGS excede o limite de tamanho.",
+                        cause);
+            }
             throw new BcbSgsEconomicIndexProviderException(
                     "Falha de comunicação com BCB/SGS.",
-                    ioFailure);
+                    cause);
         }
+
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new BcbSgsEconomicIndexProviderException(
+                    "BCB/SGS respondeu HTTP " + response.statusCode() + ".");
+        }
+
+        return parse(request, response.body());
     }
 
     private Response parse(Request request, byte[] body) {
@@ -212,17 +225,77 @@ public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider 
         return timeout;
     }
 
-    private static void closeQuietly(InputStream stream) {
-        if (stream == null) return;
-        try {
-            stream.close();
-        } catch (IOException ignored) {
-            // A resposta já será tratada pelo status HTTP; não mascarar esse erro.
+    private static Throwable rootCause(Throwable throwable) {
+        Throwable current = throwable;
+        while (current.getCause() != null) {
+            current = current.getCause();
         }
+        return current;
     }
 
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
-}
 
+    private static final class LimitedByteArraySubscriber
+            implements HttpResponse.BodySubscriber<byte[]> {
+
+        private final int maxBytes;
+        private final ByteArrayOutputStream output;
+        private final CompletableFuture<byte[]> body = new CompletableFuture<>();
+        private Flow.Subscription subscription;
+        private int received;
+
+        private LimitedByteArraySubscriber(int maxBytes) {
+            this.maxBytes = maxBytes;
+            this.output = new ByteArrayOutputStream(Math.min(maxBytes, 8192));
+        }
+
+        @Override
+        public CompletionStage<byte[]> getBody() {
+            return body;
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            if (this.subscription != null) {
+                subscription.cancel();
+                return;
+            }
+            this.subscription = subscription;
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> buffers) {
+            if (body.isDone()) return;
+
+            for (ByteBuffer buffer : buffers) {
+                int size = buffer.remaining();
+                if (size > maxBytes - received) {
+                    subscription.cancel();
+                    body.completeExceptionally(new ResponseTooLargeException());
+                    return;
+                }
+
+                byte[] chunk = new byte[size];
+                buffer.get(chunk);
+                output.writeBytes(chunk);
+                received += size;
+            }
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            body.completeExceptionally(throwable);
+        }
+
+        @Override
+        public void onComplete() {
+            body.complete(output.toByteArray());
+        }
+    }
+
+    private static final class ResponseTooLargeException extends RuntimeException {
+    }
+}
