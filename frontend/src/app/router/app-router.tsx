@@ -62,6 +62,7 @@ import { SalesActivitiesPage } from "../../features/sales/pages/sales-activities
 import { SalesPortfolioPage } from "../../features/sales/pages/sales-portfolio-page"
 import { SalesIndicatorsPage } from "../../features/sales/pages/sales-indicators-page"
 import { AssetsPage } from "../../features/assets/pages/assets-page"
+import { InventoryKardexPage } from "../../features/inventory/pages/inventory-kardex-page"
 import { InventoryProductsPage } from "../../features/inventory/pages/inventory-products-page"
 import { EmployeesPage } from "../../features/people/pages/employees-page"
 import { JobPositionsPage } from "../../features/people/pages/job-positions-page"
@@ -223,6 +224,15 @@ export function AppRouter() {
                         element={
                             <RequirePermission permission={["INVENTORY_VIEW", "INVENTORY_MANAGE"]}>
                                 <InventoryProductsPage />
+                            </RequirePermission>
+                        }
+                    />
+
+                    <Route
+                        path="/inventory/movements"
+                        element={
+                            <RequirePermission permission={["INVENTORY_VIEW", "INVENTORY_MANAGE"]}>
+                                <InventoryKardexPage />
                             </RequirePermission>
                         }
                     />

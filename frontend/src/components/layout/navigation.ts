@@ -374,7 +374,12 @@ export const navigationModules: NavigationModule[] = [
                 path: "/inventory/products",
                 permissions: ["INVENTORY_VIEW", "INVENTORY_MANAGE"],
             },
-            { id: "estMov", label: "Movimentações (kardex)" },
+            {
+                id: "estMov",
+                label: "Movimentações (kardex)",
+                path: "/inventory/movements",
+                permissions: ["INVENTORY_VIEW", "INVENTORY_MANAGE"],
+            },
             { id: "estNfe", label: "Notas fiscais (XML)" },
             { id: "estPreco", label: "Formação de preço" },
         ],
