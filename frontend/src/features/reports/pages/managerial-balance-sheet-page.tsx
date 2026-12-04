@@ -224,6 +224,11 @@ function BalanceContent({
                             String(report.payableCount) + " título(s) em aberto",
                         ],
                         [
+                            "Dívidas — curto prazo",
+                            report.debtCurrentLiabilities,
+                            String(report.debtCurrentInstallments) + " parcela(s) de principal em aberto",
+                        ],
+                        [
                             "Outras obrigações",
                             report.otherCurrentLiabilities,
                             "Complementos manuais vigentes",
@@ -236,8 +241,13 @@ function BalanceContent({
                     total={report.nonCurrentLiabilities}
                     rows={[
                         [
+                            "Dívidas — longo prazo",
+                            report.debtNonCurrentLiabilities,
+                            String(report.debtNonCurrentInstallments) + " parcela(s) de principal em aberto",
+                        ],
+                        [
                             "Outras obrigações de longo prazo",
-                            report.nonCurrentLiabilities,
+                            report.otherNonCurrentLiabilities,
                             "Complementos manuais vigentes",
                         ],
                     ]}
