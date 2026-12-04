@@ -6,11 +6,18 @@ export interface FinancialIndicatorsReport {
     coverage: string[]
     currentLiquidity: string | null
     immediateLiquidity: string | null
+    generalLiquidity: string | null
+    quickLiquidity: string | null
+    debtPercent: string | null
+    longTermDebtToEquityPercent: string | null
     roaPercent: string | null
     roePercent: string | null
     currentAssets: string
     currentLiabilities: string
     cashAndBanks: string
+    inventoryValue: string
+    nonCurrentLiabilities: string
+    totalLiabilities: string
     netResult: string
     totalAssets: string
     equity: string
