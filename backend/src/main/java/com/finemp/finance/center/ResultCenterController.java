@@ -14,7 +14,13 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/companies/{companyId}/result-centers")
 public class ResultCenterController {
     private final ResultCenterService service;
-    public ResultCenterController(ResultCenterService service) {this.service=service;}
+    private final ResultCenterImportService imports;
+    public ResultCenterController(
+            ResultCenterService service,
+            ResultCenterImportService imports) {
+        this.service=service;
+        this.imports=imports;
+    }
     @GetMapping
     public PagedResponse<ResultCenterResponse> list(@AuthenticationPrincipal UserAccountPrincipal actor,@PathVariable UUID companyId,
             @RequestParam(defaultValue="") String search,@RequestParam(required=false) Boolean active,@RequestParam(required=false) UUID rootId,
@@ -33,6 +39,22 @@ public class ResultCenterController {
     public ResultCenterResponse update(@AuthenticationPrincipal UserAccountPrincipal actor,@PathVariable UUID companyId,@PathVariable UUID centerId,@Valid @RequestBody ResultCenterUpdateRequest request) {
         return service.update(actor.getUserAccountId(),companyId,centerId,request);
     }
+    @PostMapping("/import/preview")
+    public ResultCenterImportPreview previewImport(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @RequestBody ResultCenterImportRequest request) {
+        return imports.preview(actor.getUserAccountId(), companyId, request);
+    }
+
+    @PostMapping("/import/apply")
+    public ResultCenterImportApplyResult applyImport(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @RequestBody ResultCenterImportRequest request) {
+        return imports.apply(actor.getUserAccountId(), companyId, request);
+    }
+
     @DeleteMapping("/{centerId}")
     public ResultCenterService.DeleteResult delete(@AuthenticationPrincipal UserAccountPrincipal actor,@PathVariable UUID companyId,@PathVariable UUID centerId,@RequestParam long version) {
         return service.delete(actor.getUserAccountId(),companyId,centerId,version);
