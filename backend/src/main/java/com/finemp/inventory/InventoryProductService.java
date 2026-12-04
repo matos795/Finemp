@@ -209,9 +209,14 @@ public class InventoryProductService {
         }
     }
 
+    /** Colunas NUMERIC(19, scale): até 19 - scale dígitos inteiros (#769). */
+    private static final int COLUMN_PRECISION = 19;
+
     private static BigDecimal decimal(String raw, int scale) {
         if (raw == null || !raw.matches("\\d+(?:\\.\\d{1," + scale + "})?")) throw invalid();
-        return new BigDecimal(raw).setScale(scale, RoundingMode.UNNECESSARY);
+        BigDecimal value = new BigDecimal(raw).setScale(scale, RoundingMode.UNNECESSARY);
+        if (value.precision() - value.scale() > COLUMN_PRECISION - scale) throw invalid();
+        return value;
     }
 
     private static String text(String value) {
