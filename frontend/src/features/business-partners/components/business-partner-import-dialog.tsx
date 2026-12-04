@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useToast } from "../../../components/finemp/toast-context"
 import {
@@ -34,13 +34,27 @@ export function BusinessPartnerImportDialog({
     const toast = useToast()
     const [rows, setRows] = useState<BusinessPartnerImportRow[]>([])
     const [preview, setPreview] = useState<BusinessPartnerImportPreview | null>(null)
+    const [previewGeneration, setPreviewGeneration] = useState<number | null>(null)
+    const generationRef = useRef(0)
     const [fileName, setFileName] = useState("")
     const [parseError, setParseError] = useState<string | null>(null)
 
     const previewMutation = useMutation({
-        mutationFn: (values: BusinessPartnerImportRow[]) =>
-            previewBusinessPartnerImport(companyId, values),
-        onSuccess: setPreview,
+        mutationFn: async ({
+            values,
+            generation,
+        }: {
+            values: BusinessPartnerImportRow[]
+            generation: number
+        }) => ({
+            generation,
+            preview: await previewBusinessPartnerImport(companyId, values),
+        }),
+        onSuccess: (result) => {
+            if (result.generation !== generationRef.current) return
+            setPreview(result.preview)
+            setPreviewGeneration(result.generation)
+        },
     })
 
     const applyMutation = useMutation({
@@ -60,8 +74,11 @@ export function BusinessPartnerImportDialog({
 
     async function readFile(file: File | undefined) {
         if (!file) return
+        const generation = generationRef.current + 1
+        generationRef.current = generation
         setParseError(null)
         setPreview(null)
+        setPreviewGeneration(null)
         setRows([])
         setFileName(file.name)
 
@@ -70,8 +87,9 @@ export function BusinessPartnerImportDialog({
             if (!parsed.length) {
                 throw new Error("O arquivo não possui linhas para importar.")
             }
+            if (generation !== generationRef.current) return
             setRows(parsed)
-            previewMutation.mutate(parsed)
+            previewMutation.mutate({ values: parsed, generation })
         } catch (error) {
             setParseError(
                 error instanceof Error
@@ -83,6 +101,7 @@ export function BusinessPartnerImportDialog({
 
     const canApply =
         preview !== null &&
+        previewGeneration === generationRef.current &&
         preview.invalid === 0 &&
         preview.ready > 0 &&
         !applyMutation.isPending
