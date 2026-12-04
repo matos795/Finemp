@@ -69,14 +69,8 @@ public class InventoryProductService {
         Company company = writeOwner(actor, companyId);
         if (request == null || request.expectedVersion() != null) throw invalid();
 
-        var values = values(request);
+        var values = validateCreateRequest(request);
         var initialStock = request.initialStock();
-        if (initialStock != null
-                && (initialStock.quantity() == null
-                    || initialStock.unitCost() == null
-                    || initialStock.date() == null)) {
-            throw invalid();
-        }
 
         checkSku(companyId, values.sku(), null);
         var product = products.saveAndFlush(new InventoryProduct(company, values));
@@ -140,6 +134,22 @@ public class InventoryProductService {
         product.deactivate();
         products.flush();
         return InventoryProductResponse.from(product);
+    }
+
+    InventoryProductValues validateCreateRequest(InventoryProductRequest request) {
+        if (request == null || request.expectedVersion() != null) throw invalid();
+
+        var values = values(request);
+        var initialStock = request.initialStock();
+        if (initialStock != null
+                && (initialStock.quantity() == null
+                    || initialStock.unitCost() == null
+                    || initialStock.date() == null
+                    || initialStock.quantity().isBlank()
+                    || initialStock.unitCost().isBlank())) {
+            throw invalid();
+        }
+        return values;
     }
 
     private InventoryProductValues values(InventoryProductRequest request) {
