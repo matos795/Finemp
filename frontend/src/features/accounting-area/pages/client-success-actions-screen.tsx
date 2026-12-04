@@ -8,6 +8,7 @@ import {
     listClientSuccessActions,
     updateClientSuccessAction,
     type ClientSuccessAction,
+    type ClientSuccessActionPage,
     type ClientSuccessActionStatus,
 } from "../api/client-success-api"
 import { useSessionUserId } from "../hooks/use-accounting-area-queries"
@@ -125,6 +126,18 @@ export function ClientSuccessActionsScreen(props: Props) {
         })
     }
 
+    function clampPage(data: ClientSuccessActionPage | undefined) {
+        const nextTotalPages = data?.totalPages ?? 0
+        if ((data?.items.length ?? 0) === 0 && page > 0 && page >= nextTotalPages) {
+            setPage(Math.max(0, nextTotalPages - 1))
+        }
+    }
+
+    async function refetchAndClamp() {
+        const refreshed = await query.refetch()
+        clampPage(refreshed.data)
+    }
+
     async function save() {
         if (!companyId || !form.title.trim() || !form.responsible.trim()) return
         setBusy(true)
@@ -144,6 +157,7 @@ export function ClientSuccessActionsScreen(props: Props) {
                     status: form.status,
                     expectedVersion: editing.version,
                 })
+                await refetchAndClamp()
             } else {
                 await createClientSuccessAction(companyId, common)
             }
@@ -197,6 +211,7 @@ export function ClientSuccessActionsScreen(props: Props) {
                 notes: item.notes,
                 expectedVersion: item.version,
             })
+            await refetchAndClamp()
             await refresh()
         } catch (error) {
             setMutationError(errorMessage(error))
@@ -212,11 +227,7 @@ export function ClientSuccessActionsScreen(props: Props) {
         setMutationError("")
         try {
             await deleteClientSuccessAction(companyId, item.id, item.version)
-            const refreshed = await query.refetch()
-            const nextTotalPages = refreshed.data?.totalPages ?? 0
-            if ((refreshed.data?.items.length ?? 0) === 0 && page > 0 && page >= nextTotalPages) {
-                setPage(Math.max(0, nextTotalPages - 1))
-            }
+            await refetchAndClamp()
             await refresh()
         } catch (error) {
             setMutationError(errorMessage(error))
