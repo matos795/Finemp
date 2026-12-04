@@ -7,6 +7,11 @@ import type {
     AssetSummary,
     AssetValues,
 } from "../types/asset.types.ts"
+import type {
+    AssetImportApplyResult,
+    AssetImportPreview,
+    AssetImportRow,
+} from "../types/asset-import.types.ts"
 
 export const ASSETS_PAGE_SIZE = 50
 
@@ -101,4 +106,25 @@ export function reverseAssetDisposal(
             body: JSON.stringify({ expectedVersion: asset.version }),
         },
     )
+}
+
+
+export function previewAssetImport(
+    companyId: string,
+    rows: AssetImportRow[],
+): Promise<AssetImportPreview> {
+    return apiRequest<AssetImportPreview>(`${assetsPath(companyId)}/import/preview`, {
+        method: "POST",
+        body: JSON.stringify({ rows }),
+    })
+}
+
+export function applyAssetImport(
+    companyId: string,
+    rows: AssetImportRow[],
+): Promise<AssetImportApplyResult> {
+    return apiRequest<AssetImportApplyResult>(`${assetsPath(companyId)}/import/apply`, {
+        method: "POST",
+        body: JSON.stringify({ rows }),
+    })
 }
