@@ -71,6 +71,24 @@ class ConnectorAgentCycleTest {
         verify(client).complete(v2Work,snapshot);
     }
 
+    @Test void shouldNotRejectImmediateV1FallbackAfterV2ReadCompletes() {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            reset(client, reader, v2Reader);
+            var v2Work=workV2(Set.of(1,2),Set.of(AccountingDataset.MOVEMENTS));
+            var batch=canonicalBatch(Set.of(AccountingDataset.CHART));
+            prepare(v2Work);when(v2Reader.sourceType()).thenReturn(AccountingSourceType.QUESTOR);
+            when(v2Reader.readBatch(v2Work.context())).thenReturn(batch);
+            when(reader.readSnapshot(v2Work.context())).thenReturn(snapshot);
+            when(client.complete(v2Work,snapshot)).thenReturn(receipt(v2Work,SyncAttemptStatus.SUCCEEDED));
+
+            try(var agent=new ConnectorAgentCycle(client,reader,v2Reader,Duration.ofSeconds(2))) {
+                assertThat(agent.runOnce())
+                        .as("fallback attempt %s", attempt)
+                        .isEqualTo(ConnectorAgentCycle.Outcome.SUCCEEDED);
+            }
+        }
+    }
+
     @Test void shouldReportLocalV2WireBudgetFailureWithoutCreatingPendingSubmission() {
         var v2Work=workV2(Set.of(1,2),Set.of(AccountingDataset.CHART));
         var batch=canonicalBatch(Set.of(AccountingDataset.CHART));
