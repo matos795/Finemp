@@ -30,9 +30,13 @@ class FinancialCycleCalculatorTest {
                         item(EXPENSE, "800.00", "2026-03-15", "2026-04-05", null, null, OPERATING, DPES)));
 
         assertThat(result.days()).isEqualTo(30);
+        assertThat(result.sales().emittedTitles()).isEqualTo(2);
+        assertThat(result.sales().settledTitles()).isEqualTo(1);
         assertThat(result.sales().daily()).isEqualByComparingTo("150");
         assertThat(result.sales().grantedDays()).isEqualByComparingTo("23.33333333333333333333333333333333");
         assertThat(result.sales().realDays()).isEqualByComparingTo("20");
+        assertThat(result.purchases().emittedTitles()).isEqualTo(2);
+        assertThat(result.purchases().settledTitles()).isEqualTo(1);
         assertThat(result.purchases().daily()).isEqualByComparingTo("50");
         assertThat(result.purchases().grantedDays()).isEqualByComparingTo("26");
         assertThat(result.purchases().realDays()).isEqualByComparingTo("10");
@@ -52,6 +56,22 @@ class FinancialCycleCalculatorTest {
         assertThat(result.purchases().preferredDays()).isEqualByComparingTo("30");
         assertThat(result.sales().realDays()).isNull();
         assertThat(result.purchases().realDays()).isNull();
+    }
+
+    @Test
+    void realTermUsesEffectivePaidAmountAndIncludesOlderDocumentsPaidInsideTheWindow() {
+        var result = FinancialCycleCalculator.calculate(
+                LocalDate.of(2026, 3, 1),
+                LocalDate.of(2026, 3, 31),
+                List.of(
+                        item(INCOME, "1000.00", "2026-01-01", "2026-01-31", "2026-03-01", "100.00", OPERATING, REC),
+                        item(INCOME, "1000.00", "2026-02-01", "2026-03-03", "2026-03-03", "900.00", OPERATING, REC)));
+
+        assertThat(result.sales().emittedTitles()).isEqualTo(0);
+        assertThat(result.sales().settledTitles()).isEqualTo(2);
+        assertThat(result.sales().grantedDays()).isNull();
+        assertThat(result.sales().realDays()).isEqualByComparingTo("32.8");
+        assertThat(result.sales().preferredDays()).isEqualByComparingTo("32.8");
     }
 
     @Test
