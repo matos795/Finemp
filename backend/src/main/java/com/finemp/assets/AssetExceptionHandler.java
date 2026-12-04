@@ -56,6 +56,8 @@ public class AssetExceptionHandler {
                 switch (exception.reason()) {
                     case STALE_VERSION -> "ASSET_STALE_VERSION";
                     case DUPLICATE_TAG -> "ASSET_DUPLICATE_TAG";
+                    case ALREADY_DISPOSED -> "ASSET_ALREADY_DISPOSED";
+                    case NOT_DISPOSED -> "ASSET_NOT_DISPOSED";
                 });
     }
 

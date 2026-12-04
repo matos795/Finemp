@@ -288,7 +288,9 @@ public class SecurityConfiguration {
                                                 .requestMatchers(
                                                                 "/api/companies/{companyId}/assets",
                                                                 "/api/companies/{companyId}/assets/summary",
-                                                                "/api/companies/{companyId}/assets/{assetId}")
+                                                                "/api/companies/{companyId}/assets/{assetId}",
+                                                                "/api/companies/{companyId}/assets/{assetId}/disposal",
+                                                                "/api/companies/{companyId}/assets/{assetId}/disposal/reversal")
                                                 .authenticated()
 
                                                 .requestMatchers(
