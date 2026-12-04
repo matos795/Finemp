@@ -9,6 +9,13 @@ export type ManagerialBalanceSource =
     | "DEBTS"
     | "INVENTORY"
 
+export interface ManagerialBalancePartialSource {
+    source: ManagerialBalanceSource
+    coverage: string[]
+    reason: string
+    unresolvedItems: number
+}
+
 export interface ManagerialBalanceMissingSource {
     source: ManagerialBalanceSource
     reason: string
@@ -27,10 +34,14 @@ export interface ManagerialBalanceSheetReport {
     asOf: string
     partial: boolean
     coveredSources: ManagerialBalanceSource[]
+    partialSources: ManagerialBalancePartialSource[]
     unavailableSources: ManagerialBalanceMissingSource[]
     cashAndBanks: string
     receivables: string
     receivableCount: number
+    inventoryValue: string
+    inventoryValuedProducts: number
+    inventoryUnvaluedProducts: number
     otherCurrentAssets: string
     currentAssets: string
     assetBookValue: string

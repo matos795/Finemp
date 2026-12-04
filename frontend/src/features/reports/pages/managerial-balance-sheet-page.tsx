@@ -168,6 +168,21 @@ function BalanceContent({
                                         <td>Incluída na posição da data-base.</td>
                                     </tr>
                                 ))}
+                                {report.partialSources.map((item) => (
+                                    <tr key={"partial-" + item.source}>
+                                        <td>{sourceLabels[item.source]}</td>
+                                        <td>Parcial</td>
+                                        <td>
+                                            {item.reason}
+                                            {item.coverage.length
+                                                ? " Cobertura: " + item.coverage.join(", ") + "."
+                                                : ""}
+                                            {item.unresolvedItems > 0
+                                                ? " " + item.unresolvedItems + " item(ns) sem valor conhecido."
+                                                : ""}
+                                        </td>
+                                    </tr>
+                                ))}
                                 {report.unavailableSources.map((item) => (
                                     <tr key={"missing-" + item.source}>
                                         <td>{sourceLabels[item.source]}</td>
@@ -192,6 +207,17 @@ function BalanceContent({
                             "Contas a receber",
                             report.receivables,
                             String(report.receivableCount) + " título(s) em aberto",
+                        ],
+                        [
+                            "Estoque valorizado",
+                            report.inventoryValue,
+                            String(report.inventoryValuedProducts) +
+                                " produto(s) valorado(s)" +
+                                (report.inventoryUnvaluedProducts > 0
+                                    ? " · " +
+                                      String(report.inventoryUnvaluedProducts) +
+                                      " sem custo conhecido"
+                                    : ""),
                         ],
                         ["Outros créditos", report.otherCurrentAssets, "Complementos manuais vigentes"],
                     ]}

@@ -6,6 +6,7 @@ import com.finemp.access.CompanyPermissionAuthorizationService;
 import com.finemp.administration.OrganizationAccessDeniedException;
 import com.finemp.assets.AssetHistoricalPositionReadService;
 import com.finemp.debt.DebtHistoricalPositionReadService;
+import com.finemp.inventory.InventoryHistoricalPositionReadService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -27,16 +28,19 @@ public class ManagerialBalanceSheetReadService {
     private final NamedParameterJdbcTemplate jdbc;
     private final AssetHistoricalPositionReadService assetPosition;
     private final DebtHistoricalPositionReadService debtPosition;
+    private final InventoryHistoricalPositionReadService inventoryPosition;
 
     public ManagerialBalanceSheetReadService(
             CompanyPermissionAuthorizationService permissions,
             NamedParameterJdbcTemplate jdbc,
             AssetHistoricalPositionReadService assetPosition,
-            DebtHistoricalPositionReadService debtPosition) {
+            DebtHistoricalPositionReadService debtPosition,
+            InventoryHistoricalPositionReadService inventoryPosition) {
         this.permissions = permissions;
         this.jdbc = jdbc;
         this.assetPosition = assetPosition;
         this.debtPosition = debtPosition;
+        this.inventoryPosition = inventoryPosition;
     }
 
     public Report report(UUID actor, UUID companyId, LocalDate asOf) {
@@ -151,6 +155,7 @@ public class ManagerialBalanceSheetReadService {
 
         var assetPositionAtDate = assetPosition.read(companyId, asOf);
         var debtPositionAtDate = debtPosition.read(companyId, asOf);
+        var inventoryPositionAtDate = inventoryPosition.read(companyId, asOf);
 
         var manualItems = jdbc.query(
                 """
@@ -174,6 +179,7 @@ public class ManagerialBalanceSheetReadService {
 
         BigDecimal currentAssets = position.cashAndBanks()
                 .add(position.receivables())
+                .add(inventoryPositionAtDate.knownValue())
                 .add(position.otherCredits());
         BigDecimal nonCurrentAssets = assetPositionAtDate.bookValue()
                 .add(position.manualNonCurrentAssets());
@@ -198,12 +204,18 @@ public class ManagerialBalanceSheetReadService {
                         Source.ASSETS,
                         Source.DEBTS),
                 List.of(
-                        new MissingSource(
+                        new PartialSource(
                                 Source.INVENTORY,
-                                "Estoque possui Kardex parcial e ainda não compõe este Balanço.")),
+                                inventoryPositionAtDate.coverage(),
+                                "Estoque inclui somente ajustes manuais; itens de lançamentos e NF-e ainda não fazem parte do Kardex.",
+                                inventoryPositionAtDate.unvaluedProducts())),
+                List.of(),
                 money(position.cashAndBanks()),
                 money(position.receivables()),
                 position.receivableCount(),
+                money(inventoryPositionAtDate.knownValue()),
+                inventoryPositionAtDate.valuedProducts(),
+                inventoryPositionAtDate.unvaluedProducts(),
                 money(position.otherCredits()),
                 money(currentAssets),
                 money(assetPositionAtDate.bookValue()),
@@ -273,6 +285,16 @@ public class ManagerialBalanceSheetReadService {
         INVENTORY
     }
 
+    public record PartialSource(
+            Source source,
+            List<String> coverage,
+            String reason,
+            long unresolvedItems) {
+        public PartialSource {
+            coverage = List.copyOf(coverage);
+        }
+    }
+
     public record MissingSource(Source source, String reason) {
     }
 
@@ -289,10 +311,14 @@ public class ManagerialBalanceSheetReadService {
             LocalDate asOf,
             boolean partial,
             List<Source> coveredSources,
+            List<PartialSource> partialSources,
             List<MissingSource> unavailableSources,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal cashAndBanks,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal receivables,
             long receivableCount,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal inventoryValue,
+            long inventoryValuedProducts,
+            long inventoryUnvaluedProducts,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal otherCurrentAssets,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal currentAssets,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal assetBookValue,
@@ -316,6 +342,7 @@ public class ManagerialBalanceSheetReadService {
 
         public Report {
             coveredSources = List.copyOf(coveredSources);
+            partialSources = List.copyOf(partialSources);
             unavailableSources = List.copyOf(unavailableSources);
             manualAdjustments = List.copyOf(manualAdjustments);
         }
