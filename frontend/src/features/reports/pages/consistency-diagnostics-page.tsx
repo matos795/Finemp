@@ -9,6 +9,7 @@ const coverageLabels: Record<string, string> = {
     SERVICE_INVOICES: "Notas fiscais de serviço",
     REFERENTIAL_LINKS: "Vínculos referenciais",
     DEBT_INSTALLMENT_LINKS: "Vínculos das parcelas de dívidas",
+    INVENTORY_MANUAL_ADJUSTMENTS: "Estoque — ajustes manuais",
 }
 
 function coverageLabel(value: string) {
@@ -62,9 +63,10 @@ function CompanyConsistencyDiagnostics() {
                     {data
                         ? data.coverage.map(coverageLabel).join(", ")
                         : "carregando verificações disponíveis"}.
-                    {" "}NCG, Balanço, Estoque, Bens e demais verificações
-                    homologadas continuam fora desta cobertura até possuírem
-                    checks próprios.
+                    {" "}A lista acima mostra somente as verificações que seu
+                    acesso permitiu executar. NCG, Balanço, Bens e demais
+                    verificações homologadas continuam fora desta cobertura
+                    até possuírem checks próprios.
                 </div>
             </Panel>
 
@@ -72,7 +74,7 @@ function CompanyConsistencyDiagnostics() {
                 <QueryError
                     error={report.error}
                     messages={{
-                        403: "Seu acesso precisa incluir leitura de Contratos e Notas fiscais desta empresa.",
+                        403: "Seu acesso não inclui nenhuma das verificações disponíveis para esta empresa.",
                     }}
                     fallback="Não foi possível executar a verificação de consistência."
                     onRetry={() => report.refetch()}
