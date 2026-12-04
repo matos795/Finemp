@@ -10,7 +10,9 @@ import {
     type ClosingChecklistItem,
     type ClosingChecklistStatus,
 } from "../api/closing-checklist-api"
+import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import type { AccountingScreen } from "../lib/accounting-screens"
+import { accountingQueryKey } from "../lib/query-keys"
 import { ScreenHeader } from "./accounting-screen-page"
 
 interface ClosingChecklistScreenProps {
@@ -59,6 +61,7 @@ function describeMutationError(error: unknown) {
 export function ClosingChecklistScreen(props: ClosingChecklistScreenProps) {
     const { company, companyGrant } = useAccountingContext()
     const queryClient = useQueryClient()
+    const userId = useSessionUserId()
     const companyId = company?.companyId ?? null
     const permissions = companyGrant?.permissions ?? []
     const canRead =
@@ -72,7 +75,7 @@ export function ClosingChecklistScreen(props: ClosingChecklistScreenProps) {
     const [busy, setBusy] = useState(false)
     const [mutationError, setMutationError] = useState("")
 
-    const queryKey = ["closing-checklist", companyId, props.competence] as const
+    const queryKey = accountingQueryKey(userId, "closing-checklist", companyId, props.competence)
     const query = useQuery({
         queryKey,
         queryFn: () => listClosingChecklist(companyId!, props.competence),
@@ -110,7 +113,9 @@ export function ClosingChecklistScreen(props: ClosingChecklistScreenProps) {
     }
 
     async function refresh() {
-        await queryClient.invalidateQueries({ queryKey: ["closing-checklist", companyId] })
+        await queryClient.invalidateQueries({
+            queryKey: accountingQueryKey(userId, "closing-checklist", companyId),
+        })
     }
 
     async function save() {
