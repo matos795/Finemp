@@ -97,14 +97,16 @@ class FinancialIndicatorsHttpIntegrationTest {
                         .param("throughMonth", "7")
                         .with(authentication(new UsernamePasswordAuthenticationToken(
                                 new UserAccountPrincipal(balanceOnly), null, List.of()))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FINANCIAL_INDICATORS_ACCESS_DENIED"));
 
         mvc.perform(get(route(foreignCompany))
                         .param("year", "2026")
                         .param("throughMonth", "7")
                         .with(authentication(new UsernamePasswordAuthenticationToken(
                                 new UserAccountPrincipal(reader), null, List.of()))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FINANCIAL_INDICATORS_ACCESS_DENIED"));
     }
 
     @Test
@@ -114,7 +116,8 @@ class FinancialIndicatorsHttpIntegrationTest {
                         .param("throughMonth", "13")
                         .with(authentication(new UsernamePasswordAuthenticationToken(
                                 new UserAccountPrincipal(reader), null, List.of()))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_FINANCIAL_INDICATORS"));
     }
 
     private String route(Company company) {
