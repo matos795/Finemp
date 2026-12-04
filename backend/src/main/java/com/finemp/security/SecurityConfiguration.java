@@ -194,6 +194,7 @@ public class SecurityConfiguration {
                                                                 "/api/companies/{companyId}/financial-reports/account-balances",
                                                                 "/api/companies/{companyId}/financial-reports/account-balances/historical",
                                                                 "/api/companies/{companyId}/financial-reports/managerial-balance-sheet",
+                                                                "/api/companies/{companyId}/financial-reports/financial-indicators",
                                                                 "/api/companies/{companyId}/financial-reports/received-by-method",
                                                                 "/api/companies/{companyId}/financial-reports/cash-vs-dre",
                                                                 "/api/companies/{companyId}/financial-reports/working-capital-cycle",
