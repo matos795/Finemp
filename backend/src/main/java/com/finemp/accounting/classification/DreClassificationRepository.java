@@ -18,6 +18,14 @@ public interface DreClassificationRepository extends JpaRepository<DreClassifica
 
     List<DreClassification> findAllByOrderByDreClassificationAscDreOpenClassificationAscEbitdaClassificationAsc();
 
+    @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select classification from DreClassification classification where classification.id = :id")
+    Optional<DreClassification> findByIdForUpdate(@Param("id") UUID id);
+
+    @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select classification from DreClassification classification")
+    List<DreClassification> findAllForUpdate();
+
     @Modifying(flushAutomatically = true)
     @Query(value = """
             INSERT INTO dre_classifications (
