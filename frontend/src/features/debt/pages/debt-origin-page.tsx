@@ -13,6 +13,10 @@ import {
 } from "../../../lib/formatters/decimal"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import {
+    debtInstallmentStatusBadge,
+    debtInstallmentStatusLabel,
+} from "../lib/debt-installment-status"
+import {
     createDebt,
     getDebtSchedule,
     listDebtPartnerOptions,
@@ -710,6 +714,7 @@ function DebtScheduleDialog({
                                     <th className="n">Juros</th>
                                     <th className="n">Parcela</th>
                                     <th className="n">Saldo</th>
+                                    <th>Situação</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -738,6 +743,24 @@ function DebtScheduleDialog({
                                             {formatExactCurrency(
                                                 installment.balanceAfter,
                                             )}
+                                        </td>
+                                        <td>
+                                            <span
+                                                className={debtInstallmentStatusBadge(
+                                                    installment.status,
+                                                )}
+                                            >
+                                                {debtInstallmentStatusLabel(
+                                                    installment.status,
+                                                )}
+                                            </span>
+                                            {installment.status === "PAID" &&
+                                            installment.paymentDate ? (
+                                                <span className="muted">
+                                                    {" "}
+                                                    em {formatIsoDate(installment.paymentDate)}
+                                                </span>
+                                            ) : null}
                                         </td>
                                     </tr>
                                 ))}

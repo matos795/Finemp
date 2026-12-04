@@ -27,16 +27,19 @@ public class DebtAgreementService {
     private final CompanyRepository companies;
     private final BusinessPartnerRepository partners;
     private final CompanyPermissionAuthorizationService permissions;
+    private final DebtInstallmentEntryLinkService links;
 
     public DebtAgreementService(
             DebtAgreementRepository debts,
             CompanyRepository companies,
             BusinessPartnerRepository partners,
-            CompanyPermissionAuthorizationService permissions) {
+            CompanyPermissionAuthorizationService permissions,
+            DebtInstallmentEntryLinkService links) {
         this.debts = debts;
         this.companies = companies;
         this.partners = partners;
         this.permissions = permissions;
+        this.links = links;
     }
 
     public PagedResponse<DebtAgreementResponse> list(
@@ -78,10 +81,13 @@ public class DebtAgreementService {
             UUID companyId,
             UUID debtId) {
         requireRead(actor, companyId);
-        return detailed(companyId, debtId)
-                .getInstallments()
+        DebtAgreement debt = detailed(companyId, debtId);
+        var situations = links.situations(companyId, debtId);
+        return debt.getInstallments()
                 .stream()
-                .map(DebtInstallmentResponse::from)
+                .map(installment -> DebtInstallmentResponse.from(
+                        installment,
+                        situations.getOrDefault(installment.getId(), DebtInstallmentSituation.SCHEDULED)))
                 .toList();
     }
 
@@ -143,6 +149,12 @@ public class DebtAgreementService {
         DebtAgreement debt = owned(companyId, debtId);
         if (debt.getVersion() != request.expectedVersion()) {
             throw new DebtConflictException();
+        }
+        // A edição sobrescreve as parcelas no lugar; com lançamentos vinculados isso
+        // descasaria o cronograma do fluxo. Recusa até existir a regeneração (#772, E).
+        if (links.hasLinks(companyId, debtId)) {
+            throw new DebtLinkedEntriesConflictException(
+                    DebtLinkedEntriesConflictException.Reason.AGREEMENT_HAS_LINKED_ENTRIES);
         }
 
         DebtAgreementValues values = values(request);

@@ -44,4 +44,16 @@ public class DebtAgreementExceptionHandler {
         detail.setProperty("code", "DEBT_STALE_VERSION");
         return detail;
     }
+
+    @ExceptionHandler(DebtLinkedEntriesConflictException.class)
+    ProblemDetail linkedEntries(DebtLinkedEntriesConflictException exception) {
+        var detail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "O acordo possui lançamentos vinculados às parcelas.");
+        detail.setProperty("code", switch (exception.reason()) {
+            case ENTRY_ALREADY_LINKED -> "DEBT_ENTRY_ALREADY_LINKED";
+            case AGREEMENT_HAS_LINKED_ENTRIES -> "DEBT_HAS_LINKED_ENTRIES";
+        });
+        return detail;
+    }
 }

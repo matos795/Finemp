@@ -219,6 +219,69 @@ export const guidedTutorials: GuidedTutorial[] = [
             },
         ],
     },
+    {
+        id: "managerial-balance-sheet",
+        title: "Balanço patrimonial",
+        route: "/reports/balance",
+        permissions: ["BALANCE_SHEET_VIEW"],
+        steps: [
+            {
+                title: "Balanço patrimonial",
+                body: "Esta tela mostra a posição gerencial da empresa em uma data. Ela reúne somente fontes que o FINEMP consegue reconstruir com segurança.",
+            },
+            {
+                target: "balance-date-base",
+                title: "Escolha a data-base",
+                body: "A data-base responde: como estava a empresa neste dia? Ao trocar a data, o FINEMP refaz a posição histórica.",
+            },
+            {
+                target: "balance-totals",
+                title: "Ativo, Passivo e Patrimônio líquido",
+                body: "Ativo mostra os recursos e direitos; Passivo mostra as obrigações; Patrimônio líquido é a diferença entre os dois. Os valores já vêm calculados pelo sistema.",
+            },
+            {
+                target: "balance-coverage",
+                title: "Confira a cobertura",
+                body: "Se o Balanço estiver parcial, esta área informa exatamente quais fontes já estão incluídas e quais ainda não estão. Uma fonte indisponível não significa valor zero.",
+            },
+            {
+                target: "balance-sections",
+                title: "Veja a composição",
+                body: "Aqui o total é separado entre curto e longo prazo. Use esta composição para entender de onde vêm os valores apresentados no topo.",
+            },
+            {
+                title: "Complementos patrimoniais",
+                body: "Quando a empresa tiver um valor patrimonial que o FINEMP ainda não obtém de outra fonte, um usuário com permissão de gestão pode cadastrá-lo em Complementos patrimoniais.",
+            },
+        ],
+    },
+    {
+        id: "managerial-balance-adjustments",
+        title: "Complementos patrimoniais",
+        route: "/reports/balance/adjustments",
+        permissions: ["FINANCIAL_ENTRY_MANAGE"],
+        steps: [
+            {
+                title: "Complementos patrimoniais",
+                body: "Use esta tela para informar valores gerenciais que precisam participar do Balanço e ainda não vêm de outra fonte do FINEMP.",
+            },
+            {
+                target: "balance-adjustments-filters",
+                title: "Grupo e situação",
+                body: "O grupo define onde o valor aparece no Balanço. Filtre também entre itens ativos e inativos para consultar o histórico.",
+            },
+            {
+                target: "balance-adjustments-new",
+                title: "Novo complemento",
+                body: "Cadastre descrição, grupo, valor e vigência. O valor é sempre positivo; o grupo define se ele pertence ao Ativo ou ao Passivo.",
+            },
+            {
+                target: "balance-adjustments-table",
+                title: "Vigência e histórico",
+                body: "A lista mostra desde quando cada item vale e, quando houver, até quando. Desativar preserva o histórico em vez de apagar o cadastro.",
+            },
+        ],
+    },
 ]
 
 export interface CatalogGuide {
@@ -280,6 +343,19 @@ export const tutorialCatalog: CatalogTutorial[] = [
             "Para um movimento que não deve virar financeiro, use Ignorar.",
         ],
         guides: [{ tutorialId: "statements", label: "Extratos e conciliação" }],
+    },
+    {
+        title: "Conferir o Balanço patrimonial",
+        steps: [
+            "Abra Relatórios › Balanço patrimonial e escolha a data-base.",
+            "Confira Ativo, Passivo e Patrimônio líquido.",
+            "Leia a cobertura antes de considerar o Balanço completo.",
+            "Quando necessário e permitido, mantenha os Complementos patrimoniais com sua vigência.",
+        ],
+        guides: [
+            { tutorialId: "managerial-balance-sheet", label: "Balanço patrimonial" },
+            { tutorialId: "managerial-balance-adjustments", label: "Complementos patrimoniais" },
+        ],
     },
 ]
 

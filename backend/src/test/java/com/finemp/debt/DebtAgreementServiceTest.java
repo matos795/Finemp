@@ -26,7 +26,8 @@ class DebtAgreementServiceTest {
             mock(CompanyPermissionAuthorizationService.class);
 
     private final DebtAgreementService service =
-            new DebtAgreementService(debts, companies, partners, permissions);
+            new DebtAgreementService(
+                    debts, companies, partners, permissions, mock(DebtInstallmentEntryLinkService.class));
 
     @Test
     void debtManageIsRequiredBeforeAnyCreateLookup() {

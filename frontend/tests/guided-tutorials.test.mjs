@@ -37,6 +37,8 @@ test("route → the tutorial registered for that screen, null otherwise", () => 
   assert.equal(tutorialForPath("/cash-flow/schedule")?.id, "cash-flow-schedule")
   assert.equal(tutorialForPath("/bank-accounts")?.id, "bank-accounts")
   assert.equal(tutorialForPath("/financial-categories")?.id, "financial-categories")
+  assert.equal(tutorialForPath("/reports/balance")?.id, "managerial-balance-sheet")
+  assert.equal(tutorialForPath("/reports/balance/adjustments")?.id, "managerial-balance-adjustments")
   assert.equal(tutorialForPath("/inventory"), null)
   assert.equal(tutorialForPath("/help/tutorials"), null)
   assert.equal(tutorialForPath("/financial-entries/extra"), null)
@@ -161,12 +163,13 @@ test("the overlay is keyboard friendly and closes predictably", () => {
   assert.match(provider, /if \(run && activeRoute !== pathname\) setRun\(null\)/)
 })
 
-test("catalog keeps the four text tutorials and offers only allowed guided starts", () => {
+test("catalog keeps the text tutorials and offers only allowed guided starts", () => {
   assert.deepEqual(tutorialCatalog.map((item) => item.title), [
     "Preparar uma empresa para o primeiro lançamento",
     "Registrar pagamento ou recebimento",
     "Estornar uma baixa",
     "Conciliar um extrato",
+    "Conferir o Balanço patrimonial",
   ])
   for (const item of tutorialCatalog) {
     assert.ok(item.steps.length >= 3)
@@ -181,6 +184,13 @@ test("catalog keeps the four text tutorials and offers only allowed guided start
   const entries = findGuidedTutorial("financial-entries")
   assert.equal(canOpenTutorial(entries, (permission) => permission === "FINANCIAL_ENTRY_VIEW"), true)
   assert.equal(canOpenTutorial(entries, () => false), false)
+
+  const balance = findGuidedTutorial("managerial-balance-sheet")
+  const adjustments = findGuidedTutorial("managerial-balance-adjustments")
+  assert.equal(canOpenTutorial(balance, (permission) => permission === "BALANCE_SHEET_VIEW"), true)
+  assert.equal(canOpenTutorial(balance, (permission) => permission === "FINANCIAL_ENTRY_MANAGE"), false)
+  assert.equal(canOpenTutorial(adjustments, (permission) => permission === "FINANCIAL_ENTRY_MANAGE"), true)
+  assert.equal(canOpenTutorial(adjustments, (permission) => permission === "BALANCE_SHEET_VIEW"), false)
 })
 
 test("targets clipped horizontally (wide tables on narrow screens) are scrolled into view", () => {
