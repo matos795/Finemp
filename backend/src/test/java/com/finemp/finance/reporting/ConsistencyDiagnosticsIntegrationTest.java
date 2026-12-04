@@ -12,9 +12,14 @@ import com.finemp.billing.*;
 import com.finemp.company.*;
 import com.finemp.contracts.*;
 import com.finemp.finance.partner.*;
+import com.finemp.finance.bank.*;
+import com.finemp.finance.category.*;
+import com.finemp.finance.entry.*;
+import com.finemp.debt.*;
 import com.finemp.security.UserAccountPrincipal;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class ConsistencyDiagnosticsIntegrationTest {
 
+    private long categorySequence = 1;
+
     @Autowired ConsistencyDiagnosticsService diagnostics;
     @Autowired CompanyRepository companies;
     @Autowired UserAccountRepository users;
@@ -39,6 +46,11 @@ class ConsistencyDiagnosticsIntegrationTest {
     @Autowired BusinessPartnerRepository partners;
     @Autowired ContractRepository contracts;
     @Autowired ServiceInvoiceRepository invoices;
+    @Autowired DebtAgreementRepository debts;
+    @Autowired DebtInstallmentEntryLinkService debtLinks;
+    @Autowired BankAccountRepository banks;
+    @Autowired FinancialCategoryRepository categories;
+    @Autowired FinancialEntryRepository entries;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
 
@@ -158,6 +170,86 @@ class ConsistencyDiagnosticsIntegrationTest {
     }
 
     @Test
+    void debtCoverageIsOptionalAndDetectsCrossCompanyInstallmentLinks() {
+        var fixture = fixture();
+
+        var debtReader = user("debt-reader");
+        grant(
+                debtReader,
+                fixture.owner(),
+                Set.of(
+                        CompanyPermission.CONTRACT_VIEW,
+                        CompanyPermission.BILLING_VIEW,
+                        CompanyPermission.DEBT_MANAGE,
+                        CompanyPermission.FINANCIAL_ENTRY_MANAGE));
+
+        UUID bank = banks.saveAndFlush(new BankAccount(
+                fixture.owner(),
+                "Synthetic diagnostics bank",
+                BankAccountType.CURRENT,
+                new BigDecimal("0.00"),
+                LocalDate.of(2026, 1, 1),
+                true)).getId();
+        UUID expenseCategory = expenseCategory(fixture.owner());
+
+        var ownerDebt = debt(fixture.owner(), "Owner debt");
+        var foreignDebt = debt(fixture.other(), "Foreign debt");
+        UUID entryId = expenseEntry(
+                fixture.owner(),
+                debtReader,
+                bank,
+                expenseCategory);
+
+        debtLinks.link(
+                debtReader.getId(),
+                fixture.owner().getId(),
+                ownerDebt.getId(),
+                1,
+                entryId,
+                DebtInstallmentComponent.PRINCIPAL);
+
+        UUID linkId = jdbc.queryForObject(
+                "SELECT id FROM debt_installment_entry_links WHERE financial_entry_id=?",
+                UUID.class,
+                entryId);
+        UUID foreignInstallment = foreignDebt.getInstallments().getFirst().getId();
+
+        // Estado impossível pelos comandos atuais, mas possível em legado sem FK composta
+        // entre link.company_id e a Company do acordo da parcela.
+        jdbc.update(
+                "UPDATE debt_installment_entry_links SET debt_installment_id=? WHERE id=?",
+                foreignInstallment,
+                linkId);
+
+        var debtReport = diagnostics.report(
+                debtReader.getId(),
+                fixture.owner().getId());
+
+        assertThat(debtReport.coverage())
+                .containsExactly(
+                        "CONTRACTS",
+                        "SERVICE_INVOICES",
+                        "REFERENTIAL_LINKS",
+                        "DEBT_INSTALLMENT_LINKS");
+        assertCheck(
+                debtReport,
+                "DEBT_INSTALLMENT_LINK_COMPANY",
+                linkId);
+
+        // A capability nova não torna DEBT obrigatório para a cobertura antiga.
+        var originalReport = diagnostics.report(
+                fixture.allowed().getId(),
+                fixture.owner().getId());
+        assertThat(originalReport.coverage())
+                .containsExactly(
+                        "CONTRACTS",
+                        "SERVICE_INVOICES",
+                        "REFERENTIAL_LINKS");
+        assertThat(originalReport.checks())
+                .noneMatch(check -> check.code().startsWith("DEBT_"));
+    }
+
+    @Test
     void httpRequiresBothContractAndBillingReadFamiliesAndDoesNotExposePartnerData()
             throws Exception {
         var fixture = fixture();
@@ -252,6 +344,69 @@ class ConsistencyDiagnosticsIntegrationTest {
                 billingOnly,
                 ownerPartner,
                 foreignPartner);
+    }
+
+    private DebtAgreement debt(Company company, String description) {
+        return debts.saveAndFlush(new DebtAgreement(
+                company,
+                null,
+                new DebtAgreementValues(
+                        DebtOrigin.TAX,
+                        description,
+                        DebtAmortizationSystem.SAC,
+                        new BigDecimal("100.00"),
+                        1,
+                        BigDecimal.ZERO,
+                        DebtRateInputPeriod.MONTHLY,
+                        null,
+                        LocalDate.of(2026, 2, 1))));
+    }
+
+    private UUID expenseCategory(Company company) {
+        var group = FinancialCategory.group(
+                company,
+                FinancialDirection.EXPENSE,
+                categorySequence++,
+                "Synthetic diagnostics expense");
+        group.updateGroup(
+                "Synthetic diagnostics expense",
+                CashActivity.FINANCING,
+                OperationalDreLine.DFIN,
+                null);
+        group = categories.saveAndFlush(group);
+        return categories.saveAndFlush(
+                FinancialCategory.subcategory(
+                        group,
+                        1,
+                        "Synthetic diagnostics expense child")).getId();
+    }
+
+    private UUID expenseEntry(
+            Company company,
+            UserAccount actor,
+            UUID bank,
+            UUID category) {
+        var date = LocalDate.of(2026, 2, 1);
+        var values = new FinancialEntryValues(
+                FinancialDirection.EXPENSE,
+                "Synthetic diagnostics debt payment",
+                new BigDecimal("100.00"),
+                date,
+                date,
+                YearMonth.from(date),
+                date,
+                null,
+                null,
+                bank,
+                category,
+                null,
+                null,
+                null,
+                "",
+                "SYNTHETIC",
+                "");
+        return entries.saveAndFlush(
+                new FinancialEntry(company, values, actor.getId())).getId();
     }
 
     private UserAccount user(String suffix) {
