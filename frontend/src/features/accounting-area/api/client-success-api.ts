@@ -12,8 +12,6 @@ export interface ClosingDecision {
     startOn: string | null
     endOn: string | null
     notes: string | null
-    decisionId: string | null
-    decisionObjective: string | null
     version: number
     createdAt: string
     updatedAt: string
@@ -29,6 +27,8 @@ export interface ClientSuccessAction {
     dueOn: string | null
     completedAt: string | null
     notes: string | null
+    decisionId: string | null
+    decisionObjective: string | null
     version: number
     createdAt: string
     updatedAt: string
