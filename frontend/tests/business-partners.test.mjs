@@ -168,6 +168,16 @@ test("partner import template has stable FINEMP headers and parser handles quote
   assert.equal(rows[0].stateCode, "SP")
 })
 
+test("partner import parser preserves newlines inside quoted notes", () => {
+  const csv =
+    BUSINESS_PARTNER_IMPORT_TEMPLATE +
+    'LEGAL_ENTITY;11.222.333/0001-81;Fornecedor;Fictício;SUPPLIER;;;;;;;;;;;;;;"Linha 1\nLinha 2"\r\n'
+
+  const rows = parseBusinessPartnerImportCsv(csv)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].notes, "Linha 1\nLinha 2")
+})
+
 test("partner import parser rejects a changed template header", () => {
   assert.throws(
     () => parseBusinessPartnerImportCsv("document;name\r\n123;Teste"),
@@ -228,6 +238,8 @@ test("partner import UI is manage-only, previews before apply and refreshes the 
 
   assert.match(page, /canManage[\s\S]*?Importar CSV/)
   assert.match(dialog, /previewBusinessPartnerImport/)
+  assert.match(dialog, /previewGeneration === generationRef\.current/)
+  assert.match(dialog, /result\.generation !== generationRef\.current/)
   assert.match(dialog, /preview\.invalid === 0/)
   assert.match(dialog, /preview\.ready > 0/)
   assert.match(dialog, /ALREADY_EXISTS/)
