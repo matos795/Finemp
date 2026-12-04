@@ -12,6 +12,7 @@ import { useCompanyAccess } from "../../companies/company-access-context"
 import { ApiError } from "../../../lib/api/api-client"
 import {
     getWorkingCapitalCycle,
+    getWorkingCapitalCycleEvolution,
     getWorkingCapitalSettings,
     updateWorkingCapitalSettings,
 } from "../api/reports-api"
@@ -20,9 +21,11 @@ import {
     inventoryDaysSourceLabel,
     parseInventoryDaysInput,
 } from "../lib/working-capital-settings"
+import { shiftYearMonth } from "../lib/working-capital-evolution"
 import type {
     CycleBand,
     CyclePartner,
+    WorkingCapitalCycleEvolutionPoint,
     WorkingCapitalSettings,
 } from "../types/working-capital-cycle.types"
 
@@ -65,6 +68,36 @@ function CompanyWorkingCapitalCycle() {
                 inventoryDays.trim() || undefined,
             ),
         enabled: Boolean(companyId && periodValid && inventoryValid),
+        retry: false,
+    })
+
+    const evolutionToMonth = periodValid ? to.slice(0, 7) : ""
+    const evolutionFromMonth = evolutionToMonth
+        ? shiftYearMonth(evolutionToMonth, -11)
+        : ""
+
+    const evolution = useQuery({
+        queryKey: [
+            "working-capital-cycle",
+            companyId,
+            "evolution",
+            evolutionFromMonth,
+            evolutionToMonth,
+            inventoryDays.trim().replace(",", "."),
+        ] as const,
+        queryFn: () =>
+            getWorkingCapitalCycleEvolution(
+                companyId!,
+                evolutionFromMonth,
+                evolutionToMonth,
+                inventoryDays.trim() || undefined,
+            ),
+        enabled: Boolean(
+            companyId &&
+                evolutionFromMonth &&
+                evolutionToMonth &&
+                inventoryValid,
+        ),
         retry: false,
     })
 
@@ -313,7 +346,75 @@ function CompanyWorkingCapitalCycle() {
                     </Panel>
                 </>
             ) : null}
+
+            {evolution.isError ? (
+                <QueryError
+                    error={evolution.error}
+                    messages={{
+                        400: "Não foi possível montar a janela histórica.",
+                        403: "Você não tem acesso aos dados financeiros desta empresa.",
+                    }}
+                    fallback="Não foi possível carregar a evolução do ciclo."
+                    onRetry={() => evolution.refetch()}
+                />
+            ) : null}
+
+            {evolution.isPending && evolution.fetchStatus !== "idle" ? (
+                <div className="empty">Carregando evolução de 12 meses…</div>
+            ) : null}
+
+            {evolution.data ? (
+                <CycleEvolutionTable rows={evolution.data.points} />
+            ) : null}
         </>
+    )
+}
+
+function CycleEvolutionTable({ rows }: { rows: WorkingCapitalCycleEvolutionPoint[] }) {
+    return (
+        <Panel
+            title="Evolução dos últimos 12 meses"
+            help="Cada linha usa a posição histórica no fim daquele mês. PMR, PMP, PME, ciclos e saldos vêm calculados pelo backend."
+        >
+            {rows.length ? (
+                <div className="tblwrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Mês</th>
+                                <th className="n">PMR</th>
+                                <th className="n">PMP</th>
+                                <th className="n">PME</th>
+                                <th className="n">Ciclo op.</th>
+                                <th className="n">Ciclo fin.</th>
+                                <th className="n">Receber aberto</th>
+                                <th className="n">Receber vencido</th>
+                                <th className="n">Pagar aberto</th>
+                                <th className="n">Pagar vencido</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map((row) => (
+                                <tr key={row.month}>
+                                    <td>{row.month}</td>
+                                    <td className="n">{formatDays(row.receivablesDays)}</td>
+                                    <td className="n">{formatDays(row.payablesDays)}</td>
+                                    <td className="n">{formatDays(row.inventoryDays)}</td>
+                                    <td className="n">{formatDays(row.operatingCycleDays)}</td>
+                                    <td className="n">{formatDays(row.financialCycleDays)}</td>
+                                    <td className="n">{formatExactCurrency(row.receivablesOpenAmount)}</td>
+                                    <td className="n">{formatExactCurrency(row.receivablesOverdueAmount)}</td>
+                                    <td className="n">{formatExactCurrency(row.payablesOpenAmount)}</td>
+                                    <td className="n">{formatExactCurrency(row.payablesOverdueAmount)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            ) : (
+                <div className="empty">Sem dados históricos para exibir.</div>
+            )}
+        </Panel>
     )
 }
 
