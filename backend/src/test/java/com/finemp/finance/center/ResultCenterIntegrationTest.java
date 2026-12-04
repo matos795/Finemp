@@ -155,6 +155,77 @@ class ResultCenterIntegrationTest {
         mvc.perform(post(route()+"/suggested-plan").with(user(principal(actor))).with(csrf())).andExpect(status().isConflict());
         assertThat(centers.countByCompanyId(owner.getId())).isEqualTo(7);
     }
+    @Test void importPreviewMustRespectExistingParentsFileOrderAndDuplicates() throws Exception {
+        String payload = """
+                {"rows":[
+                  {"code":"1","name":"Já existente","type":"GROUP"},
+                  {"code":"2","name":"Nova raiz","type":"GROUP"},
+                  {"code":"2.1","name":"Filho pronto","type":"ANALYTICAL"},
+                  {"code":"3.1","name":"Filho antes do pai","type":"ANALYTICAL"},
+                  {"code":"3","name":"Pai tardio","type":"GROUP"},
+                  {"code":"4","name":"Duplicado A","type":"GROUP"},
+                  {"code":"4","name":"Duplicado B","type":"GROUP"}
+                ]}
+                """;
+
+        mvc.perform(post(route()+"/import/preview")
+                        .with(user(principal(actor))).with(csrf())
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ready").value(3))
+                .andExpect(jsonPath("$.alreadyExists").value(1))
+                .andExpect(jsonPath("$.invalid").value(3))
+                .andExpect(jsonPath("$.rows[0].status").value("ALREADY_EXISTS"))
+                .andExpect(jsonPath("$.rows[1].status").value("READY"))
+                .andExpect(jsonPath("$.rows[2].status").value("READY"))
+                .andExpect(jsonPath("$.rows[3].status").value("PARENT_NOT_READY"))
+                .andExpect(jsonPath("$.rows[4].status").value("READY"))
+                .andExpect(jsonPath("$.rows[5].status").value("DUPLICATE_CODE"))
+                .andExpect(jsonPath("$.rows[6].status").value("DUPLICATE_CODE"));
+    }
+
+    @Test void importApplyCreatesHierarchySkipsExistingAndInvalidBatchRollsBack() throws Exception {
+        String valid = """
+                {"rows":[
+                  {"code":"1","name":"Não sobrescrever","type":"GROUP"},
+                  {"code":"2","name":"Nova raiz","type":"GROUP"},
+                  {"code":"2.1","name":"Novo filho","type":"ANALYTICAL"}
+                ]}
+                """;
+
+        mvc.perform(post(route()+"/import/apply")
+                        .with(user(principal(actor))).with(csrf())
+                        .contentType("application/json").content(valid))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.created").value(2))
+                .andExpect(jsonPath("$.alreadyExists").value(1));
+
+        var importedRoot = centers.findByCompanyIdAndCode(owner.getId(),"2").orElseThrow();
+        var importedChild = centers.findByCompanyIdAndCode(owner.getId(),"2.1").orElseThrow();
+        assertThat(importedChild.getParentId()).isEqualTo(importedRoot.getId());
+        assertThat(centers.findById(root).orElseThrow().getName()).isEqualTo("São Principal");
+
+        String invalid = """
+                {"rows":[
+                  {"code":"5","name":"Não deve persistir","type":"GROUP"},
+                  {"code":"6.1","name":"Sem pai","type":"ANALYTICAL"}
+                ]}
+                """;
+
+        mvc.perform(post(route()+"/import/apply")
+                        .with(user(principal(actor))).with(csrf())
+                        .contentType("application/json").content(invalid))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_RESULT_CENTER"));
+
+        assertThat(centers.findByCompanyIdAndCode(owner.getId(),"5")).isEmpty();
+
+        mvc.perform(post(route()+"/import/preview")
+                        .with(user(principal(viewer))).with(csrf())
+                        .contentType("application/json").content(valid))
+                .andExpect(status().isForbidden());
+    }
+
     @Test void concurrentChildCreationAndParentDeletionMustNeverPublishAnOrphan()throws Exception {
         var parent=centers.saveAndFlush(new ResultCenter(owner,"8",null,"Concurrent Root",true));
         var pool=Executors.newFixedThreadPool(2);var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
