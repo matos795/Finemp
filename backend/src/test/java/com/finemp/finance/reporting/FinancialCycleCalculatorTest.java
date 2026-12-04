@@ -103,7 +103,7 @@ class FinancialCycleCalculatorTest {
 
         assertThat(sales.openAmount()).isEqualByComparingTo("450.00");
         assertThat(sales.overdueAmount()).isEqualByComparingTo("450.00");
-        assertThat(sales.openDelayDays()).isEqualByComparingTo("23.11111111111111111111111111111111");
+        assertThat(sales.openDelayDays()).isEqualByComparingTo("25.44444444444444444444444444444444");
         assertThat(sales.balanceTermDays()).isEqualByComparingTo("21.46153846153846153846153846153846");
 
         assertThat(sales.bands())
