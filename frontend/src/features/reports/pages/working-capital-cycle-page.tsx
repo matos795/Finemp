@@ -20,7 +20,11 @@ import {
     inventoryDaysSourceLabel,
     parseInventoryDaysInput,
 } from "../lib/working-capital-settings"
-import type { WorkingCapitalSettings } from "../types/working-capital-cycle.types"
+import type {
+    CycleBand,
+    CyclePartner,
+    WorkingCapitalSettings,
+} from "../types/working-capital-cycle.types"
 
 const decimalPattern = /^\d+(?:[.,]\d{1,2})?$/
 
@@ -180,6 +184,21 @@ function CompanyWorkingCapitalCycle() {
                             }
                             sub="Receita diária × ciclo financeiro"
                         />
+                        <MetricCard
+                            label="Inadimplência"
+                            value={formatPercent(data.receivablesAnalytics.overduePercent)}
+                            sub={`${formatExactCurrency(data.receivablesAnalytics.overdueAmount)} vencidos · atraso médio ${formatDays(data.receivablesAnalytics.openDelayDays)}`}
+                        />
+                        <MetricCard
+                            label="Pontualidade dos clientes"
+                            value={formatPercent(data.receivablesAnalytics.onTimePercent)}
+                            sub={`juros recebidos ${formatExactCurrency(data.receivablesAnalytics.interestAmount)}`}
+                        />
+                        <MetricCard
+                            label="Pontualidade nos pagamentos"
+                            value={formatPercent(data.payablesAnalytics.onTimePercent)}
+                            sub={`juros pagos ${formatExactCurrency(data.payablesAnalytics.interestAmount)}`}
+                        />
                     </div>
 
                     <Panel
@@ -214,6 +233,51 @@ function CompanyWorkingCapitalCycle() {
                         </div>
                     </Panel>
 
+                    <Panel
+                        title="Prazos concedidos por faixa"
+                        help="Faixas calculadas sobre os títulos emitidos no período. Valores e quantidades vêm prontos do backend."
+                    >
+                        <CycleBandsTable
+                            receivables={data.receivableBands}
+                            payables={data.payableBands}
+                        />
+                    </Panel>
+
+                    <Panel
+                        title="Comportamento das baixas"
+                        help="Juros e descontos são a diferença entre o valor efetivamente baixado e o valor nominal. Antecipado significa mais de 2 dias antes do vencimento."
+                    >
+                        <div className="tblwrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Métrica</th>
+                                        <th className="n">Recebimentos</th>
+                                        <th className="n">Pagamentos</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td>Atraso médio</td><td className="n">{formatDays(data.receivablesAnalytics.averageDelayDays)}</td><td className="n">{formatDays(data.payablesAnalytics.averageDelayDays)}</td></tr>
+                                    <tr><td>À vista no período</td><td className="n">{formatExactCurrency(data.receivablesAnalytics.sightAmount)}</td><td className="n">{formatExactCurrency(data.payablesAnalytics.sightAmount)}</td></tr>
+                                    <tr><td>Antecipados</td><td className="n">{formatAdvance(data.receivablesAnalytics.anticipatedTitles, data.receivablesAnalytics.anticipatedAmount, data.receivablesAnalytics.anticipatedAverageDays)}</td><td className="n">{formatAdvance(data.payablesAnalytics.anticipatedTitles, data.payablesAnalytics.anticipatedAmount, data.payablesAnalytics.anticipatedAverageDays)}</td></tr>
+                                    <tr><td>Juros / multas</td><td className="n">{formatExactCurrency(data.receivablesAnalytics.interestAmount)}</td><td className="n">{formatExactCurrency(data.payablesAnalytics.interestAmount)}</td></tr>
+                                    <tr><td>Descontos</td><td className="n">{formatExactCurrency(data.receivablesAnalytics.discountAmount)}</td><td className="n">{formatExactCurrency(data.payablesAnalytics.discountAmount)}</td></tr>
+                                    <tr><td>Em aberto na data-base</td><td className="n">{formatExactCurrency(data.receivablesAnalytics.openAmount)}</td><td className="n">{formatExactCurrency(data.payablesAnalytics.openAmount)}</td></tr>
+                                    <tr><td>Prazo pelo saldo</td><td className="n">{formatDays(data.receivablesAnalytics.balanceTermDays)}</td><td className="n">{formatDays(data.payablesAnalytics.balanceTermDays)}</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </Panel>
+
+                    <Panel
+                        title="Prazos por parceiro"
+                        help="Top 10 por volume emitido + vencido em aberto. Parceiros sem cadastro continuam visíveis como “Sem cadastro”."
+                    >
+                        <h3>Clientes</h3>
+                        <CyclePartnersTable rows={data.receivablePartners} empty="Nenhum cliente no recorte." />
+                        <h3 style={{ marginTop: 18 }}>Fornecedores</h3>
+                        <CyclePartnersTable rows={data.payablePartners} empty="Nenhum fornecedor no recorte." />
+                    </Panel>
                     <Panel
                         title="Base do cálculo"
                         help="Esta visão não substitui o relatório completo de Capital de giro (NCG/Fleuriet), que permanece separado até suas dependências estarem implementadas."
@@ -382,6 +446,68 @@ function InventoryDaysForm({
 
 function formatDays(value: string | null) {
     return value === null ? "—" : `${formatExactDecimal(value)} dias`
+}
+
+function formatPercent(value: string | null) {
+    return value === null ? "—" : `${formatExactDecimal(value)}%`
+}
+
+function formatAdvance(titles: number, amount: string, averageDays: string | null) {
+    if (!titles) return "—"
+    return `${titles} · ${formatExactCurrency(amount)} · ${formatDays(averageDays)} antes`
+}
+
+function CycleBandsTable({
+    receivables,
+    payables,
+}: {
+    receivables: CycleBand[]
+    payables: CycleBand[]
+}) {
+    return (
+        <div className="tblwrap">
+            <table>
+                <thead><tr><th>Faixa</th><th className="n">Vendas</th><th className="n">Compras</th></tr></thead>
+                <tbody>
+                    {receivables.map((band, index) => {
+                        const payable = payables[index]
+                        return (
+                            <tr key={band.label}>
+                                <td>{band.label}</td>
+                                <td className="n">{band.titles} · {formatExactCurrency(band.amount)}</td>
+                                <td className="n">{payable ? `${payable.titles} · ${formatExactCurrency(payable.amount)}` : "—"}</td>
+                            </tr>
+                        )
+                    })}
+                </tbody>
+            </table>
+        </div>
+    )
+}
+
+function CyclePartnersTable({ rows, empty }: { rows: CyclePartner[]; empty: string }) {
+    if (!rows.length) return <div className="empty">{empty}</div>
+    return (
+        <div className="tblwrap">
+            <table>
+                <thead>
+                    <tr><th>Parceiro</th><th className="n">Volume</th><th className="n">Concedido</th><th className="n">Real</th><th className="n">Atraso</th><th className="n">Vencido aberto</th></tr>
+                </thead>
+                <tbody>
+                    {rows.map((row, index) => (
+                        <tr key={row.partnerId ?? `uncatalogued-${index}`}>
+                            <td>{row.partnerName || "Sem cadastro"}</td>
+                            <td className="n">{formatExactCurrency(row.volume)}</td>
+                            <td className="n">{formatDays(row.grantedDays)}</td>
+                            <td className="n">{formatDays(row.realDays)}</td>
+                            <td className="n">{formatDays(row.averageDelayDays)}</td>
+                            <td className="n">{formatExactCurrency(row.overdueOpen)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    )
 }
 
 function termSource(real: string | null, issued: number, settled: number) {

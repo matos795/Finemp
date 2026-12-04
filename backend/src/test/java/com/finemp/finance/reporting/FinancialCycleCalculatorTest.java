@@ -11,6 +11,7 @@ import com.finemp.finance.category.OperationalDreLine;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** #761 — núcleo puro e compartilhado de prazos do ciclo financeiro. */
@@ -75,6 +76,56 @@ class FinancialCycleCalculatorTest {
     }
 
     @Test
+    void exposesPunctualityDelayAdjustmentsBandsOpenBalanceAndPartners() {
+        var clientA = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+        var clientB = UUID.fromString("00000000-0000-0000-0000-0000000000b2");
+
+        var result = FinancialCycleCalculator.calculate(
+                LocalDate.of(2026, 3, 1),
+                LocalDate.of(2026, 3, 31),
+                List.of(
+                        itemWithPartner(INCOME, "100.00", "2026-03-01", "2026-03-31", "2026-03-31", "110.00", OPERATING, REC, clientA, "Cliente A"),
+                        itemWithPartner(INCOME, "200.00", "2026-03-01", "2026-03-11", "2026-03-21", "180.00", OPERATING, REC, clientA, "Cliente A"),
+                        itemWithPartner(INCOME, "300.00", "2026-03-01", "2026-03-30", "2026-03-25", "300.00", OPERATING, REC, clientB, "Cliente B"),
+                        itemWithPartner(INCOME, "50.00", "2026-03-10", "2026-03-10", null, null, OPERATING, REC, clientB, "Cliente B"),
+                        itemWithPartner(INCOME, "400.00", "2026-02-01", "2026-03-05", null, null, OPERATING, REC, clientA, "Cliente A")));
+
+        var sales = result.sales();
+
+        assertThat(sales.onTimePercent()).isEqualByComparingTo("0.6949152542372881355932203389830508");
+        assertThat(sales.averageDelayDays()).isEqualByComparingTo("3.050847457627118644067796610169492");
+        assertThat(sales.interestAmount()).isEqualByComparingTo("10.00");
+        assertThat(sales.discountAmount()).isEqualByComparingTo("20.00");
+        assertThat(sales.sightAmount()).isEqualByComparingTo("50.00");
+        assertThat(sales.anticipated().titles()).isEqualTo(1);
+        assertThat(sales.anticipated().amount()).isEqualByComparingTo("300.00");
+        assertThat(sales.anticipated().averageDays()).isEqualByComparingTo("5");
+
+        assertThat(sales.openAmount()).isEqualByComparingTo("450.00");
+        assertThat(sales.overdueAmount()).isEqualByComparingTo("450.00");
+        assertThat(sales.openDelayDays()).isEqualByComparingTo("25.44444444444444444444444444444444");
+        assertThat(sales.balanceTermDays()).isEqualByComparingTo("21.46153846153846153846153846153846");
+
+        assertThat(sales.bands())
+                .extracting(FinancialCycleCalculator.Band::label, FinancialCycleCalculator.Band::titles)
+                .containsExactly(
+                        tuple("À vista", 1L),
+                        tuple("1 a 30", 3L),
+                        tuple("31 a 60", 0L),
+                        tuple("61 a 90", 0L),
+                        tuple("Acima de 90", 0L));
+        assertThat(sales.bands().get(0).amount()).isEqualByComparingTo("50.00");
+        assertThat(sales.bands().get(1).amount()).isEqualByComparingTo("600.00");
+
+        assertThat(sales.partners()).hasSize(2);
+        assertThat(sales.partners().get(0).partnerId()).isEqualTo(clientA);
+        assertThat(sales.partners().get(0).partnerName()).isEqualTo("Cliente A");
+        assertThat(sales.partners().get(0).volume()).isEqualByComparingTo("300.00");
+        assertThat(sales.partners().get(0).overdueOpen()).isEqualByComparingTo("400.00");
+        assertThat(sales.partners().get(1).partnerId()).isEqualTo(clientB);
+    }
+
+    @Test
     void zeroWeightProducesNullTermsAndInvalidWindowIsRejected() {
         var result = FinancialCycleCalculator.calculate(
                 LocalDate.of(2026, 3, 1),
@@ -91,6 +142,30 @@ class FinancialCycleCalculatorTest {
                 LocalDate.of(2026, 3, 31),
                 List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static FinancialCycleCalculator.Item itemWithPartner(
+            FinancialDirection direction,
+            String nominal,
+            String document,
+            String due,
+            String paid,
+            String actual,
+            CashActivity activity,
+            OperationalDreLine dre,
+            UUID partnerId,
+            String partnerName) {
+        return new FinancialCycleCalculator.Item(
+                direction,
+                new BigDecimal(nominal),
+                LocalDate.parse(document),
+                LocalDate.parse(due),
+                paid == null ? null : LocalDate.parse(paid),
+                actual == null ? null : new BigDecimal(actual),
+                activity,
+                dre,
+                partnerId,
+                partnerName);
     }
 
     private static FinancialCycleCalculator.Item item(

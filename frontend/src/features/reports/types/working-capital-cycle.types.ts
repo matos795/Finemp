@@ -1,5 +1,37 @@
 export type InventoryDaysSource = "REQUEST" | "SETTINGS" | "NONE"
 
+export interface CycleSideAnalytics {
+    averageDelayDays: string | null
+    onTimePercent: string | null
+    interestAmount: string
+    discountAmount: string
+    sightAmount: string
+    anticipatedTitles: number
+    anticipatedAmount: string
+    anticipatedAverageDays: string | null
+    openAmount: string
+    overdueAmount: string
+    overduePercent: string | null
+    openDelayDays: string | null
+    balanceTermDays: string | null
+}
+
+export interface CycleBand {
+    label: string
+    titles: number
+    amount: string
+}
+
+export interface CyclePartner {
+    partnerId: string | null
+    partnerName: string | null
+    volume: string
+    grantedDays: string | null
+    realDays: string | null
+    averageDelayDays: string | null
+    overdueOpen: string
+}
+
 export interface WorkingCapitalCycleReport {
     from: string
     to: string
@@ -22,6 +54,12 @@ export interface WorkingCapitalCycleReport {
     dailyRevenue: string
     dailyPurchases: string
     cycleWorkingCapital: string | null
+    receivablesAnalytics: CycleSideAnalytics
+    payablesAnalytics: CycleSideAnalytics
+    receivableBands: CycleBand[]
+    payableBands: CycleBand[]
+    receivablePartners: CyclePartner[]
+    payablePartners: CyclePartner[]
 }
 
 /** #697 — configuração da empresa (PME e estoque informado). Nulo = não configurado. */
