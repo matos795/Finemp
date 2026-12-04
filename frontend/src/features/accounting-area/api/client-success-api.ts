@@ -17,6 +17,15 @@ export interface ClientSuccessAction {
     updatedAt: string
 }
 
+export interface ClientSuccessResponsibleSummary {
+    responsible: string
+    open: number
+    inProgress: number
+    done: number
+    canceled: number
+    total: number
+}
+
 export interface ClientSuccessActionPage {
     items: ClientSuccessAction[]
     page: number
@@ -27,6 +36,12 @@ export interface ClientSuccessActionPage {
 
 function json(method: string, body: unknown): RequestInit {
     return { method, body: JSON.stringify(body) }
+}
+
+export function getClientSuccessResponsibleSummary(companyId: string) {
+    return apiRequest<ClientSuccessResponsibleSummary[]>(
+        `/api/companies/${companyId}/client-success/actions/summary`,
+    )
 }
 
 export function listClientSuccessActions(
