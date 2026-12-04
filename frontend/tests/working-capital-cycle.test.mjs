@@ -42,7 +42,12 @@ test("Ciclo financeiro is published with existing financial permissions", () => 
   assert.match(page, /payablesGrantedDays/)
   assert.match(page, /payablesRealDays/)
   assert.match(page, /dailyPurchases/)
+  assert.match(page, /receivablesAnalytics\.overduePercent/)
+  assert.match(page, /receivablesAnalytics\.onTimePercent/)
+  assert.match(page, /receivableBands/)
+  assert.match(page, /receivablePartners/)
   assert.doesNotMatch(page, /receivablesDays\s*[+\-*/]|payablesDays\s*[+\-*/]/)
+  assert.doesNotMatch(page, /overdueAmount\s*\/|onTimePercent\s*[*/]/)
   assert.doesNotMatch(page, /Number\(.*receivables|parseFloat/)
 })
 
@@ -71,6 +76,40 @@ test("cycle API sends PME only when explicitly informed", async () => {
       dailyRevenue: "0.00",
       dailyPurchases: "0.00",
       cycleWorkingCapital: null,
+      receivablesAnalytics: {
+        averageDelayDays: null,
+        onTimePercent: null,
+        interestAmount: "0.00",
+        discountAmount: "0.00",
+        sightAmount: "0.00",
+        anticipatedTitles: 0,
+        anticipatedAmount: "0.00",
+        anticipatedAverageDays: null,
+        openAmount: "0.00",
+        overdueAmount: "0.00",
+        overduePercent: null,
+        openDelayDays: null,
+        balanceTermDays: null,
+      },
+      payablesAnalytics: {
+        averageDelayDays: null,
+        onTimePercent: null,
+        interestAmount: "0.00",
+        discountAmount: "0.00",
+        sightAmount: "0.00",
+        anticipatedTitles: 0,
+        anticipatedAmount: "0.00",
+        anticipatedAverageDays: null,
+        openAmount: "0.00",
+        overdueAmount: "0.00",
+        overduePercent: null,
+        openDelayDays: null,
+        balanceTermDays: null,
+      },
+      receivableBands: [],
+      payableBands: [],
+      receivablePartners: [],
+      payablePartners: [],
     })
   }
 
