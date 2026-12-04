@@ -16,6 +16,7 @@ export type CompanyPermission =
     | "DASHBOARD_VIEW"
     | "DRE_VIEW"
     | "BALANCE_SHEET_VIEW"
+    | "BALANCE_SHEET_MANAGE"
     | "CASH_FLOW_VIEW"
     | "INDICATORS_VIEW"
     | "ACCOUNT_CLASSIFICATION_MANAGE"
