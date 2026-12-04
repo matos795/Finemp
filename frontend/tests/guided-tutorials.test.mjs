@@ -165,6 +165,7 @@ test("the overlay is keyboard friendly and closes predictably", () => {
 
 test("catalog keeps the text tutorials and offers only allowed guided starts", () => {
   assert.deepEqual(tutorialCatalog.map((item) => item.title), [
+    "Migrar cadastros iniciais",
     "Preparar uma empresa para o primeiro lançamento",
     "Registrar pagamento ou recebimento",
     "Estornar uma baixa",
