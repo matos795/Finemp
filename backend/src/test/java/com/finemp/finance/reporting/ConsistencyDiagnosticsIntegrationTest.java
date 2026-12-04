@@ -250,8 +250,7 @@ class ConsistencyDiagnosticsIntegrationTest {
     }
 
     @Test
-    void httpRequiresBothContractAndBillingReadFamiliesAndDoesNotExposePartnerData()
-            throws Exception {
+    void httpExecutesOnlyTheCapabilityFamiliesTheActorCanRead() throws Exception {
         var fixture = fixture();
 
         mvc.perform(get(
@@ -264,26 +263,30 @@ class ConsistencyDiagnosticsIntegrationTest {
                         containsString("no-store")))
                 .andExpect(jsonPath("$.partial").value(true))
                 .andExpect(jsonPath("$.issueCount").value(0))
-                .andExpect(jsonPath("$.coverage.length()").value(3))
+                .andExpect(jsonPath("$.coverage").value(
+                        contains("CONTRACTS", "SERVICE_INVOICES", "REFERENTIAL_LINKS")))
                 .andExpect(content().string(not(containsString(
                         fixture.ownerPartner().getProfile().name()))))
                 .andExpect(content().string(not(containsString(
                         fixture.ownerPartner().getProfile().document()))));
 
-        for (var denied : List.of(
-                fixture.contractOnly(),
-                fixture.billingOnly())) {
-            mvc.perform(get(
-                            "/api/companies/{companyId}/financial-reports/diagnostics",
-                            fixture.owner().getId())
-                            .with(authentication(auth(denied))))
-                    .andExpect(status().isForbidden())
-                    .andExpect(header().string(
-                            "Cache-Control",
-                            containsString("no-store")))
-                    .andExpect(jsonPath("$.code")
-                            .value("CONSISTENCY_DIAGNOSTICS_ACCESS_DENIED"));
-        }
+        mvc.perform(get(
+                        "/api/companies/{companyId}/financial-reports/diagnostics",
+                        fixture.owner().getId())
+                        .with(authentication(auth(fixture.contractOnly()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.coverage").value(contains("CONTRACTS")))
+                .andExpect(jsonPath("$.checks.length()").value(1))
+                .andExpect(jsonPath("$.checks[0].code").value("CONTRACT_PARTNER_COMPANY"));
+
+        mvc.perform(get(
+                        "/api/companies/{companyId}/financial-reports/diagnostics",
+                        fixture.owner().getId())
+                        .with(authentication(auth(fixture.billingOnly()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.coverage").value(contains("SERVICE_INVOICES")))
+                .andExpect(jsonPath("$.checks.length()").value(1))
+                .andExpect(jsonPath("$.checks[0].code").value("SERVICE_INVOICE_PARTNER_COMPANY"));
 
         mvc.perform(get(
                         "/api/companies/{companyId}/financial-reports/diagnostics",
@@ -292,6 +295,68 @@ class ConsistencyDiagnosticsIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code")
                         .value("CONSISTENCY_DIAGNOSTICS_ACCESS_DENIED"));
+    }
+
+    @Test
+    void inventoryOnlyCoverageDetectsNegativeStockWithoutRequiringContractsOrBilling() {
+        var owner = companies.saveAndFlush(
+                new Company("Synthetic inventory diagnostics", "73737373000173"));
+        var inventoryReader = user("inventory-reader");
+        grant(
+                inventoryReader,
+                owner,
+                Set.of(CompanyPermission.INVENTORY_VIEW));
+
+        UUID negative = inventoryProduct(owner, "Negative");
+        inventoryAdjustment(owner, negative, "2026-01-01", "INBOUND", "1.000", "10.0000");
+        inventoryAdjustment(owner, negative, "2026-01-02", "OUTBOUND", "-2.000", null);
+
+        UUID zero = inventoryProduct(owner, "Zero");
+        inventoryAdjustment(owner, zero, "2026-01-01", "INBOUND", "1.000", "10.0000");
+        inventoryAdjustment(owner, zero, "2026-01-02", "OUTBOUND", "-1.000", null);
+
+        var report = diagnostics.report(inventoryReader.getId(), owner.getId());
+
+        assertThat(report.coverage()).containsExactly("INVENTORY_MANUAL_ADJUSTMENTS");
+        assertThat(report.issueCount()).isEqualTo(1);
+        assertCheck(report, "INVENTORY_NEGATIVE_STOCK", negative);
+    }
+
+    private UUID inventoryProduct(Company company, String description) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO inventory_products (
+                    id, company_id, sku, description, unit, sale_price,
+                    minimum_quantity, active, version, created_at, updated_at
+                ) VALUES (?, ?, NULL, ?, 'UN', 0.00, 0.000, TRUE, 0, now(), now())
+                """,
+                id,
+                company.getId(),
+                description);
+        return id;
+    }
+
+    private void inventoryAdjustment(
+            Company company,
+            UUID productId,
+            String date,
+            String type,
+            String quantity,
+            String unitCost) {
+        jdbc.update("""
+                INSERT INTO inventory_adjustments (
+                    id, company_id, product_id, adjustment_date, type,
+                    quantity_delta, unit_cost, reason, version, created_at, updated_at
+                ) VALUES (?, ?, ?, ?::date, ?, ?::numeric, ?::numeric,
+                          'Synthetic diagnostics inventory', 0, now(), now())
+                """,
+                UUID.randomUUID(),
+                company.getId(),
+                productId,
+                date,
+                type,
+                quantity,
+                unitCost);
     }
 
     private Fixture fixture() {

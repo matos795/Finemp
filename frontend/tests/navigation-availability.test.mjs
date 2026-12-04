@@ -442,12 +442,12 @@ test("firm members are routed from the sidebar into the Accounting Area without 
 test("Estoque publishes Produtos e saldos and Movimentações (kardex) only for inventory permissions", () => {
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("INVENTORY_VIEW"), none)),
-    ["est:estProd,estMov", "cad:empresas,cadEmp", "ajuda:faq,tutor", "dem:impexp"],
+    ["rel:consist", "est:estProd,estMov", "cad:empresas,cadEmp", "ajuda:faq,tutor", "dem:impexp"],
   )
 
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("INVENTORY_MANAGE"), none)),
-    ["est:estProd,estMov", "cad:empresas,cadEmp", "ajuda:faq,tutor", "dem:impexp"],
+    ["rel:consist", "est:estProd,estMov", "cad:empresas,cadEmp", "ajuda:faq,tutor", "dem:impexp"],
   )
 
   assert.equal(

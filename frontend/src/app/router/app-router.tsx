@@ -617,14 +617,20 @@ export function AppRouter() {
                     <Route
                         path="/reports/consistency"
                         element={
-                            <RequirePermissionGroups
-                                groups={[
-                                    ["CONTRACT_VIEW", "CONTRACT_MANAGE"],
-                                    ["BILLING_VIEW", "BILLING_MANAGE"],
+                            <RequirePermission
+                                permission={[
+                                    "CONTRACT_VIEW",
+                                    "CONTRACT_MANAGE",
+                                    "BILLING_VIEW",
+                                    "BILLING_MANAGE",
+                                    "DEBT_VIEW",
+                                    "DEBT_MANAGE",
+                                    "INVENTORY_VIEW",
+                                    "INVENTORY_MANAGE",
                                 ]}
                             >
                                 <ConsistencyDiagnosticsPage />
-                            </RequirePermissionGroups>
+                            </RequirePermission>
                         }
                     />
 

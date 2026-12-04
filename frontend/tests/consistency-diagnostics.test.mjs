@@ -2,47 +2,46 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
-test("consistency diagnostics is a real permission-group guarded route", () => {
-  const navigation = readFileSync(
-    new URL("../src/components/layout/navigation.ts", import.meta.url),
-    "utf8",
-  )
-  const router = readFileSync(
-    new URL("../src/app/router/app-router.tsx", import.meta.url),
-    "utf8",
-  )
+const navigation = readFileSync(
+  new URL("../src/components/layout/navigation.ts", import.meta.url),
+  "utf8",
+)
+const router = readFileSync(
+  new URL("../src/app/router/app-router.tsx", import.meta.url),
+  "utf8",
+)
+const api = readFileSync(
+  new URL("../src/features/reports/api/reports-api.ts", import.meta.url),
+  "utf8",
+)
+const page = readFileSync(
+  new URL("../src/features/reports/pages/consistency-diagnostics-page.tsx", import.meta.url),
+  "utf8",
+)
 
+test("consistency route is available by any supported diagnostic capability", () => {
   assert.match(
     navigation,
-    /id: "consist"[\s\S]*?path: "\/reports\/consistency"[\s\S]*?CONTRACT_VIEW[\s\S]*?CONTRACT_MANAGE[\s\S]*?BILLING_VIEW[\s\S]*?BILLING_MANAGE/,
+    /id: "consist"[\s\S]*?path: "\/reports\/consistency"[\s\S]*?CONTRACT_VIEW[\s\S]*?BILLING_VIEW[\s\S]*?DEBT_VIEW[\s\S]*?INVENTORY_VIEW/,
   )
   assert.match(router, /path="\/reports\/consistency"/)
   assert.match(
     router,
-    /path="\/reports\/consistency"[\s\S]*?<RequirePermissionGroups[\s\S]*?CONTRACT_VIEW[\s\S]*?BILLING_VIEW/,
+    /path="\/reports\/consistency"[\s\S]*?<RequirePermission[\s\S]*?CONTRACT_VIEW[\s\S]*?BILLING_VIEW[\s\S]*?DEBT_VIEW[\s\S]*?INVENTORY_VIEW/,
   )
 })
 
-test("consistency diagnostics reads the backend and keeps partial coverage explicit", () => {
-  const api = readFileSync(
-    new URL("../src/features/reports/api/reports-api.ts", import.meta.url),
-    "utf8",
-  )
-  const page = readFileSync(
-    new URL("../src/features/reports/pages/consistency-diagnostics-page.tsx", import.meta.url),
-    "utf8",
-  )
-
-  assert.match(
-    api,
-    /getConsistencyDiagnostics[\s\S]*?\/diagnostics/,
-  )
+test("consistency diagnostics reads backend coverage and names inventory when executed", () => {
+  assert.match(api, /getConsistencyDiagnostics[\s\S]*?\/diagnostics/)
   assert.match(api, /cache: "no-store"/)
 
   assert.match(page, /Cobertura parcial/)
   assert.match(page, /data\.coverage\.map\(coverageLabel\)/)
   assert.match(page, /DEBT_INSTALLMENT_LINKS/)
   assert.match(page, /Vínculos das parcelas de dívidas/)
+  assert.match(page, /INVENTORY_MANUAL_ADJUSTMENTS/)
+  assert.match(page, /Estoque — ajustes manuais/)
+  assert.match(page, /somente as verificações que seu[\s\S]*acesso permitiu executar/)
   assert.match(page, /não altera nem corrige dados automaticamente/)
   assert.match(page, /occurrenceCount/)
   assert.match(page, /occurrenceIds/)
@@ -50,13 +49,9 @@ test("consistency diagnostics reads the backend and keeps partial coverage expli
   assert.doesNotMatch(page, /BigInt|BigNumber|parseFloat|Number\(/)
 })
 
-test("consistency page names the domains that are deliberately still outside coverage", () => {
-  const page = readFileSync(
-    new URL("../src/features/reports/pages/consistency-diagnostics-page.tsx", import.meta.url),
-    "utf8",
-  )
-
-  for (const label of ["NCG", "Balanço", "Estoque", "Bens"]) {
+test("consistency page keeps unsupported domains outside coverage without claiming inventory is absent", () => {
+  for (const label of ["NCG", "Balanço", "Bens"]) {
     assert.ok(page.includes(label), label)
   }
+  assert.doesNotMatch(page, /NCG, Balanço, Estoque, Bens/)
 })

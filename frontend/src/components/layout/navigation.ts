@@ -225,9 +225,15 @@ export const navigationModules: NavigationModule[] = [
                 id: "consist",
                 label: "Verificação de consistência",
                 path: "/reports/consistency",
-                permissionGroups: [
-                    ["CONTRACT_VIEW", "CONTRACT_MANAGE"],
-                    ["BILLING_VIEW", "BILLING_MANAGE"],
+                permissions: [
+                    "CONTRACT_VIEW",
+                    "CONTRACT_MANAGE",
+                    "BILLING_VIEW",
+                    "BILLING_MANAGE",
+                    "DEBT_VIEW",
+                    "DEBT_MANAGE",
+                    "INVENTORY_VIEW",
+                    "INVENTORY_MANAGE",
                 ],
             },
             {
