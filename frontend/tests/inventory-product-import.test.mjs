@@ -48,6 +48,23 @@ test("inventory product CSV preserves exact decimal strings", () => {
   }])
 })
 
+test("inventory import rejects quotes embedded in unquoted identifiers", () => {
+  assert.throws(
+    () => parseInventoryProductImportCsv(
+      INVENTORY_PRODUCT_IMPORT_TEMPLATE +
+      'AB"CD";Produto;UN;10.00;0;;;;;\r\n',
+    ),
+    /aspas no meio/,
+  )
+  assert.throws(
+    () => parseInventoryProductImportCsv(
+      INVENTORY_PRODUCT_IMPORT_TEMPLATE +
+      '"SKU-1"x;Produto;UN;10.00;0;;;;;\r\n',
+    ),
+    /conteúdo após aspas/,
+  )
+})
+
 test("inventory import rejects a changed header and malformed rows", () => {
   assert.throws(
     () => parseInventoryProductImportCsv("sku;description\r\nA;B\r\n"),
@@ -71,6 +88,7 @@ test("inventory import UI delegates preview and apply to the backend", () => {
   assert.match(dialog, /generationRef/)
   assert.match(dialog, /preview\.invalid === 0/)
   assert.match(dialog, /preview\.ready > 0/)
+  assert.match(dialog, /disabled=\{applyMutation\.isPending\}[\s\S]*?Cancelar/)
   assert.match(dialog, /inventoryAdjustmentInvalidationKeys\(companyId\)/)
   assert.doesNotMatch(dialog, /Number\(|parseFloat\(|parseInt\(/)
 
