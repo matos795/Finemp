@@ -48,6 +48,9 @@ test("managerial balance API sends the explicit date-base and no-store", async (
       receivableCount: 0,
       otherCurrentAssets: "0.00",
       currentAssets: "0.00",
+      assetBookValue: "0.00",
+      assetCount: 0,
+      otherNonCurrentAssets: "0.00",
       nonCurrentAssets: "0.00",
       totalAssets: "0.00",
       payables: "0.00",
@@ -80,6 +83,10 @@ test("balance page presents server totals and coverage without recomputing them"
   )
 
   assert.match(source, /report\.totalAssets/)
+  assert.match(source, /report\.assetBookValue/)
+  assert.match(source, /report\.assetCount/)
+  assert.match(source, /report\.otherNonCurrentAssets/)
+  assert.match(source, /Bens cadastrados/)
   assert.match(source, /report\.totalLiabilities/)
   assert.match(source, /report\.equity/)
   assert.match(source, /report\.coveredSources/)
