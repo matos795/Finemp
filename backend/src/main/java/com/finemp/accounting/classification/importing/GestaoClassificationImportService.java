@@ -258,7 +258,7 @@ public class GestaoClassificationImportService {
         }
 
         Map<Triple, DreClassification> catalogByTriple = new HashMap<>();
-        for (var classification : catalog.findAll()) {
+        for (var classification : locking ? catalog.findAllForUpdate() : catalog.findAll()) {
             catalogByTriple.put(Triple.from(classification), classification);
         }
 
