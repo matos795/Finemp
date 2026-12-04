@@ -17,16 +17,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class ClientSuccessActionService {
 
     private final ClientSuccessActionRepository actions;
+    private final ClosingDecisionRepository decisions;
     private final CompanyRepository companies;
     private final ClientSuccessAuthorization authorization;
     private final Clock clock;
 
     public ClientSuccessActionService(
             ClientSuccessActionRepository actions,
+            ClosingDecisionRepository decisions,
             CompanyRepository companies,
             ClientSuccessAuthorization authorization,
             Clock clock) {
         this.actions = actions;
+        this.decisions = decisions;
         this.companies = companies;
         this.authorization = authorization;
         this.clock = clock;
@@ -95,6 +98,7 @@ public class ClientSuccessActionService {
                 request.dueOn(),
                 request.notes(),
                 clock.instant());
+        action.linkDecision(decision(companyId, request.decisionId()));
 
         return ClientSuccessActionResponse.from(actions.saveAndFlush(action));
     }
@@ -120,6 +124,7 @@ public class ClientSuccessActionService {
                 request.dueOn(),
                 request.notes(),
                 clock.instant());
+        action.linkDecision(decision(companyId, request.decisionId()));
 
         actions.flush();
         return ClientSuccessActionResponse.from(action);
@@ -139,6 +144,12 @@ public class ClientSuccessActionService {
 
         actions.delete(action);
         actions.flush();
+    }
+
+    private ClosingDecision decision(UUID companyId, UUID decisionId) {
+        if (decisionId == null) return null;
+        return decisions.findByIdAndCompanyId(decisionId, companyId)
+                .orElseThrow(() -> new SaasResourceNotFoundException("Decisão de fechamento"));
     }
 
     private ClientSuccessAction locked(UUID companyId, UUID actionId) {
