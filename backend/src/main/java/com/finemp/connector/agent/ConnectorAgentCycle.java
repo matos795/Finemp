@@ -52,7 +52,7 @@ public final class ConnectorAgentCycle implements AutoCloseable {
         if(readBudget==null || readBudget.compareTo(Duration.ofMillis(1))<0 || readBudget.compareTo(Duration.ofMinutes(10))>0)
             throw new ConnectorClientException(ConnectorClientException.Kind.CONFIGURATION);
         readNanos=readBudget.toNanos();
-        reads=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new SynchronousQueue<>(),threads("finemp-connector-read"));
+        reads=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(1),threads("finemp-connector-read"));
         var scheduler=new ScheduledThreadPoolExecutor(1,threads("finemp-connector-heartbeat"));
         scheduler.setRemoveOnCancelPolicy(true);heartbeats=scheduler;
     }
