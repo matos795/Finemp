@@ -200,6 +200,12 @@ export const navigationModules: NavigationModule[] = [
                 ],
             },
             { id: "bal", label: "Balanço patrimonial" },
+            {
+                id: "balCompl",
+                label: "Complementos patrimoniais",
+                path: "/reports/balance/adjustments",
+                permissions: ["BALANCE_SHEET_VIEW", "FINANCIAL_ENTRY_MANAGE"],
+            },
             { id: "indServ", label: "Indicadores de serviços" },
             {
                 id: "consist",
