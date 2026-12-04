@@ -75,3 +75,25 @@ export interface WorkingCapitalSettingsUpdate {
     informedInventoryAmount: string | null
     expectedVersion: number | null
 }
+
+
+export interface WorkingCapitalCycleEvolutionPoint {
+    month: string
+    asOf: string
+    receivablesDays: string | null
+    payablesDays: string | null
+    inventoryDays: string | null
+    operatingCycleDays: string | null
+    financialCycleDays: string | null
+    receivablesOpenAmount: string
+    receivablesOverdueAmount: string
+    payablesOpenAmount: string
+    payablesOverdueAmount: string
+    inventoryDaysSource: InventoryDaysSource
+}
+
+export interface WorkingCapitalCycleEvolutionReport {
+    fromMonth: string
+    toMonth: string
+    points: WorkingCapitalCycleEvolutionPoint[]
+}

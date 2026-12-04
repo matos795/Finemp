@@ -1,7 +1,8 @@
 import { test, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { getWorkingCapitalCycle } from "../src/features/reports/api/reports-api.ts"
+import { getWorkingCapitalCycle, getWorkingCapitalCycleEvolution } from "../src/features/reports/api/reports-api.ts"
+import { shiftYearMonth } from "../src/features/reports/lib/working-capital-evolution.ts"
 import {
   findNavigationByPath,
   navigationModules,
@@ -46,6 +47,10 @@ test("Ciclo financeiro is published with existing financial permissions", () => 
   assert.match(page, /receivablesAnalytics\.onTimePercent/)
   assert.match(page, /receivableBands/)
   assert.match(page, /receivablePartners/)
+  assert.match(page, /getWorkingCapitalCycleEvolution/)
+  assert.match(page, /Evolução dos últimos 12 meses/)
+  assert.match(page, /receivablesOpenAmount/)
+  assert.match(page, /payablesOverdueAmount/)
   assert.doesNotMatch(page, /receivablesDays\s*[+\-*/]|payablesDays\s*[+\-*/]/)
   assert.doesNotMatch(page, /overdueAmount\s*\/|onTimePercent\s*[*/]/)
   assert.doesNotMatch(page, /Number\(.*receivables|parseFloat/)
@@ -124,4 +129,49 @@ test("cycle API sends PME only when explicitly informed", async () => {
     calls[1].path,
     "/api/companies/company-1/financial-reports/working-capital-cycle?from=2026-11-01&to=2026-11-30&inventoryDays=7.50",
   )
+})
+
+
+test("cycle evolution month window handles year rollover without financial parsing", () => {
+  assert.equal(shiftYearMonth("2026-01", -11), "2025-02")
+  assert.equal(shiftYearMonth("2026-12", -11), "2026-01")
+  assert.equal(shiftYearMonth("2026-01", 1), "2026-02")
+})
+
+test("cycle evolution API sends 12-month window and normalizes PME", async () => {
+  const calls = []
+  globalThis.fetch = async (path, options) => {
+    calls.push({ path: String(path), options })
+    return Response.json({
+      fromMonth: "2025-12",
+      toMonth: "2026-11",
+      points: [],
+    })
+  }
+
+  await getWorkingCapitalCycleEvolution(
+    "company-1",
+    "2025-12",
+    "2026-11",
+    "7,50",
+  )
+
+  assert.equal(
+    calls[0].path,
+    "/api/companies/company-1/financial-reports/working-capital-cycle/evolution?fromMonth=2025-12&toMonth=2026-11&inventoryDays=7.50",
+  )
+  assert.equal(calls[0].options.cache, "no-store")
+})
+
+test("cycle evolution UI only formats backend values", () => {
+  const page = readFileSync(
+    new URL("../src/features/reports/pages/working-capital-cycle-page.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(page, /formatDays\(row\.receivablesDays\)/)
+  assert.match(page, /formatDays\(row\.financialCycleDays\)/)
+  assert.match(page, /formatExactCurrency\(row\.receivablesOpenAmount\)/)
+  assert.match(page, /formatExactCurrency\(row\.payablesOverdueAmount\)/)
+  assert.doesNotMatch(page, /Number\(row\.|parseFloat\(row\.|parseInt\(row\./)
 })

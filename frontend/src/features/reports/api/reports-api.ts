@@ -14,6 +14,7 @@ import type { ConsistencyDiagnosticsReport } from "../types/consistency-diagnost
 import type { ReceivedPaymentsBasis, ReceivedPaymentsByMethodReport } from "../types/received-payments.types.ts"
 import type {
     WorkingCapitalCycleReport,
+    WorkingCapitalCycleEvolutionReport,
     WorkingCapitalSettings,
     WorkingCapitalSettingsUpdate,
 } from "../types/working-capital-cycle.types.ts"
@@ -284,6 +285,25 @@ export async function getWorkingCapitalCycle(
 
     return apiRequest<WorkingCapitalCycleReport>(
         `${reportsPath(companyId)}/working-capital-cycle?${params}`,
+        { cache: "no-store" },
+    )
+}
+
+
+/** Evolução mensal do Ciclo, sempre calculada no backend por competência. */
+export async function getWorkingCapitalCycleEvolution(
+    companyId: string,
+    fromMonth: string,
+    toMonth: string,
+    inventoryDays?: string,
+): Promise<WorkingCapitalCycleEvolutionReport> {
+    const params = new URLSearchParams({ fromMonth, toMonth })
+    if (inventoryDays?.trim()) {
+        params.set("inventoryDays", inventoryDays.trim().replace(",", "."))
+    }
+
+    return apiRequest<WorkingCapitalCycleEvolutionReport>(
+        `${reportsPath(companyId)}/working-capital-cycle/evolution?${params}`,
         { cache: "no-store" },
     )
 }
