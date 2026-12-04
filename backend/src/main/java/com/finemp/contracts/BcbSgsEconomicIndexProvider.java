@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpTimeoutException;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -102,6 +103,11 @@ public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider 
             if (cause instanceof ResponseTooLargeException) {
                 throw new BcbSgsEconomicIndexProviderException(
                         "Resposta BCB/SGS excede o limite de tamanho.",
+                        cause);
+            }
+            if (cause instanceof HttpTimeoutException) {
+                throw new BcbSgsEconomicIndexProviderException(
+                        "BCB/SGS excedeu o tempo limite da consulta.",
                         cause);
             }
             throw new BcbSgsEconomicIndexProviderException(
