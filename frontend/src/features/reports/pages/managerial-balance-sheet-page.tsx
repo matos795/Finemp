@@ -202,9 +202,14 @@ function BalanceContent({
                     total={report.nonCurrentAssets}
                     rows={[
                         [
-                            "Bens e direitos",
-                            report.nonCurrentAssets,
-                            "Somente complementos manuais nesta cobertura",
+                            "Bens cadastrados",
+                            report.assetBookValue,
+                            String(report.assetCount) + " bem(ns) na data-base",
+                        ],
+                        [
+                            "Outros bens e direitos",
+                            report.otherNonCurrentAssets,
+                            "Complementos manuais vigentes",
                         ],
                     ]}
                 />
