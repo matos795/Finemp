@@ -46,6 +46,11 @@ test("import center does not implement a generic file uploader", () => {
 
 test("import center respects capability permissions before enabling links", () => {
   assert.match(page, /hasPermission\(permission\)/)
+  assert.match(page, /canEnterAccountingArea\(organizationAccess\.data\)/)
+  assert.match(page, /selectionForCompany\(/)
+  assert.match(page, /accountingSelection !== null/)
+  assert.match(page, /\?companyId=/)
+  assert.match(page, /Sem acesso contábil a esta empresa/)
   assert.match(page, /disabled={!canOpen}/)
   assert.match(page, /BUSINESS_PARTNER_MANAGE/)
   assert.match(page, /ACCOUNTING_IMPORT_MANAGE/)
