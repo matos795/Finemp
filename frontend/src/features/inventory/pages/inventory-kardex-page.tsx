@@ -15,6 +15,7 @@ import {
     formatKardexQuantity,
     inventoryKardexQueryKey,
     kardexAdjustmentTypeLabel,
+    kardexPlaceholder,
 } from "../lib/inventory-kardex"
 import type { InventoryKardexFilters } from "../types/inventory-kardex.types"
 
@@ -59,7 +60,7 @@ function InventoryKardexCompanyPage() {
         queryKey: inventoryKardexQueryKey(companyId ?? "", filters, page),
         queryFn: ({ signal }) => listInventoryKardex(companyId!, filters, page, signal),
         enabled: Boolean(companyId),
-        placeholderData: (previous) => previous,
+        placeholderData: (previous, previousQuery) => kardexPlaceholder(filters, previous, previousQuery),
         retry: false,
     })
 

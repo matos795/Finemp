@@ -1,6 +1,6 @@
 import { formatPreciseDecimal } from "../../../lib/formatters/decimal.ts"
 import type { InventoryAdjustmentType } from "../types/inventory-adjustment.types.ts"
-import type { InventoryKardexFilters } from "../types/inventory-kardex.types.ts"
+import type { InventoryKardexFilters, InventoryKardexPage } from "../types/inventory-kardex.types.ts"
 
 /** Texto obrigatório enquanto o Kardex for parcial (#751). */
 export const KARDEX_COVERAGE_NOTICE =
@@ -50,4 +50,25 @@ export function inventoryKardexQueryKey(
     page: number,
 ) {
     return ["inventory-adjustments", companyId, "kardex", filters, page] as const
+}
+
+/**
+ * Mantém a página anterior visível apenas ao paginar com os mesmos filtros.
+ * Trocar produto, período ou origem não pode exibir saldo/resumo de outro
+ * recorte rotulado com o produto novo enquanto a consulta carrega.
+ */
+export function kardexPlaceholder(
+    filters: InventoryKardexFilters,
+    previous: InventoryKardexPage | undefined,
+    previousQuery: { queryKey: readonly unknown[] } | undefined,
+): InventoryKardexPage | undefined {
+    if (!previous || !previousQuery) return undefined
+    const previousFilters = previousQuery.queryKey[3] as InventoryKardexFilters | undefined
+    if (!previousFilters) return undefined
+    const same =
+        previousFilters.productId === filters.productId &&
+        previousFilters.from === filters.from &&
+        previousFilters.to === filters.to &&
+        previousFilters.origin === filters.origin
+    return same ? previous : undefined
 }

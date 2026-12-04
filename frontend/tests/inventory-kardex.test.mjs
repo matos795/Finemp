@@ -8,6 +8,7 @@ import {
   formatKardexQuantity,
   inventoryKardexQueryKey,
   kardexAdjustmentTypeLabel,
+  kardexPlaceholder,
 } from "../src/features/inventory/lib/inventory-kardex.ts"
 
 const originalFetch = globalThis.fetch
@@ -101,4 +102,21 @@ test("adjustment action on the Kardex reuses the official dialog for managers on
   assert.match(page, /<InventoryAdjustmentDialog/)
   assert.match(page, /canManage \? \(/)
   assert.match(page, /adjustmentOpen && companyId && canManage \?/)
+})
+
+test("Kardex keeps the previous page only while paging the same filters, never across products or periods", () => {
+  const filtersA = { productId: "a", from: "", to: "", origin: "" }
+  const previous = { partial: true, coverage: [], summary: null, items: [], page: 0, size: 50, totalItems: 0, totalPages: 1 }
+  const queryFor = (filters, page) => ({ queryKey: inventoryKardexQueryKey("c1", filters, page) })
+
+  assert.equal(kardexPlaceholder(filtersA, previous, queryFor(filtersA, 0)), previous)
+  assert.equal(kardexPlaceholder({ ...filtersA }, previous, queryFor(filtersA, 3)), previous)
+  assert.equal(kardexPlaceholder({ ...filtersA, productId: "b" }, previous, queryFor(filtersA, 0)), undefined)
+  assert.equal(kardexPlaceholder({ ...filtersA, from: "2026-01-01" }, previous, queryFor(filtersA, 0)), undefined)
+  assert.equal(kardexPlaceholder(filtersA, previous, undefined), undefined)
+  assert.equal(kardexPlaceholder(filtersA, undefined, queryFor(filtersA, 0)), undefined)
+
+  const page = read("features/inventory/pages/inventory-kardex-page.tsx")
+  assert.match(page, /placeholderData: \(previous, previousQuery\) => kardexPlaceholder\(filters, previous, previousQuery\)/)
+  assert.doesNotMatch(page, /placeholderData: \(previous\) => previous/)
 })
