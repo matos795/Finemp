@@ -77,6 +77,7 @@ class GestaoClassificationImportServiceTest {
                 .thenReturn(List.of(account));
         when(classifications.findAllByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
         when(catalog.findAll()).thenReturn(List.of(target));
+        when(catalog.findAllForUpdate()).thenReturn(List.of(target));
         when(history.recordApplied(
                 any(), any(), any(), anyString(), anyInt(), anyInt(), anyCollection()))
                 .thenReturn(batchId);
@@ -104,6 +105,7 @@ class GestaoClassificationImportServiceTest {
                 .thenReturn(List.of(account));
         when(classifications.findAllLockedByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
         when(catalog.findAll()).thenReturn(List.of(target));
+        when(catalog.findAllForUpdate()).thenReturn(List.of(target));
 
         var receipt = service.confirm(
                 actorId,
@@ -186,6 +188,7 @@ class GestaoClassificationImportServiceTest {
         when(classifications.findAllByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
         when(classifications.findAllLockedByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
         when(catalog.findAll()).thenReturn(List.of());
+        when(catalog.findAllForUpdate()).thenReturn(List.of());
         when(catalog.insertIfAbsent(any(), anyString(), anyString(), anyString())).thenReturn(1);
         when(catalog.findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
                 anyString(), anyString(), anyString()))
