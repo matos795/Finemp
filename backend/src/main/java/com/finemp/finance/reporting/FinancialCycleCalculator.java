@@ -71,6 +71,8 @@ public final class FinancialCycleCalculator {
         BigDecimal grantedWeighted = BigDecimal.ZERO;
         BigDecimal realWeight = BigDecimal.ZERO;
         BigDecimal realWeighted = BigDecimal.ZERO;
+        long emittedTitles = 0;
+        long settledTitles = 0;
 
         for (Item item : items) {
             Objects.requireNonNull(item, "item");
@@ -78,6 +80,7 @@ public final class FinancialCycleCalculator {
 
             if (!item.documentDate().isBefore(from) && !item.documentDate().isAfter(to)) {
                 volume = volume.add(item.nominal());
+                emittedTitles++;
                 grantedWeighted = grantedWeighted.add(item.nominal().multiply(
                         BigDecimal.valueOf(ChronoUnit.DAYS.between(item.documentDate(), item.dueDate())),
                         MC));
@@ -87,6 +90,7 @@ public final class FinancialCycleCalculator {
                     && !item.paymentDate().isBefore(from)
                     && !item.paymentDate().isAfter(to)) {
                 BigDecimal effective = item.actualPaid() != null ? item.actualPaid() : item.nominal();
+                settledTitles++;
                 realWeight = realWeight.add(effective);
                 realWeighted = realWeighted.add(effective.multiply(
                         BigDecimal.valueOf(ChronoUnit.DAYS.between(item.documentDate(), item.paymentDate())),
@@ -95,6 +99,8 @@ public final class FinancialCycleCalculator {
         }
 
         return new Side(
+                emittedTitles,
+                settledTitles,
                 volume.divide(BigDecimal.valueOf(days), MC),
                 volume.signum() > 0 ? grantedWeighted.divide(volume, MC) : null,
                 realWeight.signum() > 0 ? realWeighted.divide(realWeight, MC) : null);
@@ -120,6 +126,8 @@ public final class FinancialCycleCalculator {
     }
 
     public record Side(
+            long emittedTitles,
+            long settledTitles,
             BigDecimal daily,
             BigDecimal grantedDays,
             BigDecimal realDays) {
