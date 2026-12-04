@@ -11,6 +11,10 @@ import {
 import { todayIso } from "../../../lib/formatters/local-date"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { getDebtPortfolioSchedule } from "../api/debts-api"
+import {
+    debtInstallmentStatusBadge,
+    debtInstallmentStatusLabel,
+} from "../lib/debt-installment-status"
 import type { DebtOrigin } from "../types/debt.types"
 
 const originLabel: Record<DebtOrigin, string> = {
@@ -59,7 +63,7 @@ function DebtPortfolioScheduleCompanyPage() {
         <>
             <Panel
                 title="Cronograma de pagamentos"
-                help="Agenda contratual das parcelas das dívidas cadastradas. Não indica se uma parcela foi paga, está em aberto ou em atraso."
+                help="Agenda contratual das parcelas com situação financeira derivada dos lançamentos vinculados. Parcela sem lançamento vinculado aparece como “Sem lançamento”."
             >
                 <div className="filters">
                     <div className="f">
@@ -109,6 +113,8 @@ function DebtPortfolioScheduleCompanyPage() {
                                     <th className="n">Amortização</th>
                                     <th className="n">Juros</th>
                                     <th className="n">Valor</th>
+                                    <th>Situação</th>
+                                    <th>Baixa</th>
                                     <th className="n">Saldo contratual após</th>
                                 </tr>
                             </thead>
@@ -132,6 +138,25 @@ function DebtPortfolioScheduleCompanyPage() {
                                         </td>
                                         <td className="n">
                                             {formatExactCurrency(item.installmentAmount)}
+                                        </td>
+                                        <td>
+                                            <span
+                                                className={debtInstallmentStatusBadge(
+                                                    item.status,
+                                                )}
+                                            >
+                                                {debtInstallmentStatusLabel(item.status)}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            {item.status === "PAID" && item.paymentDate ? (
+                                                <>
+                                                    {formatIsoDate(item.paymentDate)}
+                                                    <div className="mut">
+                                                        {formatExactCurrency(item.paidAmount)}
+                                                    </div>
+                                                </>
+                                            ) : "—"}
                                         </td>
                                         <td className="n">
                                             {formatExactCurrency(item.balanceAfter)}

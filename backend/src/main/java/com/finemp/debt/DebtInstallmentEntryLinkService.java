@@ -11,9 +11,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -129,6 +132,62 @@ public class DebtInstallmentEntryLinkService {
                 companyId,
                 debtId);
 
+        return derive(facts);
+    }
+
+    /**
+     * Situação derivada em lote para uma página de parcelas.
+     *
+     * <p>Ausência no mapa significa SCHEDULED, exatamente como em {@link #situations}.
+     * A consulta única evita N+1 no cronograma global.
+     */
+    Map<UUID, DebtInstallmentSituation> situationsForInstallments(
+            UUID companyId,
+            Collection<UUID> installmentIds) {
+
+        if (companyId == null || installmentIds == null || installmentIds.isEmpty()) {
+            return Map.of();
+        }
+
+        List<UUID> ids = installmentIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) return Map.of();
+
+        String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+        Object[] args = new Object[ids.size() + 1];
+        args[0] = companyId;
+        for (int index = 0; index < ids.size(); index++) {
+            args[index + 1] = ids.get(index);
+        }
+
+        Map<UUID, List<DebtInstallmentSituation.EntryFact>> facts = new HashMap<>();
+        jdbc.query("""
+                SELECT link.debt_installment_id,
+                       entry.due_date,
+                       entry.payment_date,
+                       COALESCE(entry.actual_paid_amount, entry.nominal_amount) AS effective_amount
+                  FROM debt_installment_entry_links link
+                  JOIN financial_entries entry
+                    ON entry.company_id = link.company_id AND entry.id = link.financial_entry_id
+                 WHERE link.company_id = ?
+                   AND link.debt_installment_id IN (%s)
+                """.formatted(placeholders),
+                row -> {
+                    facts.computeIfAbsent(row.getObject(1, UUID.class), ignored -> new ArrayList<>())
+                            .add(new DebtInstallmentSituation.EntryFact(
+                                    row.getObject(2, LocalDate.class),
+                                    row.getObject(3, LocalDate.class),
+                                    row.getBigDecimal(4)));
+                },
+                args);
+
+        return derive(facts);
+    }
+
+    private Map<UUID, DebtInstallmentSituation> derive(
+            Map<UUID, List<DebtInstallmentSituation.EntryFact>> facts) {
         LocalDate today = LocalDate.now(clock);
         Map<UUID, DebtInstallmentSituation> result = new HashMap<>();
         facts.forEach((installmentId, entries) ->

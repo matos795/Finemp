@@ -134,6 +134,11 @@ class DebtPortfolioReadIntegrationTest {
         assertThat(first.items().getFirst().origin()).isEqualTo(DebtOrigin.BANK);
         assertThat(first.items().getFirst().installmentAmount())
                 .isEqualByComparingTo("300.00");
+        assertThat(first.items().getFirst().status())
+                .isEqualTo(DebtInstallmentStatus.SCHEDULED);
+        assertThat(first.items().getFirst().paymentDate()).isNull();
+        assertThat(first.items().getFirst().paidAmount())
+                .isEqualByComparingTo("0.00");
 
         assertThat(second.items().getFirst().debtId()).isEqualTo(tax.getId());
         assertThat(second.items().getFirst().origin()).isEqualTo(DebtOrigin.TAX);
@@ -220,7 +225,10 @@ class DebtPortfolioReadIntegrationTest {
                         "Cache-Control",
                         containsString("no-store")))
                 .andExpect(jsonPath("$.items[0].installmentAmount")
-                        .value("363.33"));
+                        .value("363.33"))
+                .andExpect(jsonPath("$.items[0].status").value("SCHEDULED"))
+                .andExpect(jsonPath("$.items[0].paymentDate").doesNotExist())
+                .andExpect(jsonPath("$.items[0].paidAmount").value("0.00"));
 
         mvc.perform(get(
                         "/api/companies/{companyId}/debts/overview",

@@ -23,12 +23,15 @@ public class DebtPortfolioReadService {
 
     private final CompanyPermissionAuthorizationService permissions;
     private final NamedParameterJdbcTemplate jdbc;
+    private final DebtInstallmentEntryLinkService installmentLinks;
 
     public DebtPortfolioReadService(
             CompanyPermissionAuthorizationService permissions,
-            NamedParameterJdbcTemplate jdbc) {
+            NamedParameterJdbcTemplate jdbc,
+            DebtInstallmentEntryLinkService installmentLinks) {
         this.permissions = permissions;
         this.jdbc = jdbc;
+        this.installmentLinks = installmentLinks;
     }
 
     public Overview overview(UUID actor, UUID companyId) {
@@ -166,6 +169,18 @@ public class DebtPortfolioReadService {
                         row.getBigDecimal("installment_amount"),
                         row.getBigDecimal("balance_after")));
 
+        Map<UUID, DebtInstallmentSituation> situations =
+                installmentLinks.situationsForInstallments(
+                        companyId,
+                        items.stream().map(ScheduleItem::id).toList());
+
+        items = items.stream()
+                .map(item -> item.withSituation(
+                        situations.getOrDefault(
+                                item.id(),
+                                DebtInstallmentSituation.SCHEDULED)))
+                .toList();
+
         long totalItems = total == null ? 0 : total;
         int totalPages = totalItems == 0
                 ? 0
@@ -237,6 +252,56 @@ public class DebtPortfolioReadService {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amortizationAmount,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal interestAmount,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal installmentAmount,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal balanceAfter) {
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal balanceAfter,
+            DebtInstallmentStatus status,
+            LocalDate paymentDate,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal paidAmount) {
+
+        public ScheduleItem(
+                UUID id,
+                UUID debtId,
+                DebtOrigin origin,
+                String description,
+                String creditorName,
+                int installmentNumber,
+                LocalDate dueDate,
+                BigDecimal amortizationAmount,
+                BigDecimal interestAmount,
+                BigDecimal installmentAmount,
+                BigDecimal balanceAfter) {
+            this(
+                    id,
+                    debtId,
+                    origin,
+                    description,
+                    creditorName,
+                    installmentNumber,
+                    dueDate,
+                    amortizationAmount,
+                    interestAmount,
+                    installmentAmount,
+                    balanceAfter,
+                    DebtInstallmentStatus.SCHEDULED,
+                    null,
+                    BigDecimal.ZERO.setScale(2));
+        }
+
+        ScheduleItem withSituation(DebtInstallmentSituation situation) {
+            return new ScheduleItem(
+                    id,
+                    debtId,
+                    origin,
+                    description,
+                    creditorName,
+                    installmentNumber,
+                    dueDate,
+                    amortizationAmount,
+                    interestAmount,
+                    installmentAmount,
+                    balanceAfter,
+                    situation.status(),
+                    situation.paymentDate(),
+                    situation.paidAmount());
+        }
     }
 }
