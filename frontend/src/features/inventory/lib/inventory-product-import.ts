@@ -52,17 +52,46 @@ function columns(record: string) {
     const result: string[] = []
     let value = ""
     let quoted = false
+    let closedQuote = false
 
     for (let index = 0; index < record.length; index++) {
         const char = record[index]
-        if (char === '"') {
-            if (quoted && record[index + 1] === '"') {
-                value += '"'
-                index++
+
+        if (quoted) {
+            if (char === '"') {
+                if (record[index + 1] === '"') {
+                    value += '"'
+                    index++
+                } else {
+                    quoted = false
+                    closedQuote = true
+                    const next = record[index + 1]
+                    if (next !== undefined && next !== ";") {
+                        throw new Error("CSV inválido: conteúdo após aspas fechadas.")
+                    }
+                }
             } else {
-                quoted = !quoted
+                value += char
             }
-        } else if (char === ";" && !quoted) {
+            continue
+        }
+
+        if (closedQuote) {
+            if (char !== ";") {
+                throw new Error("CSV inválido: conteúdo após aspas fechadas.")
+            }
+            result.push(value)
+            value = ""
+            closedQuote = false
+            continue
+        }
+
+        if (char === '"') {
+            if (value.length !== 0) {
+                throw new Error("CSV inválido: aspas no meio de campo não delimitado.")
+            }
+            quoted = true
+        } else if (char === ";") {
             result.push(value)
             value = ""
         } else {
