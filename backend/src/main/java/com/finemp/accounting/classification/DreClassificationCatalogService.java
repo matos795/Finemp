@@ -79,7 +79,7 @@ public class DreClassificationCatalogService {
             UUID classificationId,
             DreClassificationUpdateRequest request) {
         requireManage(actorId, companyId);
-        var classification = catalog.findById(classificationId)
+        var classification = catalog.findByIdForUpdate(classificationId)
                 .orElseThrow(() -> new DreClassificationNotFoundException(classificationId));
         requireVersion(classification, request.expectedVersion());
 
@@ -113,7 +113,7 @@ public class DreClassificationCatalogService {
             long expectedVersion,
             boolean active) {
         requireManage(actorId, companyId);
-        var classification = catalog.findById(classificationId)
+        var classification = catalog.findByIdForUpdate(classificationId)
                 .orElseThrow(() -> new DreClassificationNotFoundException(classificationId));
         requireVersion(classification, expectedVersion);
         if (active) classification.activate(); else classification.deactivate();
