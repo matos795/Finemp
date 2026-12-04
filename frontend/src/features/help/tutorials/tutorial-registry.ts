@@ -299,6 +299,18 @@ export interface CatalogTutorial {
 /** Catálogo em texto de /help/tutorials. */
 export const tutorialCatalog: CatalogTutorial[] = [
     {
+        title: "Migrar cadastros iniciais",
+        steps: [
+            "Abra Cadastros › Clientes e fornecedores, baixe o template FINEMP e preencha os dados que deseja criar.",
+            "Importe o CSV, confira o preview e corrija qualquer linha inválida antes de aplicar. Documentos já cadastrados são preservados.",
+            "Abra Cadastros › Centros de resultado, baixe o template e coloque cada centro pai antes de seus subcentros.",
+            "Confira o preview dos centros e corrija códigos duplicados, linhas inválidas ou filhos cujo pai ainda não esteja disponível.",
+            "Cadastre Contas bancárias e caixa manualmente: saldo inicial e data de abertura são fatos financeiros e não são importados por um arquivo genérico.",
+            "Em Plano de contas, aplique o plano padrão FINEMP ou mantenha as categorias necessárias antes do primeiro lançamento.",
+        ],
+        guides: [],
+    },
+    {
         title: "Preparar uma empresa para o primeiro lançamento",
         steps: [
             "Confirme que existe pelo menos uma conta bancária.",
