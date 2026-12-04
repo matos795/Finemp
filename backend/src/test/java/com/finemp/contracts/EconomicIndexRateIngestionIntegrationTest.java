@@ -22,6 +22,7 @@ class EconomicIndexRateIngestionIntegrationTest {
 
     @Autowired EconomicIndexRateIngestionService ingestion;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @BeforeEach
     @AfterEach
@@ -107,6 +108,24 @@ class EconomicIndexRateIngestionIntegrationTest {
                 .containsExactly(false, true, true, false);
         assertThat(jdbc.queryForList("SELECT index_type FROM economic_index_monthly_rates ORDER BY index_type", String.class))
                 .containsExactly("IGP_DI", "IPCA");
+    }
+
+    @Test
+    void seriesStayIndependentEvenInsideACallerTransaction() {
+        EconomicIndexProvider provider = request -> new EconomicIndexProvider.Response(request, List.of(
+                new EconomicIndexMonthlyValue(request.type(), YearMonth.of(2026, 1),
+                        new BigDecimal(request.type() == EconomicIndexType.INPC ? "0.1234567" : "0.21"))));
+
+        var outer = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        var results = outer.execute(status -> ingestion.refresh(provider, List.of(
+                request(EconomicIndexType.IPCA),
+                request(EconomicIndexType.INPC),
+                request(EconomicIndexType.IGP_M))));
+
+        assertThat(results).extracting(EconomicIndexRateIngestionService.SeriesResult::failed)
+                .containsExactly(false, true, false);
+        assertThat(jdbc.queryForList("SELECT index_type FROM economic_index_monthly_rates ORDER BY index_type", String.class))
+                .containsExactly("IGP_M", "IPCA");
     }
 
     @Test

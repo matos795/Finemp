@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -41,6 +42,9 @@ public class EconomicIndexRateIngestionService {
             Clock clock) {
         this.rates = rates;
         this.transactions = new TransactionTemplate(transactionManager);
+        // Transação própria por série mesmo quando chamado dentro de outra transação:
+        // a falha de uma série não pode marcar a do chamador como rollback-only.
+        this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = clock;
     }
 
