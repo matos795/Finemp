@@ -293,6 +293,8 @@ public class SecurityConfiguration {
                                                 .requestMatchers(
                                                                 "/api/companies/{companyId}/assets",
                                                                 "/api/companies/{companyId}/assets/summary",
+                                                                "/api/companies/{companyId}/assets/import/preview",
+                                                                "/api/companies/{companyId}/assets/import/apply",
                                                                 "/api/companies/{companyId}/assets/{assetId}",
                                                                 "/api/companies/{companyId}/assets/{assetId}/disposal",
                                                                 "/api/companies/{companyId}/assets/{assetId}/disposal/reversal")

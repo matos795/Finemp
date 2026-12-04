@@ -15,9 +15,11 @@ import org.springframework.web.bind.annotation.*;
 public class AssetController {
 
     private final AssetService service;
+    private final AssetImportService imports;
 
-    public AssetController(AssetService service) {
+    public AssetController(AssetService service, AssetImportService imports) {
         this.service = service;
+        this.imports = imports;
     }
 
     @GetMapping
@@ -72,6 +74,22 @@ public class AssetController {
             @Valid @RequestBody AssetRequest request) {
 
         return service.create(actor.getUserAccountId(), companyId, request);
+    }
+
+    @PostMapping("/import/preview")
+    public AssetImportPreview previewImport(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @RequestBody AssetImportRequest request) {
+        return imports.preview(actor.getUserAccountId(), companyId, request);
+    }
+
+    @PostMapping("/import/apply")
+    public AssetImportApplyResult applyImport(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @RequestBody AssetImportRequest request) {
+        return imports.apply(actor.getUserAccountId(), companyId, request);
     }
 
     @PutMapping("/{assetId}")

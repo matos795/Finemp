@@ -123,9 +123,7 @@ public class AssetService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AssetResponse create(UUID actor, UUID companyId, AssetRequest request) {
         Company company = writeOwner(actor, companyId);
-        if (request == null || request.expectedVersion() != null) throw invalid();
-
-        AssetValues values = values(companyId, request);
+        AssetValues values = validateCreateRequest(companyId, request);
         checkTag(companyId, values.assetTag(), null);
 
         return AssetResponse.from(
@@ -262,6 +260,11 @@ public class AssetService {
         }
     }
 
+    AssetValues validateCreateRequest(UUID companyId, AssetRequest request) {
+        if (request == null || request.expectedVersion() != null) throw invalid();
+        return values(companyId, request);
+    }
+
     private AssetValues values(UUID companyId, AssetRequest request) {
         try {
             AssetCategory category = request.category();
@@ -282,13 +285,29 @@ public class AssetService {
                     ? BigDecimal.ZERO.setScale(2)
                     : percent(request.residualPercent());
 
+            String description = request.description() == null ? "" : request.description().trim();
+            String assetTag = text(request.assetTag());
+            String brandModel = text(request.brandModel());
+            String serialNumber = text(request.serialNumber());
+            String documentReference = text(request.documentReference());
+            String location = text(request.location());
+            String responsible = text(request.responsible());
+            String notes = text(request.notes());
+
             if (quantity < 1
                     || life < 0
                     || depreciable && life < 1
                     || residual.signum() < 0
                     || residual.compareTo(new BigDecimal("90")) > 0
-                    || request.description() == null
-                    || request.description().trim().length() < 2
+                    || description.length() < 2
+                    || description.length() > 150
+                    || assetTag != null && assetTag.length() > 30
+                    || brandModel != null && brandModel.length() > 80
+                    || serialNumber != null && serialNumber.length() > 60
+                    || documentReference != null && documentReference.length() > 60
+                    || location != null && location.length() > 80
+                    || responsible != null && responsible.length() > 120
+                    || notes != null && notes.length() > 800
                     || request.depreciationStartDate() != null
                     && request.depreciationStartDate().isBefore(request.acquisitionDate())) {
                 throw invalid();
@@ -313,26 +332,26 @@ public class AssetService {
                             .orElseThrow(() -> new SaasResourceNotFoundException("Centro de resultado"));
 
             return new AssetValues(
-                    text(request.assetTag()),
-                    request.description().trim(),
+                    assetTag,
+                    description,
                     category,
-                    text(request.brandModel()),
-                    text(request.serialNumber()),
+                    brandModel,
+                    serialNumber,
                     request.acquisitionDate(),
                     acquisitionValue,
                     quantity,
                     partner,
-                    text(request.documentReference()),
+                    documentReference,
                     center,
-                    text(request.location()),
-                    text(request.responsible()),
+                    location,
+                    responsible,
                     life,
                     residual,
                     depreciable,
                     request.depreciationStartDate(),
                     status,
                     request.warrantyUntil(),
-                    text(request.notes()));
+                    notes);
         } catch (NumberFormatException exception) {
             throw invalid();
         }
@@ -373,7 +392,7 @@ public class AssetService {
     private static BigDecimal money(String raw, boolean positive) {
         if (raw == null || !raw.matches("\\d+(?:\\.\\d{1,2})?")) throw invalid();
         BigDecimal value = new BigDecimal(raw).setScale(2, RoundingMode.UNNECESSARY);
-        if (positive && value.signum() <= 0) throw invalid();
+        if (value.precision() - value.scale() > 17 || positive && value.signum() <= 0) throw invalid();
         return value;
     }
 
