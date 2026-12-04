@@ -114,6 +114,7 @@ test("first slice does not require competence or automatic checklist linkage", (
   assert.doesNotMatch(api, /competence/)
   assert.doesNotMatch(api, /closing-checklist/)
   assert.match(page, /não cria notificações nem vínculo automático com o checklist/)
+  assert.match(page, /vínculo formal com a Ata de Decisões ainda não está disponível/)
 })
 
 
