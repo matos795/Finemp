@@ -3,7 +3,8 @@ package com.finemp.success;
 public class ClientSuccessConflictException extends RuntimeException {
 
     public enum Reason {
-        STALE_VERSION
+        STALE_VERSION,
+        DECISION_HAS_ACTIONS
     }
 
     private final Reason reason;
