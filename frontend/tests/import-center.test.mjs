@@ -35,7 +35,12 @@ test("import center routes only to real domain-specific workflows", () => {
   assert.match(page, /Contas financeiras/)
   assert.match(page, /Cadastro manual/)
   assert.match(page, /Categorias financeiras/)
-  assert.match(page, /Estoque/)
+  assert.match(page, /Produtos de estoque/)
+  assert.match(page, /SKU já cadastrado não é sobrescrito/)
+  assert.match(page, /NF-e\/XML continua fora deste fluxo/)
+  assert.match(page, /Bens patrimoniais/)
+  assert.match(page, /plaqueta já cadastrada não é sobrescrita/)
+  assert.match(page, /Fornecedor e centro de resultado são ajustados depois/)
 })
 
 test("import center does not implement a generic file uploader", () => {
@@ -57,4 +62,5 @@ test("import center respects capability permissions before enabling links", () =
   assert.match(page, /QUESTOR_SYNC/)
   assert.match(page, /BANK_ACCOUNT_MANAGE/)
   assert.match(page, /INVENTORY_MANAGE/)
+  assert.match(page, /ASSET_MANAGE/)
 })
