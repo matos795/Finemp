@@ -23,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 10)
 public class FinancialIndicatorsReadService {
 
+    private static final BigDecimal MIN_DENOMINATOR = new BigDecimal("0.004");
+
     private final ManagerialBalanceSheetReadService balanceSheet;
     private final OperationalDreStatementService dre;
 
@@ -77,12 +79,12 @@ public class FinancialIndicatorsReadService {
     }
 
     static BigDecimal ratio(BigDecimal numerator, BigDecimal denominator) {
-        if (denominator.signum() == 0) return null;
+        if (denominator.abs().compareTo(MIN_DENOMINATOR) <= 0) return null;
         return numerator.divide(denominator, 4, RoundingMode.HALF_UP);
     }
 
     static BigDecimal percent(BigDecimal numerator, BigDecimal denominator) {
-        if (denominator.signum() == 0) return null;
+        if (denominator.abs().compareTo(MIN_DENOMINATOR) <= 0) return null;
         return numerator
                 .multiply(BigDecimal.valueOf(100))
                 .divide(denominator, 1, RoundingMode.HALF_UP);
