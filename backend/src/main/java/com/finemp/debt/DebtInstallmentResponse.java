@@ -12,9 +12,17 @@ public record DebtInstallmentResponse(
         @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amortizationAmount,
         @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal interestAmount,
         @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal installmentAmount,
-        @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal balanceAfter) {
+        @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal balanceAfter,
+        DebtInstallmentStatus status,
+        LocalDate paymentDate,
+        @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal paidAmount) {
 
     static DebtInstallmentResponse from(DebtInstallment installment) {
+        return from(installment, DebtInstallmentSituation.SCHEDULED);
+    }
+
+    /** Valores do cronograma contratual + situação derivada dos lançamentos vinculados (#772). */
+    static DebtInstallmentResponse from(DebtInstallment installment, DebtInstallmentSituation situation) {
         return new DebtInstallmentResponse(
                 installment.getId(),
                 installment.getInstallmentNumber(),
@@ -22,6 +30,9 @@ public record DebtInstallmentResponse(
                 installment.getAmortizationAmount(),
                 installment.getInterestAmount(),
                 installment.getInstallmentAmount(),
-                installment.getBalanceAfter());
+                installment.getBalanceAfter(),
+                situation.status(),
+                situation.paymentDate(),
+                situation.paidAmount());
     }
 }
