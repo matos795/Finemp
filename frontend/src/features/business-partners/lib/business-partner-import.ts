@@ -52,11 +52,42 @@ function parseCsvLine(line: string) {
     return values
 }
 
+function splitCsvRecords(text: string) {
+    const records: string[] = []
+    let record = ""
+    let quoted = false
+
+    for (let index = 0; index < text.length; index++) {
+        const char = text[index]
+
+        if (char === '"') {
+            record += char
+            if (quoted && text[index + 1] === '"') {
+                record += text[index + 1]
+                index++
+            } else {
+                quoted = !quoted
+            }
+            continue
+        }
+
+        if ((char === "\n" || char === "\r") && !quoted) {
+            if (char === "\r" && text[index + 1] === "\n") index++
+            if (record.trim().length > 0) records.push(record)
+            record = ""
+            continue
+        }
+
+        record += char
+    }
+
+    if (quoted) throw new Error("CSV inválido: aspas não fechadas.")
+    if (record.trim().length > 0) records.push(record)
+    return records
+}
+
 export function parseBusinessPartnerImportCsv(text: string): BusinessPartnerImportRow[] {
-    const lines = text
-        .replace(/^\uFEFF/, "")
-        .split(/\r?\n/)
-        .filter((line) => line.trim().length > 0)
+    const lines = splitCsvRecords(text.replace(/^\uFEFF/, ""))
 
     if (!lines.length) throw new Error("Arquivo vazio.")
 
