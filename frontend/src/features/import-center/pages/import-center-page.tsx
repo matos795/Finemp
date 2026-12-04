@@ -1,6 +1,14 @@
 import { useNavigate } from "react-router"
 import { Panel } from "../../../components/finemp/panel"
 import { useCompanyAccess } from "../../companies/company-access-context"
+import {
+    useAccountingPortfolio,
+    useOrganizationAccess,
+} from "../../accounting-area/hooks/use-accounting-area-queries"
+import {
+    canEnterAccountingArea,
+    selectionForCompany,
+} from "../../accounting-area/lib/accounting-access"
 import type { CompanyPermission } from "../../auth/types/auth.types"
 
 type ImportState = "IMPORTABLE" | "SYNCED" | "MANUAL" | "PARTIAL" | "VALIDATING"
@@ -12,6 +20,7 @@ interface ImportCapability {
     route?: string
     permissions?: CompanyPermission[]
     action?: string
+    accountingArea?: boolean
 }
 
 const stateLabels: Record<ImportState, string> = {
@@ -43,6 +52,7 @@ const capabilities: ImportCapability[] = [
     },
     {
         title: "Classificação Gestão / PlanoQ",
+        accountingArea: true,
         state: "IMPORTABLE",
         description:
             "Fluxo contábil com preview e matching das contas para a classificação gerencial.",
@@ -52,6 +62,7 @@ const capabilities: ImportCapability[] = [
     },
     {
         title: "Razão analítico por arquivo",
+        accountingArea: true,
         state: "IMPORTABLE",
         description:
             "Para empresas fora do Questor: importar Razão por arquivo, pré-visualizar e acompanhar o histórico.",
@@ -61,6 +72,7 @@ const capabilities: ImportCapability[] = [
     },
     {
         title: "Questor / Connector",
+        accountingArea: true,
         state: "SYNCED",
         description:
             "A base contábil é lida da fonte externa em modo somente leitura e publicada no FINEMP pelas sincronizações.",
@@ -104,6 +116,13 @@ const capabilities: ImportCapability[] = [
 export function ImportCenterPage() {
     const navigate = useNavigate()
     const { selectedCompany, hasPermission } = useCompanyAccess()
+    const organizationAccess = useOrganizationAccess()
+    const canEnterAccounting = canEnterAccountingArea(organizationAccess.data)
+    const accountingPortfolio = useAccountingPortfolio(canEnterAccounting)
+    const accountingSelection = selectionForCompany(
+        accountingPortfolio.data,
+        selectedCompany?.id,
+    )
 
     return (
         <>
@@ -133,7 +152,20 @@ export function ImportCenterPage() {
                     const allowed =
                         !item.permissions ||
                         item.permissions.some((permission) => hasPermission(permission))
-                    const canOpen = Boolean(selectedCompany && item.route && allowed)
+                    const accountingAllowed =
+                        !item.accountingArea || accountingSelection !== null
+                    const canOpen = Boolean(
+                        selectedCompany &&
+                            item.route &&
+                            allowed &&
+                            accountingAllowed,
+                    )
+                    const route =
+                        item.accountingArea && accountingSelection && item.route
+                            ? item.route +
+                              "?companyId=" +
+                              encodeURIComponent(accountingSelection.companyId ?? "")
+                            : item.route
 
                     return (
                         <article className="card" key={item.title}>
@@ -145,11 +177,13 @@ export function ImportCenterPage() {
                                     type="button"
                                     className="btn sec"
                                     disabled={!canOpen}
-                                    onClick={() => item.route && navigate(item.route)}
+                                    onClick={() => route && navigate(route)}
                                 >
-                                    {allowed
-                                        ? item.action ?? "Abrir"
-                                        : "Sem permissão para esta empresa"}
+                                    {!allowed
+                                        ? "Sem permissão para esta empresa"
+                                        : item.accountingArea && !accountingAllowed
+                                            ? "Sem acesso contábil a esta empresa"
+                                            : item.action ?? "Abrir"}
                                 </button>
                             ) : null}
                         </article>
