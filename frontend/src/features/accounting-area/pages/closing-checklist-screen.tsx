@@ -145,7 +145,29 @@ export function ClosingChecklistScreen(props: ClosingChecklistScreenProps) {
             await refresh()
             setFormOpen(false)
         } catch (error) {
-            setMutationError(describeMutationError(error))
+            if (error instanceof ApiError && error.status === 409 && editing) {
+                const refreshed = await query.refetch()
+                const current = refreshed.data?.find((item) => item.id === editing.id) ?? null
+                if (current) {
+                    setEditing(current)
+                    setForm({
+                        title: current.title,
+                        status: current.status,
+                        responsible: current.responsible ?? "",
+                        notes: current.notes ?? "",
+                    })
+                    setMutationError(
+                        "Este item mudou enquanto você editava. Os dados atuais foram recarregados; revise e salve novamente.",
+                    )
+                } else {
+                    setFormOpen(false)
+                    setMutationError(
+                        "Este item mudou ou não está mais disponível. A lista foi atualizada.",
+                    )
+                }
+            } else {
+                setMutationError(describeMutationError(error))
+            }
         } finally {
             setBusy(false)
         }
