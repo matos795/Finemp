@@ -18,6 +18,10 @@ public class ClientSuccessAction {
     @JoinColumn(name = "company_id", nullable = false, updatable = false)
     private Company company;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "decision_id")
+    private ClosingDecision decision;
+
     @Column(nullable = false, length = 240)
     private String title;
 
@@ -133,8 +137,16 @@ public class ClientSuccessAction {
         updatedAt = Instant.now();
     }
 
+    public void linkDecision(ClosingDecision decision) {
+        if (decision != null && !decision.getCompany().getId().equals(company.getId())) {
+            throw new IllegalArgumentException("Decisão da ação pertence a outra empresa.");
+        }
+        this.decision = decision;
+    }
+
     public UUID getId() { return id; }
     public Company getCompany() { return company; }
+    public ClosingDecision getDecision() { return decision; }
     public String getTitle() { return title; }
     public String getDescription() { return description; }
     public String getResponsible() { return responsible; }
