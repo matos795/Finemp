@@ -35,28 +35,11 @@ public class InventoryHistoricalPositionReadService {
             throw new IllegalArgumentException("Posição histórica de estoque inválida.");
         }
 
-        var byProduct = new LinkedHashMap<UUID, List<InventoryAdjustment>>();
-        for (var adjustment : adjustments.findKardexHistory(companyId, null)) {
-            if (adjustment.getAdjustmentDate().isAfter(asOf)) continue;
-            byProduct.computeIfAbsent(
-                            adjustment.getProduct().getId(),
-                            ignored -> new ArrayList<>())
-                    .add(adjustment);
-        }
-
         BigDecimal knownValue = BigDecimal.ZERO;
         long valuedProducts = 0;
         long unvaluedProducts = 0;
 
-        for (var history : byProduct.values()) {
-            var result = InventoryValuationCalculator.calculate(
-                    history.stream()
-                            .map(item -> new InventoryValuationCalculator.Movement(
-                                    item.getAdjustmentDate(),
-                                    item.getQuantityDelta(),
-                                    item.getUnitCost()))
-                            .toList());
-
+        for (var result : results(companyId, asOf).values()) {
             if (result.quantity().signum() <= 0) {
                 continue;
             }
@@ -77,8 +60,64 @@ public class InventoryHistoricalPositionReadService {
                 COVERAGE);
     }
 
+    public NegativeProducts negativeProducts(
+            UUID companyId,
+            LocalDate asOf,
+            int sampleLimit) {
+        if (companyId == null || asOf == null || sampleLimit < 1 || sampleLimit > 100) {
+            throw new IllegalArgumentException("Diagnóstico de estoque inválido.");
+        }
+
+        var negativeIds = results(companyId, asOf).entrySet().stream()
+                .filter(entry -> entry.getValue().quantity().signum() < 0)
+                .map(java.util.Map.Entry::getKey)
+                .toList();
+
+        return new NegativeProducts(
+                negativeIds.size(),
+                negativeIds.stream().limit(sampleLimit).toList(),
+                COVERAGE);
+    }
+
+    private LinkedHashMap<UUID, InventoryValuationCalculator.Result> results(
+            UUID companyId,
+            LocalDate asOf) {
+        var byProduct = new LinkedHashMap<UUID, List<InventoryAdjustment>>();
+        for (var adjustment : adjustments.findKardexHistory(companyId, null)) {
+            if (adjustment.getAdjustmentDate().isAfter(asOf)) continue;
+            byProduct.computeIfAbsent(
+                            adjustment.getProduct().getId(),
+                            ignored -> new ArrayList<>())
+                    .add(adjustment);
+        }
+
+        var results = new LinkedHashMap<UUID, InventoryValuationCalculator.Result>();
+        for (var entry : byProduct.entrySet()) {
+            results.put(
+                    entry.getKey(),
+                    InventoryValuationCalculator.calculate(
+                            entry.getValue().stream()
+                                    .map(item -> new InventoryValuationCalculator.Movement(
+                                            item.getAdjustmentDate(),
+                                            item.getQuantityDelta(),
+                                            item.getUnitCost()))
+                                    .toList()));
+        }
+        return results;
+    }
+
     private static BigDecimal money(BigDecimal value) {
         return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    public record NegativeProducts(
+            long count,
+            List<UUID> productIds,
+            List<String> coverage) {
+        public NegativeProducts {
+            productIds = List.copyOf(productIds);
+            coverage = List.copyOf(coverage);
+        }
     }
 
     public record Position(
