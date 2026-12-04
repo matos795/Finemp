@@ -281,7 +281,7 @@ export const guidedTutorials: GuidedTutorial[] = [
                 body: "A lista mostra desde quando cada item vale e, quando houver, até quando. Desativar preserva o histórico em vez de apagar o cadastro.",
             },
         ],
-,
+    },
 ]
 
 export interface CatalogGuide {
