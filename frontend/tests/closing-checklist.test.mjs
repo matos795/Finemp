@@ -97,3 +97,12 @@ test("checklist API keeps competence explicit and optimistic version on mutation
   assert.equal(calls[3].method, "DELETE")
   assert.equal(calls[3].url, "/api/companies/c1/closing-checklist/i1?expectedVersion=4")
 })
+
+
+test("stale edit reloads the current item before allowing another save", () => {
+  const screen = read("features/accounting-area/pages/closing-checklist-screen.tsx")
+  assert.match(screen, /error instanceof ApiError && error\.status === 409 && editing/)
+  assert.match(screen, /const refreshed = await query\.refetch\(\)/)
+  assert.match(screen, /setEditing\(current\)/)
+  assert.match(screen, /dados atuais foram recarregados; revise e salve novamente/)
+})
