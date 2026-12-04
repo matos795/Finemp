@@ -35,6 +35,7 @@ import { WorkingCapitalCyclePage } from "../../features/reports/pages/working-ca
 import { WorkingCapitalPage } from "../../features/reports/pages/working-capital-page"
 import { ManagerialBalanceAdjustmentsPage } from "../../features/reports/pages/managerial-balance-adjustments-page"
 import { ManagerialBalanceSheetPage } from "../../features/reports/pages/managerial-balance-sheet-page"
+import { FinancialIndicatorsPage } from "../../features/reports/pages/financial-indicators-page"
 import { ConsistencyDiagnosticsPage } from "../../features/reports/pages/consistency-diagnostics-page"
 import { OperationalDrePage } from "../../features/operational-dre/pages/operational-dre-page"
 import { PlatformAdminPage } from "../../features/platform-admin/pages/platform-admin-page"
@@ -557,6 +558,20 @@ export function AppRouter() {
                             <RequirePermission permission="BALANCE_SHEET_VIEW">
                                 <ManagerialBalanceSheetPage />
                             </RequirePermission>
+                        }
+                    />
+
+                    <Route
+                        path="/reports/financial-indicators"
+                        element={
+                            <RequirePermissionGroups
+                                groups={[
+                                    ["BALANCE_SHEET_VIEW"],
+                                    ["FINANCIAL_ENTRY_VIEW", "FINANCIAL_ENTRY_MANAGE"],
+                                ]}
+                            >
+                                <FinancialIndicatorsPage />
+                            </RequirePermissionGroups>
                         }
                     />
 
