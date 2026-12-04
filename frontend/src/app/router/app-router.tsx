@@ -34,6 +34,7 @@ import { ReceivedPaymentsByMethodPage } from "../../features/reports/pages/recei
 import { WorkingCapitalCyclePage } from "../../features/reports/pages/working-capital-cycle-page"
 import { WorkingCapitalPage } from "../../features/reports/pages/working-capital-page"
 import { ManagerialBalanceAdjustmentsPage } from "../../features/reports/pages/managerial-balance-adjustments-page"
+import { ManagerialBalanceSheetPage } from "../../features/reports/pages/managerial-balance-sheet-page"
 import { ConsistencyDiagnosticsPage } from "../../features/reports/pages/consistency-diagnostics-page"
 import { OperationalDrePage } from "../../features/operational-dre/pages/operational-dre-page"
 import { PlatformAdminPage } from "../../features/platform-admin/pages/platform-admin-page"
@@ -543,6 +544,15 @@ export function AppRouter() {
                                 ]}
                             >
                                 <CashVsOperationalDrePage />
+                            </RequirePermission>
+                        }
+                    />
+
+                    <Route
+                        path="/reports/balance"
+                        element={
+                            <RequirePermission permission="BALANCE_SHEET_VIEW">
+                                <ManagerialBalanceSheetPage />
                             </RequirePermission>
                         }
                     />
