@@ -1,4 +1,5 @@
 import type { PageResponse } from "../../../lib/api/pagination.types.ts"
+import type { DebtInstallmentStatus } from "./debt.types.ts"
 
 export interface DebtPortfolioOriginSummary {
     origin: "BANK" | "SUPPLIER" | "TAX" | "THIRD_PARTY"
@@ -29,6 +30,9 @@ export interface DebtPortfolioScheduleItem {
     interestAmount: string
     installmentAmount: string
     balanceAfter: string
+    status: DebtInstallmentStatus
+    paymentDate: string | null
+    paidAmount: string
 }
 
 export type DebtPortfolioSchedulePage =
