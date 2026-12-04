@@ -5,6 +5,11 @@ import type {
     InventoryProductPage,
     InventoryProductValues,
 } from "../types/inventory-product.types.ts"
+import type {
+    InventoryProductImportApplyResult,
+    InventoryProductImportPreview,
+    InventoryProductImportRow,
+} from "../types/inventory-product-import.types.ts"
 
 export const INVENTORY_PRODUCTS_PAGE_SIZE = 50
 
@@ -68,4 +73,25 @@ export function deactivateInventoryProduct(companyId: string, product: Inventory
         `${path(companyId)}/${encodeURIComponent(product.id)}/deactivate?${params}`,
         { method: "POST" },
     )
+}
+
+
+export function previewInventoryProductImport(
+    companyId: string,
+    rows: InventoryProductImportRow[],
+): Promise<InventoryProductImportPreview> {
+    return apiRequest<InventoryProductImportPreview>(`${path(companyId)}/import/preview`, {
+        method: "POST",
+        body: JSON.stringify({ rows }),
+    })
+}
+
+export function applyInventoryProductImport(
+    companyId: string,
+    rows: InventoryProductImportRow[],
+): Promise<InventoryProductImportApplyResult> {
+    return apiRequest<InventoryProductImportApplyResult>(`${path(companyId)}/import/apply`, {
+        method: "POST",
+        body: JSON.stringify({ rows }),
+    })
 }
