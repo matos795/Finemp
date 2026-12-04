@@ -23,14 +23,17 @@ public class InventoryProductService {
     private final InventoryProductRepository products;
     private final CompanyRepository companies;
     private final CompanyPermissionAuthorizationService permissions;
+    private final InventoryAdjustmentService adjustments;
 
     public InventoryProductService(
             InventoryProductRepository products,
             CompanyRepository companies,
-            CompanyPermissionAuthorizationService permissions) {
+            CompanyPermissionAuthorizationService permissions,
+            InventoryAdjustmentService adjustments) {
         this.products = products;
         this.companies = companies;
         this.permissions = permissions;
+        this.adjustments = adjustments;
     }
 
     public PagedResponse<InventoryProductResponse> list(
@@ -67,8 +70,33 @@ public class InventoryProductService {
         if (request == null || request.expectedVersion() != null) throw invalid();
 
         var values = values(request);
+        var initialStock = request.initialStock();
+        if (initialStock != null
+                && (initialStock.quantity() == null
+                    || initialStock.unitCost() == null
+                    || initialStock.date() == null)) {
+            throw invalid();
+        }
+
         checkSku(companyId, values.sku(), null);
-        return InventoryProductResponse.from(products.saveAndFlush(new InventoryProduct(company, values)));
+        var product = products.saveAndFlush(new InventoryProduct(company, values));
+
+        if (initialStock != null) {
+            // Mesmo serviço e mesmas regras de qualquer ajuste manual (#741): escala, custo > 0,
+            // lock do produto e histórico. Qualquer falha reverte também o produto (mesma transação).
+            adjustments.create(actor, companyId, new InventoryAdjustmentRequest(
+                    product.getId(),
+                    InventoryAdjustmentType.INBOUND,
+                    initialStock.date(),
+                    initialStock.quantity(),
+                    null,
+                    initialStock.unitCost(),
+                    InventoryInitialStockRequest.ADJUSTMENT_REASON,
+                    null,
+                    null));
+        }
+
+        return InventoryProductResponse.from(product);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -79,7 +107,11 @@ public class InventoryProductService {
             InventoryProductRequest request) {
 
         writeOwner(actor, companyId);
-        if (request == null || request.expectedVersion() == null || request.expectedVersion() < 0) {
+        if (request == null
+                || request.expectedVersion() == null
+                || request.expectedVersion() < 0
+                || request.initialStock() != null) {
+            // Saldo não é editado pelo cadastro: use Ajuste / inventário.
             throw invalid();
         }
 

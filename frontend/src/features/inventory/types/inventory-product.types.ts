@@ -28,3 +28,10 @@ export interface InventoryProductValues {
     ncm: string | null
     ean: string | null
 }
+
+/** Saldo inicial opcional na criação (#744); vira a primeira entrada de estoque. */
+export interface InventoryInitialStock {
+    quantity: string
+    unitCost: string
+    date: string
+}

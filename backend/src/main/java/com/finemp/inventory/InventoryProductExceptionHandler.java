@@ -54,6 +54,13 @@ public class InventoryProductExceptionHandler {
                 });
     }
 
+    @ExceptionHandler(InventoryAdjustmentConflictException.class)
+    ProblemDetail initialStockConflict() {
+        return problem(HttpStatus.CONFLICT,
+                "O saldo inicial conflita com o histórico de estoque.",
+                "INVENTORY_INITIAL_STOCK_CONFLICT");
+    }
+
     @ExceptionHandler({
             DataIntegrityViolationException.class,
             OptimisticLockingFailureException.class

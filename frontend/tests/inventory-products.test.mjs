@@ -95,3 +95,63 @@ test("Produtos e saldos is published without inventing a current balance", () =>
   assert.match(page, /updateInventoryProduct/)
   assert.match(page, /deactivateInventoryProduct/)
 })
+
+test("initial stock is optional, exact text and only sent on create", async () => {
+  const { buildInventoryInitialStock } = await import("../src/features/inventory/lib/inventory-initial-stock.ts")
+
+  assert.deepEqual(buildInventoryInitialStock({ quantity: " ", unitCost: "", date: "2026-01-15" }), { ok: true, value: null })
+  assert.deepEqual(
+    buildInventoryInitialStock({ quantity: "1.500,5", unitCost: "2,3456", date: "2026-01-15" }),
+    { ok: true, value: { quantity: "1500.5", unitCost: "2.3456", date: "2026-01-15" } },
+  )
+
+  const invalid = [
+    { quantity: "10", unitCost: "", date: "2026-01-15" },
+    { quantity: "", unitCost: "1", date: "2026-01-15" },
+    { quantity: "0", unitCost: "1", date: "2026-01-15" },
+    { quantity: "1", unitCost: "0,0000", date: "2026-01-15" },
+    { quantity: "-1", unitCost: "1", date: "2026-01-15" },
+    { quantity: "1,0001", unitCost: "1", date: "2026-01-15" },
+    { quantity: "1", unitCost: "1,00001", date: "2026-01-15" },
+    { quantity: "1", unitCost: "1", date: "" },
+  ]
+  for (const item of invalid) {
+    const result = buildInventoryInitialStock(item)
+    assert.equal(result.ok, false, JSON.stringify(item))
+    assert.ok(result.message.length > 0)
+  }
+})
+
+test("create sends initialStock only when informed; update never sends it", async () => {
+  const calls = []
+  globalThis.fetch = async (path, init = {}) => {
+    if (path === "/api/auth/csrf") {
+      return Response.json({ headerName: "X-CSRF-TOKEN", token: "csrf" })
+    }
+    calls.push(JSON.parse(init.body))
+    return Response.json({ id: "p1", version: 0 }, { status: 201 })
+  }
+  const values = {
+    sku: null, description: "Produto", unit: "UN", salePrice: "1.00", minimumQuantity: "0.000", ncm: null, ean: null,
+  }
+  const initialStock = { quantity: "10.5", unitCost: "2.3456", date: "2026-01-15" }
+
+  await createInventoryProduct("c1", values)
+  await createInventoryProduct("c1", values, initialStock)
+  await updateInventoryProduct("c1", { id: "p1", ...values, active: true, version: 0 }, values)
+
+  assert.equal("initialStock" in calls[0], false)
+  assert.deepEqual(calls[1].initialStock, initialStock)
+  assert.equal("initialStock" in calls[2], false)
+})
+
+test("product dialog offers initial stock only on create and never an editable balance", () => {
+  const page = read("features/inventory/pages/inventory-products-page.tsx")
+
+  assert.match(page, /!product \? \([\s\S]*Saldo inicial/)
+  assert.match(page, /primeira movimentação de estoque/)
+  assert.match(page, /buildInventoryInitialStock/)
+  assert.match(page, /inventoryAdjustmentInvalidationKeys\(companyId\)/)
+  assert.doesNotMatch(page, /id="inventory(Balance|Saldo)"/)
+  assert.doesNotMatch(page, /Number\(|parseFloat\(/)
+})
