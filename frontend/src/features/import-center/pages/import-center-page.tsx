@@ -88,7 +88,7 @@ const capabilities: ImportCapability[] = [
             "FINANCIAL_CATEGORY_STRUCTURE_MANAGE",
             "FINANCIAL_CATEGORY_MANAGE",
         ],
-        action: "Abrir plano de contas",
+        action: "Abrir categorias financeiras",
     },
     {
         title: "Estoque",
