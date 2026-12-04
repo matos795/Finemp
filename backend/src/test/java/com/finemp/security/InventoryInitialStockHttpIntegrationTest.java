@@ -125,13 +125,13 @@ class InventoryInitialStockHttpIntegrationTest {
         var company = company("Synthetic Initial Overflow", "37373737000160");
         grant(actor, company, CompanyPermission.INVENTORY_MANAGE);
 
-        // Passes text validation but overflows NUMERIC(19,3) only when the adjustment is flushed,
-        // after the product row was already inserted in the same transaction.
+        // The product row is flushed before the initial adjustment is validated; the quantity then
+        // exceeds NUMERIC(19,3) (#769) and the whole transaction, product included, must roll back.
         var response = create(actor, company, productJson(
                         "OVF-1", initialStock("12345678901234567890.000", "1.0000", "2026-01-15")))
                 .andReturn().getResponse();
 
-        assertThat(response.getStatus()).isBetween(400, 499);
+        assertThat(response.getStatus()).isEqualTo(400);
         assertThat(products(company, "OVF-1")).isZero();
         assertThat(adjustments(company)).isZero();
     }

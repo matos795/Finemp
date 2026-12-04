@@ -172,6 +172,27 @@ class InventoryProductSecurityHttpIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(productJson("BAD-2", null).replace("\"12.50\"", "\"-1.00\"")))
                 .andExpect(status().isBadRequest());
+
+        // sale_price NUMERIC(19,2) → 17 integer digits; minimum_quantity NUMERIC(19,3) → 16.
+        mvc.perform(post("/api/companies/{companyId}/inventory/products", company.getId())
+                        .with(user(new UserAccountPrincipal(actor))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(productJson("BAD-3", null).replace("\"12.50\"", "\"123456789012345678.00\"")))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(post("/api/companies/{companyId}/inventory/products", company.getId())
+                        .with(user(new UserAccountPrincipal(actor))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(productJson("BAD-4", null).replace("\"3.000\"", "\"12345678901234567.000\"")))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(post("/api/companies/{companyId}/inventory/products", company.getId())
+                        .with(user(new UserAccountPrincipal(actor))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(productJson("EDGE-1", null)
+                                .replace("\"12.50\"", "\"99999999999999999.99\"")
+                                .replace("\"3.000\"", "\"9999999999999999.999\"")))
+                .andExpect(status().isCreated());
     }
 
     private UserAccount actor(String email) {
