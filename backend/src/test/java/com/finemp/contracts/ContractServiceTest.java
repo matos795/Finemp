@@ -177,7 +177,8 @@ class ContractServiceTest {
                 companies,
                 partners,
                 permissions,
-                partnerChangeGuards);
+                partnerChangeGuards,
+                mock(ContractAdjustmentRepository.class));
     }
 
     private ContractRequest request(UUID partnerId, Long version) {

@@ -32,16 +32,19 @@ public class BillingOccurrenceService {
     private final BillingOccurrenceRepository occurrences;
     private final CompanyRepository companies;
     private final CompanyPermissionAuthorizationService permissions;
+    private final ContractAdjustmentRepository adjustments;
 
     public BillingOccurrenceService(
             ContractRepository contracts,
             BillingOccurrenceRepository occurrences,
             CompanyRepository companies,
-            CompanyPermissionAuthorizationService permissions) {
+            CompanyPermissionAuthorizationService permissions,
+            ContractAdjustmentRepository adjustments) {
         this.contracts = contracts;
         this.occurrences = occurrences;
         this.companies = companies;
         this.permissions = permissions;
+        this.adjustments = adjustments;
     }
 
     /** Geradas e pendentes vêm do mesmo snapshot: uma geração concorrente não some do relatório. */
@@ -93,9 +96,12 @@ public class BillingOccurrenceService {
         Instant now = Instant.now();
         int created = 0;
         int createdBefore = 0;
-        for (var contract : contracts.activeStartedBy(companyId, target.atEndOfMonth())) {
+        var active = contracts.activeStartedBy(companyId, target.atEndOfMonth());
+        var histories = histories(companyId, active);
+        for (var contract : active) {
             var values = contract.getValues();
             var schedule = values.schedule();
+            var history = histories.getOrDefault(contract.getId(), List.of());
             for (YearMonth competence : schedule.competencesThrough(target)) {
                 if (generated.contains(key(contract.getId(), competence))) continue;
                 int inserted = occurrences.insertIfAbsent(
@@ -104,7 +110,8 @@ public class BillingOccurrenceService {
                         contract.getId(),
                         competence.atDay(1),
                         schedule.dueDate(competence),
-                        values.monthlyAmount(),
+                        ContractEffectiveAmountResolver.amountFor(
+                                values.monthlyAmount(), history, competence),
                         values.direction().name(),
                         values.description(),
                         values.billingPeriodMonths(),
@@ -123,15 +130,22 @@ public class BillingOccurrenceService {
         var targetLines = new ArrayList<Line>();
         int total = 0;
         int before = 0;
-        for (var contract : contracts.activeStartedBy(companyId, target.atEndOfMonth())) {
+        var active = contracts.activeStartedBy(companyId, target.atEndOfMonth());
+        var histories = histories(companyId, active);
+        for (var contract : active) {
             var schedule = contract.getValues().schedule();
+            var history = histories.getOrDefault(contract.getId(), List.of());
             for (YearMonth competence : schedule.competencesThrough(target)) {
                 if (generated.contains(key(contract.getId(), competence))) continue;
                 total++;
                 if (competence.isBefore(target)) {
                     before++;
                 } else {
-                    targetLines.add(pendingLine(contract, schedule.dueDate(competence)));
+                    targetLines.add(pendingLine(
+                            contract,
+                            schedule.dueDate(competence),
+                            ContractEffectiveAmountResolver.amountFor(
+                                    contract.getValues().monthlyAmount(), history, competence)));
                 }
             }
         }
@@ -165,7 +179,20 @@ public class BillingOccurrenceService {
                 LineStatus.GENERATED);
     }
 
-    private static Line pendingLine(Contract contract, LocalDate dueDate) {
+    /** Histórico de reajustes por contrato (#810), numa única consulta. */
+    private java.util.Map<UUID, List<ContractEffectiveAmountResolver.AppliedAdjustment>> histories(
+            UUID companyId, List<Contract> active) {
+        if (active.isEmpty()) return java.util.Map.of();
+        var result = new java.util.HashMap<UUID, List<ContractEffectiveAmountResolver.AppliedAdjustment>>();
+        for (var adjustment : adjustments.histories(
+                companyId, active.stream().map(Contract::getId).toList())) {
+            result.computeIfAbsent(adjustment.getContractId(), id -> new ArrayList<>())
+                    .add(adjustment.applied());
+        }
+        return result;
+    }
+
+    private static Line pendingLine(Contract contract, LocalDate dueDate, BigDecimal amount) {
         var values = contract.getValues();
         return new Line(
                 contract.getId(),
@@ -176,7 +203,7 @@ public class BillingOccurrenceService {
                 values.description(),
                 values.billingPeriodMonths(),
                 dueDate,
-                values.monthlyAmount(),
+                amount,
                 LineStatus.PENDING);
     }
 

@@ -48,6 +48,14 @@ public class Contract {
         this.values = values;
     }
 
+    /** Reajuste aplicado (#810): só o valor muda; o histórico fica em {@link ContractAdjustment}. */
+    public void applyAdjustedAmount(java.math.BigDecimal adjustedAmount) {
+        var v = this.values;
+        this.values = new ContractValues(
+                v.direction(), v.description(), v.startDate(), v.endDate(), v.billingDay(),
+                adjustedAmount, v.active(), v.billingPeriodMonths(), v.dueNextMonth());
+    }
+
     @PrePersist
     void created() {
         createdAt = Instant.now();

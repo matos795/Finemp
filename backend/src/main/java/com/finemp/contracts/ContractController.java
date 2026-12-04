@@ -17,10 +17,13 @@ public class ContractController {
 
     private final ContractService service;
     private final BillingOccurrenceService billingOccurrences;
+    private final ContractAdjustmentService adjustments;
 
     public ContractController(
             ContractService service,
-            BillingOccurrenceService billingOccurrences) {
+            BillingOccurrenceService billingOccurrences,
+            ContractAdjustmentService adjustments) {
+        this.adjustments = adjustments;
         this.service = service;
         this.billingOccurrences = billingOccurrences;
     }
@@ -135,5 +138,25 @@ public class ContractController {
                 companyId,
                 contractId,
                 request);
+    }
+
+    @GetMapping("/{contractId}/adjustments")
+    public java.util.List<ContractAdjustmentResponse> adjustments(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @PathVariable UUID contractId) {
+
+        return adjustments.history(actor.getUserAccountId(), companyId, contractId);
+    }
+
+    @PostMapping("/{contractId}/adjustments")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ContractAdjustmentResponse applyAdjustment(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @PathVariable UUID contractId,
+            @RequestBody ContractAdjustmentRequest request) {
+
+        return adjustments.apply(actor.getUserAccountId(), companyId, contractId, request);
     }
 }

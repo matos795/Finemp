@@ -4,7 +4,8 @@ public class ContractConflictException extends RuntimeException {
 
     public enum Reason {
         STALE_VERSION,
-        REFERENCED_PARTNER_CHANGE
+        REFERENCED_PARTNER_CHANGE,
+        AMOUNT_LOCKED_BY_ADJUSTMENTS
     }
 
     private final Reason reason;
@@ -28,6 +29,8 @@ public class ContractConflictException extends RuntimeException {
                     "O contrato foi alterado por outro usuário. Atualize a tela e tente novamente.";
             case REFERENCED_PARTNER_CHANGE ->
                     "O parceiro do contrato não pode ser alterado enquanto houver nota fiscal vinculada.";
+            case AMOUNT_LOCKED_BY_ADJUSTMENTS ->
+                    "O valor do contrato já tem reajustes registrados. Use Aplicar reajuste para alterá-lo.";
         };
     }
 }

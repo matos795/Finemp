@@ -33,6 +33,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class BillingOccurrenceIntegrationTest {
 
     @Autowired BillingOccurrenceService occurrences;
+    @Autowired ContractAdjustmentService adjustmentService;
     @Autowired ContractService contractService;
     @Autowired ContractRepository contracts;
     @Autowired BusinessPartnerRepository partners;
@@ -66,6 +67,7 @@ class BillingOccurrenceIntegrationTest {
     void clean() {
         for (var company : List.of(owner, other)) {
             jdbc.update("DELETE FROM billing_occurrences WHERE company_id=?", company.getId());
+            jdbc.update("DELETE FROM contract_adjustments WHERE company_id=?", company.getId());
             jdbc.update("DELETE FROM contracts WHERE company_id=?", company.getId());
             jdbc.update("DELETE FROM business_partners WHERE company_id=?", company.getId());
             jdbc.update("DELETE FROM company_access_grant_permissions WHERE company_access_grant_id IN (SELECT id FROM company_access_grants WHERE company_id=?)", company.getId());
@@ -288,6 +290,144 @@ class BillingOccurrenceIntegrationTest {
                 client.getId(), ContractDirection.INCOME, "Legado", LocalDate.of(2026, 1, 1), null, 10, "1.00", true, null, null, null));
         assertThat(legacy.billingPeriodMonths()).isEqualTo(1);
         assertThat(legacy.dueNextMonth()).isFalse();
+    }
+
+    // ---- #810: reajuste aplicado e valor vigente por competência ----
+
+    @Test
+    void appliedAdjustmentIsDatedTwelveMonthsAfterStartAndUpdatesTheContract() {
+        var contract = contract(owner, client, "Honorários", LocalDate.of(2025, 3, 10), null, 1, 10, false, "1000.00");
+
+        var applied = adjustmentService.apply(manager.getId(), owner.getId(), contract.getId(),
+                new ContractAdjustmentRequest("4.625", null, EconomicIndexType.IPCA, 0L));
+
+        assertThat(applied.adjustmentDate()).isEqualTo(LocalDate.of(2026, 3, 10));
+        assertThat(applied.fromAmount()).isEqualByComparingTo("1000.00");
+        assertThat(applied.toAmount()).isEqualByComparingTo("1046.25");
+        assertThat(applied.percent()).isEqualByComparingTo("4.625");
+        assertThat(contracts.findById(contract.getId()).orElseThrow().getValues().monthlyAmount())
+                .isEqualByComparingTo("1046.25");
+
+        var second = adjustmentService.apply(manager.getId(), owner.getId(), contract.getId(),
+                new ContractAdjustmentRequest("10", null, null, 1L));
+        assertThat(second.adjustmentDate()).isEqualTo(LocalDate.of(2027, 3, 10));
+        assertThat(second.fromAmount()).isEqualByComparingTo("1046.25");
+        assertThat(second.toAmount()).isEqualByComparingTo("1150.88");
+
+        assertThat(adjustmentService.history(viewer.getId(), owner.getId(), contract.getId()))
+                .extracting(ContractAdjustmentResponse::adjustmentDate)
+                .containsExactly(LocalDate.of(2026, 3, 10), LocalDate.of(2027, 3, 10));
+    }
+
+    @Test
+    void generationUsesTheEffectiveAmountOfEachCompetence() {
+        var contract = contract(owner, client, "Honorários", LocalDate.of(2025, 12, 1), null, 1, 5, false, "1000.00");
+        adjustmentService.apply(manager.getId(), owner.getId(), contract.getId(),
+                new ContractAdjustmentRequest("5", null, null, 0L));
+
+        occurrences.generate(manager.getId(), owner.getId(), YearMonth.of(2026, 12));
+
+        var lines = rows(owner);
+        assertThat(lines).hasSize(13);
+        assertThat(lines.get(0)).isEqualTo(row(contract, "2025-12-01", "2025-12-05", "1000.00"));
+        assertThat(lines.get(11)).isEqualTo(row(contract, "2026-11-01", "2026-11-05", "1000.00"));
+        assertThat(lines.get(12)).isEqualTo(row(contract, "2026-12-01", "2026-12-05", "1050.00"));
+    }
+
+    @Test
+    void pendingPreviewShowsTheEffectiveAmountOfTheCompetence() {
+        var contract = contract(owner, client, "Honorários", LocalDate.of(2025, 12, 1), null, 1, 5, false, "1000.00");
+        adjustmentService.apply(manager.getId(), owner.getId(), contract.getId(),
+                new ContractAdjustmentRequest("5", null, null, 0L));
+
+        var november = occurrences.report(viewer.getId(), owner.getId(), YearMonth.of(2026, 11), 0, 50);
+        assertThat(november.contracts().items()).singleElement()
+                .satisfies(line -> assertThat(line.amount()).isEqualByComparingTo("1000.00"));
+        var december = occurrences.report(viewer.getId(), owner.getId(), YearMonth.of(2026, 12), 0, 50);
+        assertThat(december.contracts().items()).singleElement()
+                .satisfies(line -> assertThat(line.amount()).isEqualByComparingTo("1050.00"));
+    }
+
+    @Test
+    void negativeAdjustmentWithoutConfirmationKeepsTheAmount() {
+        var contract = contract(owner, client, "Honorários", LocalDate.of(2025, 1, 1), null, 1, 5, false, "1000.00");
+
+        var zero = adjustmentService.apply(manager.getId(), owner.getId(), contract.getId(),
+                new ContractAdjustmentRequest("-3", false, null, 0L));
+        assertThat(zero.percent()).isEqualByComparingTo("0");
+        assertThat(zero.toAmount()).isEqualByComparingTo("1000.00");
+
+        var negative = adjustmentService.apply(manager.getId(), owner.getId(), contract.getId(),
+                new ContractAdjustmentRequest("-3", true, null, 1L));
+        assertThat(negative.toAmount()).isEqualByComparingTo("970.00");
+    }
+
+    @Test
+    void adjustmentRejectsStaleVersionInvalidPercentAndForeignOrUnauthorizedActors() {
+        var contract = contract(owner, client, "Honorários", LocalDate.of(2025, 1, 1), null, 1, 5, false, "1000.00");
+
+        assertThatThrownBy(() -> adjustmentService.apply(manager.getId(), owner.getId(), contract.getId(),
+                new ContractAdjustmentRequest("5", null, null, 7L)))
+                .isInstanceOf(ContractConflictException.class);
+        for (var bad : List.of("100.01", "abc", "1.23456", "1e2", "")) {
+            assertThatThrownBy(() -> adjustmentService.apply(manager.getId(), owner.getId(), contract.getId(),
+                    new ContractAdjustmentRequest(bad, null, null, 0L)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> adjustmentService.apply(viewer.getId(), owner.getId(), contract.getId(),
+                new ContractAdjustmentRequest("5", null, null, 0L)))
+                .isInstanceOf(OrganizationAccessDeniedException.class);
+        assertThatThrownBy(() -> adjustmentService.apply(manager.getId(), other.getId(), contract.getId(),
+                new ContractAdjustmentRequest("5", null, null, 0L)))
+                .isInstanceOf(com.finemp.administration.SaasResourceNotFoundException.class);
+        assertThatThrownBy(() -> adjustmentService.history(outsider.getId(), owner.getId(), contract.getId()))
+                .isInstanceOf(OrganizationAccessDeniedException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM contract_adjustments WHERE contract_id=?",
+                Long.class, contract.getId())).isZero();
+    }
+
+    @Test
+    void editingTheAmountAfterAnAdjustmentIsRejectedButOtherEditsAreAllowed() {
+        var contract = contract(owner, client, "Honorários", LocalDate.of(2025, 1, 1), null, 1, 5, false, "1000.00");
+        adjustmentService.apply(manager.getId(), owner.getId(), contract.getId(),
+                new ContractAdjustmentRequest("5", null, null, 0L));
+
+        assertThatThrownBy(() -> contractService.update(manager.getId(), owner.getId(), contract.getId(), request(
+                client, "Honorários", LocalDate.of(2025, 1, 1), null, 1, 5, false, "1200.00", true, 1L)))
+                .isInstanceOf(ContractConflictException.class)
+                .extracting(e -> ((ContractConflictException) e).reason())
+                .isEqualTo(ContractConflictException.Reason.AMOUNT_LOCKED_BY_ADJUSTMENTS);
+
+        var renamed = contractService.update(manager.getId(), owner.getId(), contract.getId(), request(
+                client, "Honorários renomeados", LocalDate.of(2025, 1, 1), null, 1, 5, false, "1050.00", true, 1L));
+        assertThat(renamed.description()).isEqualTo("Honorários renomeados");
+    }
+
+    @Test
+    void adjustmentEndpointsAreReachableOverHttp() throws Exception {
+        var contract = contract(owner, client, "Honorários", LocalDate.of(2025, 1, 1), null, 1, 5, false, "1000.00");
+
+        mvc.perform(post("/api/companies/{companyId}/contracts/{contractId}/adjustments", owner.getId(), contract.getId())
+                        .with(user(new UserAccountPrincipal(manager))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"percent\":\"2.5\",\"indexType\":\"IGP_M\",\"expectedVersion\":0}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.toAmount").value("1025.00"))
+                .andExpect(jsonPath("$.indexType").value("IGP_M"));
+
+        mvc.perform(get("/api/companies/{companyId}/contracts/{contractId}/adjustments", owner.getId(), contract.getId())
+                        .with(user(new UserAccountPrincipal(viewer))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].percent").value("2.5000"));
+
+        mvc.perform(put("/api/companies/{companyId}/contracts/{contractId}", owner.getId(), contract.getId())
+                        .with(user(new UserAccountPrincipal(manager))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"businessPartnerId\":\"" + client.getId() + "\",\"direction\":\"INCOME\","
+                                + "\"description\":\"Honorários\",\"startDate\":\"2025-01-01\",\"billingDay\":5,"
+                                + "\"monthlyAmount\":\"1.00\",\"active\":true,\"expectedVersion\":1}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONTRACT_AMOUNT_LOCKED_BY_ADJUSTMENTS"));
     }
 
     private List<String> rows(Company company) {
