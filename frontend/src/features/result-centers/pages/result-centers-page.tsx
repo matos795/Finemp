@@ -21,6 +21,7 @@ import {
 } from "../api/result-center-api"
 import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { centerDeletionMessage, resultCenterErrorMessage } from "../lib/result-center-admin"
+import { ResultCenterImportDialog } from "../components/result-center-import-dialog"
 
 const PAGE_SIZE = 50
 
@@ -128,6 +129,7 @@ function ResultCentersForCompany({
     const [mutationError, setMutationError] = useState("")
     const [message, setMessage] = useState("")
     const [confirming, setConfirming] = useState<"delete" | "plan" | null>(null)
+    const [importOpen, setImportOpen] = useState(false)
 
     // Configuração "exigir centro" (#609): a mesma consulta que o diálogo de lançamento lê.
     const settingsKey = ["companies", companyId, "result-centers", "settings"] as const
@@ -276,6 +278,18 @@ function ResultCentersForCompany({
                     Código e hierarquia seguem o contrato do backend; o
                     frontend não infere parentesco nem regras financeiras.
                 </p>
+
+                {canManage ? (
+                    <div style={{ marginBottom: 12 }}>
+                        <button
+                            type="button"
+                            className="btn sec"
+                            onClick={() => setImportOpen(true)}
+                        >
+                            Importar CSV
+                        </button>
+                    </div>
+                ) : null}
 
                 <form
                     onSubmit={submitSearch}
@@ -565,6 +579,14 @@ function ResultCentersForCompany({
                         runAndRefresh(async () => centerDeletionMessage((await deleteResultCenter(companyId, selected)).action))
                     }
                     onCancel={() => setConfirming(null)}
+                />
+            ) : null}
+
+            {importOpen ? (
+                <ResultCenterImportDialog
+                    companyId={companyId}
+                    onClose={() => setImportOpen(false)}
+                    onSuccess={setMessage}
                 />
             ) : null}
 
