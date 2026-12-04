@@ -1,5 +1,6 @@
 import { apiRequest } from "../../../lib/api/api-client.ts"
 import type {
+    InventoryInitialStock,
     InventoryProduct,
     InventoryProductPage,
     InventoryProductValues,
@@ -31,10 +32,18 @@ export function listInventoryProducts(
     })
 }
 
-export function createInventoryProduct(companyId: string, values: InventoryProductValues) {
+export function createInventoryProduct(
+    companyId: string,
+    values: InventoryProductValues,
+    initialStock?: InventoryInitialStock | null,
+) {
     return apiRequest<InventoryProduct>(path(companyId), {
         method: "POST",
-        body: JSON.stringify({ ...values, expectedVersion: null }),
+        body: JSON.stringify(
+            initialStock
+                ? { ...values, expectedVersion: null, initialStock }
+                : { ...values, expectedVersion: null },
+        ),
     })
 }
 
