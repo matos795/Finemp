@@ -119,6 +119,11 @@ class GestaoClassificationImportServiceTest {
         assertThat(receipt.batchId()).isEqualTo(batchId);
         assertThat(receipt.classifiedCount()).isEqualTo(1);
         assertThat(receipt.reclassifiedCount()).isZero();
+
+        var lockOrder = inOrder(catalog, classifications);
+        lockOrder.verify(catalog).findAllForUpdate();
+        lockOrder.verify(classifications).findAllLockedByAccountingAccountIdIn(anyCollection());
+
         verify(classifications).saveAllAndFlush(argThat(items ->
                 items instanceof java.util.Collection<?> collection && collection.size() == 1));
         verify(history).recordApplied(
