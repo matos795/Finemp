@@ -62,7 +62,8 @@ public class ClientSuccessAction {
             String responsible,
             LocalDate startOn,
             LocalDate dueOn,
-            String notes) {
+            String notes,
+            Instant now) {
 
         if (company == null) throw new IllegalArgumentException("Empresa da ação inválida.");
         this.company = company;
@@ -74,7 +75,7 @@ public class ClientSuccessAction {
                 startOn,
                 dueOn,
                 notes,
-                Instant.now());
+                now);
     }
 
     public void replace(
