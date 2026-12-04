@@ -245,6 +245,11 @@ public class GestaoClassificationImportService {
                     .add(account);
         }
 
+        Map<Triple, DreClassification> catalogByTriple = new HashMap<>();
+        for (var classification : locking ? catalog.findAllForUpdate() : catalog.findAll()) {
+            catalogByTriple.put(Triple.from(classification), classification);
+        }
+
         List<UUID> accountIds = loadedAccounts.stream().map(AccountingAccount::getId).toList();
         List<AccountingAccountClassification> loadedClassifications = accountIds.isEmpty()
                 ? List.of()
@@ -255,11 +260,6 @@ public class GestaoClassificationImportService {
         Map<UUID, AccountingAccountClassification> classificationByAccount = new HashMap<>();
         for (var classification : loadedClassifications) {
             classificationByAccount.put(classification.getAccountingAccount().getId(), classification);
-        }
-
-        Map<Triple, DreClassification> catalogByTriple = new HashMap<>();
-        for (var classification : locking ? catalog.findAllForUpdate() : catalog.findAll()) {
-            catalogByTriple.put(Triple.from(classification), classification);
         }
 
         var mappings = new ArrayList<ResolvedMapping>();
