@@ -2,8 +2,10 @@ import { test, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import {
   businessPartnerQuery,
+  applyBusinessPartnerImport,
   createBusinessPartner,
   deleteBusinessPartner,
+  previewBusinessPartnerImport,
   updateBusinessPartner,
 } from "../src/features/business-partners/api/business-partners-api.ts"
 import {
@@ -14,6 +16,11 @@ import {
   validateBusinessPartnerForm,
 } from "../src/features/business-partners/lib/business-partner-form.ts"
 import { describeBusinessPartnerError } from "../src/features/business-partners/lib/business-partner-errors.ts"
+import {
+  BUSINESS_PARTNER_IMPORT_TEMPLATE,
+  parseBusinessPartnerImportCsv,
+} from "../src/features/business-partners/lib/business-partner-import.ts"
+import { readFileSync } from "node:fs"
 import { canManageBusinessPartners } from "../src/features/business-partners/lib/business-partner-access.ts"
 import { ApiError } from "../src/lib/api/api-client.ts"
 
@@ -139,4 +146,103 @@ test("errors map to messages without internal codes or personal data", () => {
   for (const status of [400, 403, 404, 409]) {
     assert.doesNotMatch(message(status, "SOME_CODE"), /SOME_CODE/)
   }
+})
+
+
+test("partner import template has stable FINEMP headers and parser handles quoted semicolons", () => {
+  assert.match(
+    BUSINESS_PARTNER_IMPORT_TEMPLATE,
+    /^personType;document;name;tradeName;role;/,
+  )
+
+  const csv =
+    BUSINESS_PARTNER_IMPORT_TEMPLATE +
+    'LEGAL_ENTITY;11.222.333/0001-81;"Fornecedor; Exemplo";Fictício;SUPPLIER;;;;Atibaia;SP;;;;;;;;;\r\n'
+
+  const rows = parseBusinessPartnerImportCsv(csv)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].name, "Fornecedor; Exemplo")
+  assert.equal(rows[0].document, "11.222.333/0001-81")
+  assert.equal(rows[0].role, "SUPPLIER")
+  assert.equal(rows[0].city, "Atibaia")
+  assert.equal(rows[0].stateCode, "SP")
+})
+
+test("partner import parser preserves newlines inside quoted notes", () => {
+  const csv =
+    BUSINESS_PARTNER_IMPORT_TEMPLATE +
+    'LEGAL_ENTITY;11.222.333/0001-81;Fornecedor;Fictício;SUPPLIER;;;;;;;;;;;;;;"Linha 1\nLinha 2"\r\n'
+
+  const rows = parseBusinessPartnerImportCsv(csv)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].notes, "Linha 1\nLinha 2")
+})
+
+test("partner import parser rejects a changed template header", () => {
+  assert.throws(
+    () => parseBusinessPartnerImportCsv("document;name\r\n123;Teste"),
+    /Cabeçalho diferente do template FINEMP/,
+  )
+})
+
+test("partner import preview and apply send structured rows to backend", async () => {
+  const calls = []
+  globalThis.fetch = async (path, options = {}) => {
+    calls.push({ path: String(path), options })
+    if (path === "/api/auth/csrf") {
+      return Response.json({ headerName: "X-XSRF-TOKEN", token: "t" })
+    }
+    if (String(path).endsWith("/import/preview")) {
+      return Response.json({
+        ready: 1,
+        alreadyExists: 0,
+        invalid: 0,
+        rows: [{ rowNumber: 2, name: "Novo", status: "READY" }],
+      })
+    }
+    return Response.json({ created: 1, alreadyExists: 0 })
+  }
+
+  const rows = [{
+    personType: "INDIVIDUAL",
+    document: "98765432100",
+    name: "Novo",
+    role: "CUSTOMER",
+  }]
+
+  await previewBusinessPartnerImport(COMPANY, rows)
+  await applyBusinessPartnerImport(COMPANY, rows)
+
+  const writes = calls.filter((call) => call.path !== "/api/auth/csrf")
+  assert.equal(
+    writes[0].path,
+    `/api/companies/${COMPANY}/business-partners/import/preview`,
+  )
+  assert.equal(
+    writes[1].path,
+    `/api/companies/${COMPANY}/business-partners/import/apply`,
+  )
+  assert.deepEqual(JSON.parse(writes[0].options.body), { rows })
+  assert.deepEqual(JSON.parse(writes[1].options.body), { rows })
+})
+
+test("partner import UI is manage-only, previews before apply and refreshes the company list", () => {
+  const page = readFileSync(
+    new URL("../src/features/business-partners/pages/business-partners-page.tsx", import.meta.url),
+    "utf8",
+  )
+  const dialog = readFileSync(
+    new URL("../src/features/business-partners/components/business-partner-import-dialog.tsx", import.meta.url),
+    "utf8",
+  )
+
+  assert.match(page, /canManage[\s\S]*?Importar CSV/)
+  assert.match(dialog, /previewBusinessPartnerImport/)
+  assert.match(dialog, /previewGeneration === selectedGeneration/)
+  assert.match(dialog, /result\.generation !== generationRef\.current/)
+  assert.match(dialog, /preview\.invalid === 0/)
+  assert.match(dialog, /preview\.ready > 0/)
+  assert.match(dialog, /ALREADY_EXISTS/)
+  assert.match(dialog, /Baixar template CSV/)
+  assert.match(dialog, /\["companies", companyId, "business-partners"\]/)
 })

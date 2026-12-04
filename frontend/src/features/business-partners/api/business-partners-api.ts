@@ -6,6 +6,11 @@ import type {
     BusinessPartnerPage,
     BusinessPartnerProfile,
 } from "../types/business-partner.types.ts"
+import type {
+    BusinessPartnerImportApplyResult,
+    BusinessPartnerImportPreview,
+    BusinessPartnerImportRow,
+} from "../types/business-partner-import.types.ts"
 
 export const BUSINESS_PARTNERS_PAGE_SIZE = 50
 
@@ -92,5 +97,32 @@ export function deleteBusinessPartner(
     return apiRequest<BusinessPartnerDeletion>(
         `${partnersPath(companyId)}/${encodeURIComponent(partnerId)}?${params}`,
         { method: "DELETE" },
+    )
+}
+
+
+export function previewBusinessPartnerImport(
+    companyId: string,
+    rows: BusinessPartnerImportRow[],
+): Promise<BusinessPartnerImportPreview> {
+    return apiRequest<BusinessPartnerImportPreview>(
+        `${partnersPath(companyId)}/import/preview`,
+        {
+            method: "POST",
+            body: JSON.stringify({ rows }),
+        },
+    )
+}
+
+export function applyBusinessPartnerImport(
+    companyId: string,
+    rows: BusinessPartnerImportRow[],
+): Promise<BusinessPartnerImportApplyResult> {
+    return apiRequest<BusinessPartnerImportApplyResult>(
+        `${partnersPath(companyId)}/import/apply`,
+        {
+            method: "POST",
+            body: JSON.stringify({ rows }),
+        },
     )
 }
