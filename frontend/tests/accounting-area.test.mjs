@@ -88,7 +88,7 @@ const PROTOTYPE_MENU = {
 }
 
 // Telas FINEMP fora do protótipo, ligadas a contrato oficial (C2.9 / #475).
-const FINEMP_SCREENS = ["plano", "dreestr", "ctbmov", "ctbtot", "ctbbal", "ctbimp", "ctbsync"]
+const FINEMP_SCREENS = ["plano", "dreestr", "ctbmov", "ctbtot", "ctbbal", "ctbimp", "ctbsync", "ata"]
 
 test("the accounting menu keeps the prototype groups, subgroups, codes and names in order", () => {
   const actual = Object.fromEntries(
@@ -147,7 +147,7 @@ test("no screen is marked available without an official contract", () => {
   // usam contrato em parte; o restante continua "Em breve".
   assert.deepEqual(
     accountingScreens.filter((screen) => screen.status === "partial").map((screen) => screen.id),
-    ["checklist", "cfpre", "diag", "depara", "sucesso"],
+    ["checklist", "cfpre", "diag", "depara"],
   )
 })
 
