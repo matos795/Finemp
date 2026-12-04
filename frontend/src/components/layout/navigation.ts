@@ -528,7 +528,7 @@ export const navigationModules: NavigationModule[] = [
                 path: "/audit",
                 platformPermissions: ["SYSTEM_ADMIN"],
             },
-            { id: "impexp", label: "Importação e exportação" },
+            { id: "impexp", label: "Importação e exportação", path: "/imports" },
             { id: "backup", label: "Backup" },
             {
                 // PA7: a DRE contábil (Questor) já existente não tem lugar no
