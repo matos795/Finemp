@@ -152,6 +152,55 @@ public class ContractService {
         return ContractResponse.from(contract);
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ContractResponse close(
+            UUID actor,
+            UUID companyId,
+            UUID contractId,
+            ContractClosureRequest request) {
+
+        writeOwner(actor, companyId);
+        if (request == null || request.expectedVersion() == null || request.expectedVersion() < 0) {
+            throw invalid();
+        }
+
+        Contract contract = owned(companyId, contractId);
+        if (contract.getVersion() != request.expectedVersion()) {
+            throw new ContractConflictException();
+        }
+
+        contract.close(request.closureDate());
+        contracts.flush();
+        return ContractResponse.from(contract);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void delete(
+            UUID actor,
+            UUID companyId,
+            UUID contractId,
+            long expectedVersion) {
+
+        writeOwner(actor, companyId);
+        if (expectedVersion < 0) throw invalid();
+
+        Contract contract = owned(companyId, contractId);
+        if (contract.getVersion() != expectedVersion) {
+            throw new ContractConflictException();
+        }
+
+        boolean referenced = adjustments.existsByCompanyIdAndContractId(companyId, contractId)
+                || partnerChangeGuards.orderedStream()
+                        .anyMatch(guard -> guard.blocksPartnerChange(companyId, contractId));
+        if (referenced) {
+            throw new ContractConflictException(
+                    ContractConflictException.Reason.CONTRACT_HAS_HISTORY);
+        }
+
+        contracts.delete(contract);
+        contracts.flush();
+    }
+
     private Company writeOwner(UUID actor, UUID companyId) {
         requireManage(actor, companyId);
         Company company = companies.findLockedById(companyId)
