@@ -47,6 +47,8 @@ public interface ClientSuccessActionRepository
             @Param("doneStatus") ClientSuccessActionStatus doneStatus,
             @Param("canceledStatus") ClientSuccessActionStatus canceledStatus);
 
+    boolean existsByDecisionIdAndCompanyId(UUID decisionId, UUID companyId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select action
