@@ -3,6 +3,7 @@ package com.finemp.finance.reporting;
 import com.finemp.access.CompanyPermission;
 import com.finemp.access.CompanyPermissionAuthorizationService;
 import com.finemp.administration.OrganizationAccessDeniedException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -30,7 +31,8 @@ public class ConsistencyDiagnosticsService {
     public Report report(UUID actor, UUID companyId) {
         requireRead(actor, companyId);
 
-        var checks = List.of(
+        var checks = new ArrayList<Check>();
+        checks.addAll(List.of(
                 check(
                         companyId,
                         "CONTRACT_PARTNER_COMPANY",
@@ -76,7 +78,32 @@ public class ConsistencyDiagnosticsService {
                           AND n.contract_id IS NOT NULL
                           AND n.business_partner_id <> c.business_partner_id
                         """,
-                        "n.id"));
+                        "n.id")));
+
+        var coverage = new ArrayList<String>(
+                List.of("CONTRACTS", "SERVICE_INVOICES", "REFERENTIAL_LINKS"));
+
+        if (hasAny(
+                actor,
+                companyId,
+                CompanyPermission.DEBT_VIEW,
+                CompanyPermission.DEBT_MANAGE)) {
+            checks.add(check(
+                    companyId,
+                    "DEBT_INSTALLMENT_LINK_COMPANY",
+                    "Vínculos de parcelas cuja dívida pertence a outra empresa",
+                    """
+                    FROM debt_installment_entry_links link
+                    JOIN debt_installments installment
+                      ON installment.id = link.debt_installment_id
+                    JOIN debt_agreements debt
+                      ON debt.id = installment.debt_agreement_id
+                    WHERE link.company_id = :company
+                      AND debt.company_id <> link.company_id
+                    """,
+                    "link.id"));
+            coverage.add("DEBT_INSTALLMENT_LINKS");
+        }
 
         long issueCount = checks.stream()
                 .mapToLong(Check::occurrenceCount)
@@ -85,9 +112,9 @@ public class ConsistencyDiagnosticsService {
         return new Report(
                 companyId,
                 true,
-                List.of("CONTRACTS", "SERVICE_INVOICES", "REFERENTIAL_LINKS"),
+                List.copyOf(coverage),
                 issueCount,
-                checks);
+                List.copyOf(checks));
     }
 
     private Check check(
