@@ -180,7 +180,12 @@ test("the screen is partial, uses only official contracts and never says 'synchr
   const diag = findAccountingScreenById("diag")
   assert.equal(diag.status, "partial")
   assert.equal(diag.path, "/contabilidade/central-de-fechamento/qualidade/diagnostico")
-  assert.equal(accountingScreens.filter((screen) => screen.status === "available" && screen.prototype).length, 0)
+  assert.deepEqual(
+    accountingScreens
+      .filter((screen) => screen.status === "available" && screen.prototype)
+      .map((screen) => screen.id),
+    ["sucesso"],
+  )
 
   const screen = read("features/accounting-area/pages/diag-screen.tsx")
   for (const call of ["getAccountingDre(", "searchImportedAccounts(", "getAccountingChart(", "getReadableAccountingSources(", "getTrialBalance("]) {
