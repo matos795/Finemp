@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
+import { AssetImportDialog } from "../components/asset-import-dialog"
 import { Modal } from "../../../components/finemp/modal"
 import { parseMoneyInput } from "../../../lib/formatters/money-input"
 import { Pager } from "../../../components/finemp/pager"
@@ -63,6 +64,7 @@ function AssetsCompanyPage() {
     })
     const [searchText, setSearchText] = useState("")
     const [dialog, setDialog] = useState<DialogState>(null)
+    const [importOpen, setImportOpen] = useState(false)
     const [disposing, setDisposing] = useState<Asset | null>(null)
     const [reversing, setReversing] = useState<Asset | null>(null)
     const [page, setPage] = useCompanyPage(companyId, JSON.stringify(filter))
@@ -193,6 +195,19 @@ function AssetsCompanyPage() {
                             onClick={() => setDialog({})}
                         >
                             + Bem
+                        </button>
+                    </div>
+                ) : null}
+
+                {canManage ? (
+                    <div className="f">
+                        <label>&nbsp;</label>
+                        <button
+                            type="button"
+                            className="btn sec"
+                            onClick={() => setImportOpen(true)}
+                        >
+                            Importar CSV
                         </button>
                     </div>
                 ) : null}
@@ -375,6 +390,14 @@ function AssetsCompanyPage() {
                     />
                 </div>
             )}
+
+            {importOpen && companyId && canManage ? (
+                <AssetImportDialog
+                    key={companyId}
+                    companyId={companyId}
+                    onClose={() => setImportOpen(false)}
+                />
+            ) : null}
 
             {dialog && companyId ? (
                 <AssetDialog
