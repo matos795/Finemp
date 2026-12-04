@@ -281,7 +281,8 @@ export function ClientSuccessActionsScreen(props: Props) {
                         <h3 style={{ margin: 0 }}>Acompanhamento das Ações</h3>
                         <p className="sub" style={{ marginBottom: 0 }}>
                             Registre pendências e ações da empresa com responsável, prazo e situação. A primeira
-                            fatia não cria notificações nem vínculo automático com o checklist.
+                            fatia não cria notificações nem vínculo automático com o checklist. As ações são
+                            cadastradas diretamente; o vínculo formal com a Ata de Decisões ainda não está disponível.
                         </p>
                     </div>
                     <div className="rr">
