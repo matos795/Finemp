@@ -9,6 +9,7 @@ import { useCompanyPage } from "../../../lib/api/use-company-page"
 import { currentUserQueryKey } from "../../auth/hooks/use-current-user"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { BusinessPartnerDialog } from "../components/business-partner-dialog"
+import { BusinessPartnerImportDialog } from "../components/business-partner-import-dialog"
 import {
     useBusinessPartnerMutations,
     useBusinessPartners,
@@ -36,6 +37,7 @@ const roleBadge = { CUSTOMER: "b-ok", SUPPLIER: "b-bad", BOTH: "b-gold" } as con
 type DialogState =
     | { mode: "form", partner?: BusinessPartner }
     | { mode: "delete", partner: BusinessPartner }
+    | { mode: "import" }
 
 /**
  * Cadastros › Clientes e fornecedores (renderParceiros do protótipo):
@@ -155,13 +157,22 @@ function BusinessPartnersCompanyPage() {
                 {canManage ? (
                     <div className="f">
                         <label>&nbsp;</label>
-                        <button
-                            type="button"
-                            className="btn"
-                            onClick={() => setDialog({ mode: "form" })}
-                        >
-                            + Cliente / fornecedor
-                        </button>
+                        <div style={{ display: "flex", gap: 8 }}>
+                            <button
+                                type="button"
+                                className="btn sec"
+                                onClick={() => setDialog({ mode: "import" })}
+                            >
+                                Importar CSV
+                            </button>
+                            <button
+                                type="button"
+                                className="btn"
+                                onClick={() => setDialog({ mode: "form" })}
+                            >
+                                + Cliente / fornecedor
+                            </button>
+                        </div>
                     </div>
                 ) : null}
             </div>
@@ -275,6 +286,14 @@ function BusinessPartnersCompanyPage() {
                     key={dialog.partner ? `${dialog.partner.id}-${dialog.partner.version}` : "new"}
                     companyId={companyId}
                     partner={dialog.partner}
+                    onClose={() => setDialog(null)}
+                />
+            ) : null}
+
+            {dialog?.mode === "import" && companyId ? (
+                <BusinessPartnerImportDialog
+                    key={companyId}
+                    companyId={companyId}
                     onClose={() => setDialog(null)}
                 />
             ) : null}
