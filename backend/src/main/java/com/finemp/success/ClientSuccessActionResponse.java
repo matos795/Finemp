@@ -14,6 +14,8 @@ public record ClientSuccessActionResponse(
         LocalDate dueOn,
         Instant completedAt,
         String notes,
+        UUID decisionId,
+        String decisionObjective,
         long version,
         Instant createdAt,
         Instant updatedAt) {
@@ -29,6 +31,8 @@ public record ClientSuccessActionResponse(
                 action.getDueOn(),
                 action.getCompletedAt(),
                 action.getNotes(),
+                action.getDecision() == null ? null : action.getDecision().getId(),
+                action.getDecision() == null ? null : action.getDecision().getObjective(),
                 action.getVersion(),
                 action.getCreatedAt(),
                 action.getUpdatedAt());
