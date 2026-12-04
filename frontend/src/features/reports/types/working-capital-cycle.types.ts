@@ -6,6 +6,12 @@ export interface WorkingCapitalCycleReport {
     periodDays: number
     receivableTitles: number
     payableTitles: number
+    receivedTitles: number
+    paidTitles: number
+    receivablesGrantedDays: string | null
+    receivablesRealDays: string | null
+    payablesGrantedDays: string | null
+    payablesRealDays: string | null
     receivablesDays: string | null
     payablesDays: string | null
     inventoryDays: string | null
@@ -14,6 +20,7 @@ export interface WorkingCapitalCycleReport {
     operatingCycleDays: string | null
     financialCycleDays: string | null
     dailyRevenue: string
+    dailyPurchases: string
     cycleWorkingCapital: string | null
 }
 

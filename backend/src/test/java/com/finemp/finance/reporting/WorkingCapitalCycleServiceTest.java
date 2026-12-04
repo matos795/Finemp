@@ -66,7 +66,7 @@ class WorkingCapitalCycleServiceTest {
     }
 
     @Test
-    void reportUsesInclusiveCompanyScopedDocumentPeriod() {
+    void reportUsesCompanyScopedIssuedOrSettledPeriodWithEffectiveClassification() {
         when(permissions.hasFreshPermission(
                 actor,
                 company,
@@ -82,8 +82,13 @@ class WorkingCapitalCycleServiceTest {
 
         verify(jdbc).query(
                 argThat((String sql) ->
-                        sql.contains("company_id=:company")
-                                && sql.contains("document_date BETWEEN :from AND :to")),
+                        sql.contains("e.company_id=:company")
+                                && sql.contains("e.document_date BETWEEN :from AND :to")
+                                && sql.contains("e.payment_date BETWEEN :from AND :to")
+                                && sql.contains("JOIN financial_categories c")
+                                && sql.contains("COALESCE(c.cash_activity,p.cash_activity,'OPERATING')")
+                                && sql.contains("COALESCE(c.dre_line,p.dre_line,'NAO')")
+                                && sql.contains("e.actual_paid_amount")),
                 argThat((org.springframework.jdbc.core.namedparam.SqlParameterSource params) ->
                         company.equals(params.getValue("company"))
                                 && LocalDate.of(2026, 11, 1).equals(params.getValue("from"))
