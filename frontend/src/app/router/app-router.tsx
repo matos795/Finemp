@@ -32,7 +32,7 @@ import { PresentationResultsPage } from "../../features/reports/pages/presentati
 import { CashVsOperationalDrePage } from "../../features/reports/pages/cash-vs-operational-dre-page"
 import { ReceivedPaymentsByMethodPage } from "../../features/reports/pages/received-payments-by-method-page"
 import { WorkingCapitalCyclePage } from "../../features/reports/pages/working-capital-cycle-page"
-import { WorkingCapitalPage } from "../../features/reports/pages/working-capital-page"
+import { WorkingCapitalPage } from "../../features/reports/pages/working-capital-page"\nimport { ManagerialBalancePage } from "../../features/reports/pages/managerial-balance-page"
 import { ConsistencyDiagnosticsPage } from "../../features/reports/pages/consistency-diagnostics-page"
 import { OperationalDrePage } from "../../features/operational-dre/pages/operational-dre-page"
 import { PlatformAdminPage } from "../../features/platform-admin/pages/platform-admin-page"
@@ -532,6 +532,20 @@ export function AppRouter() {
                                 ]}
                             >
                                 <CashVsOperationalDrePage />
+                            </RequirePermission>
+                        }
+                    />
+
+                    <Route
+                        path="/reports/balance-sheet"
+                        element={
+                            <RequirePermission
+                                permission={[
+                                    "BALANCE_SHEET_VIEW",
+                                    "BALANCE_SHEET_MANAGE",
+                                ]}
+                            >
+                                <ManagerialBalancePage />
                             </RequirePermission>
                         }
                     />
