@@ -1,6 +1,8 @@
 import { apiRequest } from "../../../lib/api/api-client.ts"
 import type {
     Contract,
+    ContractAdjustment,
+    ContractAdjustmentRequest,
     ContractFilter,
     ContractPage,
     ContractPartnerOptionPage,
@@ -85,6 +87,28 @@ export function updateContract(
     )
 }
 
+
+export function listContractAdjustments(
+    companyId: string,
+    contractId: string,
+    signal?: AbortSignal,
+): Promise<ContractAdjustment[]> {
+    return apiRequest<ContractAdjustment[]>(
+        `${contractsPath(companyId)}/${encodeURIComponent(contractId)}/adjustments`,
+        { signal },
+    )
+}
+
+export function applyContractAdjustment(
+    companyId: string,
+    contractId: string,
+    request: ContractAdjustmentRequest,
+): Promise<ContractAdjustment> {
+    return apiRequest<ContractAdjustment>(
+        `${contractsPath(companyId)}/${encodeURIComponent(contractId)}/adjustments`,
+        { method: "POST", body: JSON.stringify(request) },
+    )
+}
 
 export function getBillingOccurrences(
     companyId: string,

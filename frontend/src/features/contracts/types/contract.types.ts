@@ -88,3 +88,25 @@ export interface BillingGeneration {
     created: number
     createdBeforeTarget: number
 }
+
+/** Índices homologados (#706); vazio = reajuste sem índice (percentual digitado). */
+export type EconomicIndexType = "IPCA" | "IGP_M" | "INPC" | "INCC" | "IGP_DI"
+
+/** Reajuste aplicado (#810): fato datado, nunca alterado. Valores em texto decimal exato. */
+export interface ContractAdjustment {
+    id: string
+    contractId: string
+    adjustmentDate: string
+    indexType: EconomicIndexType | null
+    percent: string
+    fromAmount: string
+    toAmount: string
+    appliedAt: string
+}
+
+export interface ContractAdjustmentRequest {
+    percent: string
+    negativeConfirmed: boolean
+    indexType: EconomicIndexType | null
+    expectedVersion: number
+}
