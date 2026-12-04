@@ -4,8 +4,12 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.finemp.access.CompanyPermission;
 import com.finemp.access.CompanyPermissionAuthorizationService;
 import com.finemp.administration.OrganizationAccessDeniedException;
+import com.finemp.finance.category.CashActivity;
 import com.finemp.finance.category.FinancialDirection;
+import com.finemp.finance.category.OperationalDreLine;
 import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -17,9 +21,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Leitura do ciclo financeiro sobre os lançamentos canônicos.
+ *
+ * <p>O serviço escolhe dados, permissões e PME; as fórmulas de prazo ficam em
+ * {@link FinancialCycleCalculator}, compartilhadas com a NCG/Fleuriet.
+ */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 5)
 public class WorkingCapitalCycleService {
+
+    private static final MathContext MC = MathContext.DECIMAL128;
+    private static final int DAYS_SCALE = 2;
 
     private final CompanyPermissionAuthorizationService permissions;
     private final NamedParameterJdbcTemplate jdbc;
@@ -43,7 +56,6 @@ public class WorkingCapitalCycleService {
         requireRead(actor, company);
         validate(from, to, inventoryDays);
 
-        // #697: o PME explícito da requisição prevalece; sem ele, usa o PME configurado da Company.
         InventoryDaysSource source = InventoryDaysSource.REQUEST;
         if (inventoryDays == null) {
             var configured = settings.configured(company)
@@ -58,52 +70,86 @@ public class WorkingCapitalCycleService {
                 .addValue("from", from)
                 .addValue("to", to);
 
-        var entries = new ArrayList<WorkingCapitalCycleCalculator.Entry>();
+        var entries = new ArrayList<FinancialCycleCalculator.Item>();
         RowCallbackHandler collect = rs -> entries.add(
-                new WorkingCapitalCycleCalculator.Entry(
+                new FinancialCycleCalculator.Item(
                         FinancialDirection.valueOf(rs.getString("direction")),
                         rs.getBigDecimal("nominal_amount"),
                         rs.getObject("document_date", LocalDate.class),
                         rs.getObject("due_date", LocalDate.class),
-                        rs.getObject("payment_date", LocalDate.class)));
+                        rs.getObject("payment_date", LocalDate.class),
+                        rs.getBigDecimal("actual_paid_amount"),
+                        CashActivity.valueOf(rs.getString("activity")),
+                        OperationalDreLine.valueOf(rs.getString("dre"))));
 
+        /*
+         * Precisamos das duas populações de cicloPeriodo:
+         * - emitidos: document_date na janela;
+         * - realizados: payment_date na janela, mesmo se o documento nasceu antes.
+         */
         jdbc.query("""
-                SELECT direction, nominal_amount, document_date, due_date, payment_date
-                FROM financial_entries
-                WHERE company_id=:company
-                  AND document_date BETWEEN :from AND :to
-                ORDER BY document_date ASC, id ASC
+                SELECT e.direction,
+                       e.nominal_amount,
+                       e.document_date,
+                       e.due_date,
+                       e.payment_date,
+                       e.actual_paid_amount,
+                       COALESCE(c.cash_activity,p.cash_activity,'OPERATING') AS activity,
+                       COALESCE(c.dre_line,p.dre_line,'NAO') AS dre
+                FROM financial_entries e
+                JOIN financial_categories c
+                  ON c.company_id=e.company_id AND c.id=e.category_id
+                LEFT JOIN financial_categories p
+                  ON p.company_id=e.company_id AND p.id=c.parent_id
+                WHERE e.company_id=:company
+                  AND (e.document_date BETWEEN :from AND :to
+                       OR e.payment_date BETWEEN :from AND :to)
+                ORDER BY e.document_date ASC,e.id ASC
                 """,
                 params,
                 collect);
 
-        int periodDays = Math.toIntExact(ChronoUnit.DAYS.between(from, to) + 1);
-        var calculated = WorkingCapitalCycleCalculator.calculate(
-                entries,
-                inventoryDays,
-                periodDays);
+        var calculated = FinancialCycleCalculator.calculate(from, to, entries);
+        var sales = calculated.sales();
+        var purchases = calculated.purchases();
 
-        long receivableTitles = entries.stream()
-                .filter(entry -> entry.direction() == FinancialDirection.INCOME)
-                .count();
-        long payableTitles = entries.stream()
-                .filter(entry -> entry.direction() == FinancialDirection.EXPENSE)
-                .count();
+        BigDecimal pmr = sales.preferredDays();
+        BigDecimal pmp = purchases.preferredDays();
+        BigDecimal pme = inventoryDays == null
+                ? null
+                : inventoryDays.setScale(DAYS_SCALE, RoundingMode.HALF_UP);
+
+        BigDecimal operating = pmr == null || pme == null
+                ? null
+                : pmr.add(pme, MC);
+        BigDecimal financial = operating == null || pmp == null
+                ? null
+                : operating.subtract(pmp, MC);
+        BigDecimal cycleWorkingCapital = financial == null
+                ? null
+                : sales.daily().multiply(financial, MC);
 
         return new Report(
                 from,
                 to,
-                periodDays,
-                receivableTitles,
-                payableTitles,
-                calculated.receivablesDays(),
-                calculated.payablesDays(),
-                calculated.inventoryDays(),
+                calculated.days(),
+                sales.emittedTitles(),
+                purchases.emittedTitles(),
+                sales.settledTitles(),
+                purchases.settledTitles(),
+                days(sales.grantedDays()),
+                days(sales.realDays()),
+                days(purchases.grantedDays()),
+                days(purchases.realDays()),
+                days(pmr),
+                days(pmp),
+                pme,
                 source,
-                calculated.operatingCycleDays(),
-                calculated.financialCycleDays(),
-                calculated.dailyRevenue(),
-                calculated.cycleWorkingCapital());
+                days(operating),
+                days(financial),
+                money(sales.daily()),
+                money(purchases.daily()),
+                cycleWorkingCapital == null ? null : money(cycleWorkingCapital));
     }
 
     private void requireRead(UUID actor, UUID company) {
@@ -134,9 +180,17 @@ public class WorkingCapitalCycleService {
                 || inventoryDays != null
                     && (inventoryDays.signum() < 0
                         || inventoryDays.compareTo(new BigDecimal("3650")) > 0
-                        || inventoryDays.scale() > 2)) {
+                        || inventoryDays.stripTrailingZeros().scale() > 2)) {
             throw new IllegalArgumentException("Parâmetros do ciclo financeiro inválidos.");
         }
+    }
+
+    private static BigDecimal days(BigDecimal value) {
+        return value == null ? null : value.setScale(DAYS_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal money(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP);
     }
 
     public record Report(
@@ -145,6 +199,12 @@ public class WorkingCapitalCycleService {
             int periodDays,
             long receivableTitles,
             long payableTitles,
+            long receivedTitles,
+            long paidTitles,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal receivablesGrantedDays,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal receivablesRealDays,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal payablesGrantedDays,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal payablesRealDays,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal receivablesDays,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal payablesDays,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal inventoryDays,
@@ -152,6 +212,7 @@ public class WorkingCapitalCycleService {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal operatingCycleDays,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal financialCycleDays,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal dailyRevenue,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal dailyPurchases,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal cycleWorkingCapital) {
     }
 
