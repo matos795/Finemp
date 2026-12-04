@@ -18,7 +18,7 @@ const router = readFileSync(
 test("import center is a published route instead of a roadmap item", () => {
   assert.match(
     navigation,
-    /id:\s*"impexp"[\s\S]*?label:\s*"Importação e exportação"[\s\S]*?path:\s*"\\/imports"/,
+    /id:\s*"impexp"[\s\S]*?label:\s*"Importação e exportação"[\s\S]*?path:\s*"\/imports"/,
   )
   assert.match(router, /path="\/imports" element={<ImportCenterPage \/>}/)
 })
