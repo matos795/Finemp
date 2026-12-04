@@ -206,6 +206,15 @@ export const navigationModules: NavigationModule[] = [
                 permissions: ["BALANCE_SHEET_VIEW"],
             },
             {
+                id: "indFin",
+                label: "Indicadores financeiros",
+                path: "/reports/financial-indicators",
+                permissionGroups: [
+                    ["BALANCE_SHEET_VIEW"],
+                    ["FINANCIAL_ENTRY_VIEW", "FINANCIAL_ENTRY_MANAGE"],
+                ],
+            },
+            {
                 id: "balCompl",
                 label: "Complementos patrimoniais",
                 path: "/reports/balance/adjustments",
