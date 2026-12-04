@@ -124,6 +124,10 @@ test("result center import UI is manager-only and keeps parent-order errors visi
   )
 
   assert.match(page, /canManage[\s\S]*?Importar CSV/)
+  assert.match(dialog, /<Modal/)
+  assert.match(dialog, /labelledBy="result-center-import-title"/)
+  assert.match(dialog, /className="mact"/)
+  assert.doesNotMatch(dialog, /className="box"|className="modalhead"|className="modalfoot"/)
   assert.match(dialog, /PARENT_NOT_READY/)
   assert.match(dialog, /Pai ainda não disponível/)
   assert.match(dialog, /previewGeneration === selectedGeneration/)
