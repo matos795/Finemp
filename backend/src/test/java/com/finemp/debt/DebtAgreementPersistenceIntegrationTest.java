@@ -55,6 +55,51 @@ class DebtAgreementPersistenceIntegrationTest {
     }
 
     @Test
+    void referenceDatePersistsWhileLegacyAgreementsRemainNullable() {
+        var company = companies.saveAndFlush(new Company(
+                "Synthetic Debt Reference",
+                "55555555000191"));
+
+        var dated = debts.saveAndFlush(new DebtAgreement(
+                company,
+                null,
+                new DebtAgreementValues(
+                        DebtOrigin.TAX,
+                        "Com referência",
+                        DebtAmortizationSystem.SAC,
+                        new BigDecimal("600.00"),
+                        2,
+                        BigDecimal.ZERO,
+                        DebtRateInputPeriod.MONTHLY,
+                        null,
+                        LocalDate.of(2025, 12, 15),
+                        LocalDate.of(2026, 1, 31))));
+
+        var legacy = debts.saveAndFlush(new DebtAgreement(
+                company,
+                null,
+                new DebtAgreementValues(
+                        DebtOrigin.TAX,
+                        "Legado",
+                        DebtAmortizationSystem.SAC,
+                        new BigDecimal("600.00"),
+                        2,
+                        BigDecimal.ZERO,
+                        DebtRateInputPeriod.MONTHLY,
+                        null,
+                        LocalDate.of(2026, 1, 31))));
+
+        entityManager.clear();
+
+        assertThat(debts.findByIdAndCompanyId(dated.getId(), company.getId()).orElseThrow()
+                        .getValues().referenceDate())
+                .isEqualTo(LocalDate.of(2025, 12, 15));
+        assertThat(debts.findByIdAndCompanyId(legacy.getId(), company.getId()).orElseThrow()
+                        .getValues().referenceDate())
+                .isNull();
+    }
+
+    @Test
     void replacingPlannedScheduleDeletesOldDerivedRows() {
         var company = companies.saveAndFlush(new Company(
                 "Synthetic Debt Replace",

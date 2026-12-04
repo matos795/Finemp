@@ -47,6 +47,9 @@ test("four debt origins are real permission-guarded routes", () => {
   assert.match(page, /installment\.interestAmount/)
   assert.match(page, /installment\.amortizationAmount/)
   assert.match(page, /debt\.effectiveMonthlyRate/)
+  assert.match(page, /Data da contratação/)
+  assert.match(page, /Vencimento original/)
+  assert.match(page, /debtReferenceDate/)
 
   assert.doesNotMatch(page, /parseFloat/)
   assert.doesNotMatch(
@@ -124,6 +127,7 @@ test("debt writes preserve exact decimal text and optimistic version", async () 
       inputRatePeriod: "MONTHLY",
       fixedInstallmentAmount: null,
       effectiveMonthlyRate: "3.000000000000",
+      referenceDate: "2025-12-15",
       firstDueDate: "2026-01-31",
       version: 7,
       createdAt: "",
@@ -141,6 +145,7 @@ test("debt writes preserve exact decimal text and optimistic version", async () 
     inputRate: "3.000000000000",
     inputRatePeriod: "MONTHLY",
     fixedInstallmentAmount: null,
+    referenceDate: "2025-12-15",
     firstDueDate: "2026-01-31",
   }
 
@@ -162,8 +167,10 @@ test("debt writes preserve exact decimal text and optimistic version", async () 
   assert.equal(createBody.principalAmount, "1000.00")
   assert.equal(typeof createBody.inputRate, "string")
   assert.equal(createBody.inputRate, "3.000000000000")
+  assert.equal(createBody.referenceDate, "2025-12-15")
   assert.equal(createBody.expectedVersion, null)
 
   assert.equal(typeof updateBody.principalAmount, "string")
+  assert.equal(updateBody.referenceDate, "2025-12-15")
   assert.equal(updateBody.expectedVersion, 7)
 })

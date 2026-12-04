@@ -217,6 +217,7 @@ public class DebtAgreementService {
                     decimalOrNull(request.inputRate()),
                     request.inputRatePeriod(),
                     decimalOrNull(request.fixedInstallmentAmount()),
+                    request.referenceDate(),
                     request.firstDueDate());
         } catch (NumberFormatException exception) {
             throw invalid();

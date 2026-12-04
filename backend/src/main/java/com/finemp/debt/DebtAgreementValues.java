@@ -34,6 +34,9 @@ public record DebtAgreementValues(
         @Column(name = "fixed_installment_amount", precision = 19, scale = 2)
         BigDecimal fixedInstallmentAmount,
 
+        @Column(name = "reference_date")
+        LocalDate referenceDate,
+
         @Column(name = "first_due_date", nullable = false)
         LocalDate firstDueDate,
 
@@ -52,6 +55,30 @@ public record DebtAgreementValues(
             LocalDate firstDueDate) {
         this(
                 origin,
+                description,
+                amortizationSystem,
+                principalAmount,
+                installmentCount,
+                inputRate,
+                inputRatePeriod,
+                fixedInstallmentAmount,
+                null,
+                firstDueDate);
+    }
+
+    public DebtAgreementValues(
+            DebtOrigin origin,
+            String description,
+            DebtAmortizationSystem amortizationSystem,
+            BigDecimal principalAmount,
+            int installmentCount,
+            BigDecimal inputRate,
+            DebtRateInputPeriod inputRatePeriod,
+            BigDecimal fixedInstallmentAmount,
+            LocalDate referenceDate,
+            LocalDate firstDueDate) {
+        this(
+                origin,
                 normalizeDescription(description),
                 amortizationSystem,
                 money(principalAmount),
@@ -59,6 +86,7 @@ public record DebtAgreementValues(
                 normalizeInputRate(inputRate),
                 inputRatePeriod,
                 fixedInstallmentAmount == null ? null : money(fixedInstallmentAmount),
+                referenceDate,
                 firstDueDate,
                 effectiveRate(
                         amortizationSystem,

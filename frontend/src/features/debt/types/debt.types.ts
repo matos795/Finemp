@@ -29,6 +29,7 @@ export interface DebtAgreement {
     inputRatePeriod: DebtRateInputPeriod
     fixedInstallmentAmount: string | null
     effectiveMonthlyRate: string
+    referenceDate: string | null
     firstDueDate: string
     version: number
     createdAt: string
@@ -70,5 +71,6 @@ export interface DebtAgreementValues {
     inputRate: string | null
     inputRatePeriod: DebtRateInputPeriod
     fixedInstallmentAmount: string | null
+    referenceDate: string | null
     firstDueDate: string
 }
