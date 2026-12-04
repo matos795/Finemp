@@ -9,6 +9,7 @@ import { ACCOUNTING_AREA_HOME, findAccountingScreen, findAccountingScreenById } 
 import { AccountingScreenPage } from "../pages/accounting-screen-page"
 import { CfpreScreen } from "../pages/cfpre-screen"
 import { ClientSuccessActionsScreen } from "../pages/client-success-actions-screen"
+import { ClosingDecisionsScreen } from "../pages/closing-decisions-screen"
 import { ClosingChecklistScreen } from "../pages/closing-checklist-screen"
 import { ChartScreen } from "../pages/chart-screen"
 import { DebitCreditTotalsScreen } from "../pages/debit-credit-totals-screen"
@@ -176,7 +177,15 @@ export function AccountingAreaLayout() {
                                 />
 
                                 <main>
-                                    {current.screen.id === "sucesso" ? (
+                                    {current.screen.id === "ata" ? (
+                                        <ClosingDecisionsScreen
+                                            key={company?.companyId ?? "none"}
+                                            screen={current.screen}
+                                            competence={effectiveCompetence}
+                                            baseText={baseText}
+                                            onCompetenceChange={setCompetence}
+                                        />
+                                    ) : current.screen.id === "sucesso" ? (
                                         <ClientSuccessActionsScreen
                                             key={company?.companyId ?? "none"}
                                             screen={current.screen}
