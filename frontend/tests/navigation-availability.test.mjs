@@ -54,6 +54,7 @@ test("a financial client sees the published financial screens it is allowed to o
     "ctr:ctrInad,ctrFormas",
     "cad:empresas,cadEmp,cadContas,cadPlano",
     "ajuda:faq,tutor",
+    "dem:impexp",
   ])
 })
 
@@ -70,7 +71,7 @@ test("Company and Platform permissions keep filtering the available items", () =
 
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("BANK_ACCOUNT_VIEW"), none)),
-    ["fluxo:transf", "cad:empresas,cadEmp,cadContas", "ajuda:faq,tutor"],
+    ["fluxo:transf", "cad:empresas,cadEmp,cadContas", "ajuda:faq,tutor", "dem:impexp"],
   )
 
   assert.deepEqual(
@@ -126,11 +127,11 @@ test("Clientes e fornecedores is published for BUSINESS_PARTNER_VIEW or MANAGE o
   assert.equal(item.path, "/business-partners")
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("BUSINESS_PARTNER_VIEW"), none)),
-    ["cad:empresas,cadEmp,parc", "ajuda:faq,tutor"],
+    ["cad:empresas,cadEmp,parc", "ajuda:faq,tutor", "dem:impexp"],
   )
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("BUSINESS_PARTNER_MANAGE", "BANK_ACCOUNT_VIEW"), none)),
-    ["fluxo:transf", "cad:empresas,cadEmp,parc,cadContas", "ajuda:faq,tutor"],
+    ["fluxo:transf", "cad:empresas,cadEmp,parc,cadContas", "ajuda:faq,tutor", "dem:impexp"],
   )
   assert.equal(findNavigationByPath(navigationModules, "/business-partners").item.id, "parc")
 })
@@ -194,7 +195,7 @@ test("availability batch routes are published with their real permission boundar
 
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("RESULT_CENTER_VIEW"), none)),
-    ["cad:empresas,cadEmp,cr", "ajuda:faq,tutor"],
+    ["cad:empresas,cadEmp,cr", "ajuda:faq,tutor", "dem:impexp"],
   )
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("FINANCIAL_PERIOD_VIEW"), none)),
@@ -219,7 +220,7 @@ test("company accounting readers keep the legacy movements route in static navig
       can("ACCOUNT_CLASSIFICATION_VIEW"),
       none,
     )),
-    ["cad:empresas,cadEmp", "ajuda:faq,tutor"],
+    ["cad:empresas,cadEmp", "ajuda:faq,tutor", "dem:impexp"],
   )
 
   assert.deepEqual(
@@ -441,12 +442,12 @@ test("firm members are routed from the sidebar into the Accounting Area without 
 test("Estoque publishes Produtos e saldos and Movimentações (kardex) only for inventory permissions", () => {
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("INVENTORY_VIEW"), none)),
-    ["est:estProd,estMov", "cad:empresas,cadEmp", "ajuda:faq,tutor"],
+    ["est:estProd,estMov", "cad:empresas,cadEmp", "ajuda:faq,tutor", "dem:impexp"],
   )
 
   assert.deepEqual(
     ids(visibleNavigation(navigationModules, can("INVENTORY_MANAGE"), none)),
-    ["est:estProd,estMov", "cad:empresas,cadEmp", "ajuda:faq,tutor"],
+    ["est:estProd,estMov", "cad:empresas,cadEmp", "ajuda:faq,tutor", "dem:impexp"],
   )
 
   assert.equal(
