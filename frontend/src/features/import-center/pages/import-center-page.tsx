@@ -103,13 +103,22 @@ const capabilities: ImportCapability[] = [
         action: "Abrir categorias financeiras",
     },
     {
-        title: "Estoque",
-        state: "PARTIAL",
+        title: "Produtos de estoque",
+        state: "IMPORTABLE",
         description:
-            "Produtos aceitam saldo inicial e ajustes/inventário. NF-e/XML e itens financeiros ainda não alimentam automaticamente o Kardex.",
+            "Template CSV FINEMP com preview. Produtos são criados por SKU e podem trazer saldo inicial; SKU já cadastrado não é sobrescrito. NF-e/XML continua fora deste fluxo.",
         route: "/inventory/products",
         permissions: ["INVENTORY_VIEW", "INVENTORY_MANAGE"],
         action: "Abrir produtos e saldos",
+    },
+    {
+        title: "Bens patrimoniais",
+        state: "IMPORTABLE",
+        description:
+            "Template CSV FINEMP com preview. Bens são criados por plaqueta; plaqueta já cadastrada não é sobrescrita. Fornecedor e centro de resultado são ajustados depois pela tela.",
+        route: "/assets",
+        permissions: ["ASSET_VIEW", "ASSET_MANAGE"],
+        action: "Abrir bens",
     },
 ]
 
