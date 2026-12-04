@@ -1,7 +1,9 @@
 package com.finemp.security;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.finemp.TestcontainersConfiguration;
@@ -15,11 +17,13 @@ import com.finemp.access.UserAccountRepository;
 import com.finemp.company.Company;
 import com.finemp.company.CompanyRepository;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -104,6 +108,39 @@ class ContractSecurityHttpIntegrationTest {
                         .with(user(new UserAccountPrincipal(actor)))
                         .param("competence", "2026-13"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void contractClosureReachesControllerForContractManager() throws Exception {
+        var actor = users.saveAndFlush(new UserAccount(
+                "Synthetic Contract Closure Manager",
+                "contract-closure-manager@example.invalid",
+                "hash"));
+        var company = companies.saveAndFlush(new Company(
+                "Synthetic Contract Closure Company",
+                "55555555000163"));
+
+        grants.saveAndFlush(new CompanyAccessGrant(
+                actor,
+                company,
+                CompanyAccessRole.VIEWER,
+                CostCenterScope.ALL,
+                Set.of(CompanyPermission.CONTRACT_MANAGE)));
+
+        mvc.perform(post(
+                        "/api/companies/{companyId}/contracts/{contractId}/closure",
+                        company.getId(),
+                        UUID.randomUUID())
+                        .with(user(new UserAccountPrincipal(actor)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "closureDate":"2026-12-04",
+                                  "expectedVersion":0
+                                }
+                                """))
+                .andExpect(status().isNotFound());
     }
 
     @Test
