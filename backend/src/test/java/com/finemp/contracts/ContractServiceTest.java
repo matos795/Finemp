@@ -30,6 +30,7 @@ class ContractServiceTest {
     @Mock BusinessPartnerRepository partners;
     @Mock CompanyPermissionAuthorizationService permissions;
     @Mock ObjectProvider<ContractPartnerChangeGuard> partnerChangeGuards;
+    @Mock ContractAdjustmentRepository adjustments;
 
     @Test
     void managePermissionIsRequiredForCreate() {
@@ -158,6 +159,178 @@ class ContractServiceTest {
     }
 
     @Test
+    void closeSetsEndDateOnlyWhenItWasEmpty() {
+        var company = mock(Company.class);
+        var partner = mock(BusinessPartner.class);
+        var closureDate = LocalDate.of(2026, 12, 4);
+
+        var withoutEnd = new Contract(
+                company,
+                partner,
+                new ContractValues(
+                        ContractDirection.INCOME,
+                        "Mensalidade",
+                        LocalDate.of(2026, 1, 1),
+                        null,
+                        10,
+                        new java.math.BigDecimal("100.00"),
+                        true));
+        withoutEnd.close(closureDate);
+        assertFalse(withoutEnd.getValues().active());
+        assertEquals(closureDate, withoutEnd.getValues().endDate());
+
+        var existingEnd = LocalDate.of(2026, 12, 31);
+        var withEnd = new Contract(
+                company,
+                partner,
+                new ContractValues(
+                        ContractDirection.INCOME,
+                        "Mensalidade",
+                        LocalDate.of(2026, 1, 1),
+                        existingEnd,
+                        10,
+                        new java.math.BigDecimal("100.00"),
+                        true));
+        withEnd.close(closureDate);
+        assertFalse(withEnd.getValues().active());
+        assertEquals(existingEnd, withEnd.getValues().endDate());
+    }
+
+    @Test
+    void closeUsesExpectedVersionAndPreservesHistory() {
+        var actor = UUID.randomUUID();
+        var companyId = UUID.randomUUID();
+        var contractId = UUID.randomUUID();
+        var company = mock(Company.class);
+        var contract = mock(Contract.class);
+        var closureDate = LocalDate.of(2026, 12, 4);
+
+        when(permissions.hasFreshPermission(actor, companyId, CompanyPermission.CONTRACT_MANAGE))
+                .thenReturn(true);
+        when(companies.findLockedById(companyId)).thenReturn(Optional.of(company));
+        when(contracts.findByIdAndCompanyId(contractId, companyId)).thenReturn(Optional.of(contract));
+        when(contract.getVersion()).thenReturn(3L);
+        var partner = mock(BusinessPartner.class);
+        var profile = mock(BusinessPartnerProfile.class);
+        when(contract.getCompany()).thenReturn(company);
+        when(contract.getBusinessPartner()).thenReturn(partner);
+        when(partner.getProfile()).thenReturn(profile);
+        when(profile.name()).thenReturn("Cliente sintético");
+        when(contract.getValues()).thenReturn(new ContractValues(
+                ContractDirection.INCOME,
+                "Mensalidade",
+                LocalDate.of(2026, 1, 1),
+                null,
+                10,
+                new java.math.BigDecimal("100.00"),
+                false));
+
+        service().close(
+                actor,
+                companyId,
+                contractId,
+                new ContractClosureRequest(closureDate, 3L));
+
+        verify(contract).close(closureDate);
+        verify(contracts).flush();
+    }
+
+    @Test
+    void staleVersionBlocksCloseBeforeMutation() {
+        var actor = UUID.randomUUID();
+        var companyId = UUID.randomUUID();
+        var contractId = UUID.randomUUID();
+        var company = mock(Company.class);
+        var contract = mock(Contract.class);
+
+        when(permissions.hasFreshPermission(actor, companyId, CompanyPermission.CONTRACT_MANAGE))
+                .thenReturn(true);
+        when(companies.findLockedById(companyId)).thenReturn(Optional.of(company));
+        when(contracts.findByIdAndCompanyId(contractId, companyId)).thenReturn(Optional.of(contract));
+        when(contract.getVersion()).thenReturn(2L);
+
+        assertThrows(
+                ContractConflictException.class,
+                () -> service().close(
+                        actor,
+                        companyId,
+                        contractId,
+                        new ContractClosureRequest(LocalDate.of(2026, 12, 4), 1L)));
+
+        verify(contract, never()).close(any());
+    }
+
+    @Test
+    void contractWithoutHistoryCanBeDeleted() {
+        var actor = UUID.randomUUID();
+        var companyId = UUID.randomUUID();
+        var contractId = UUID.randomUUID();
+        var company = mock(Company.class);
+        var contract = mock(Contract.class);
+
+        when(permissions.hasFreshPermission(actor, companyId, CompanyPermission.CONTRACT_MANAGE))
+                .thenReturn(true);
+        when(companies.findLockedById(companyId)).thenReturn(Optional.of(company));
+        when(contracts.findByIdAndCompanyId(contractId, companyId)).thenReturn(Optional.of(contract));
+        when(contract.getVersion()).thenReturn(4L);
+        when(partnerChangeGuards.orderedStream()).thenReturn(java.util.stream.Stream.empty());
+
+        service().delete(actor, companyId, contractId, 4L);
+
+        verify(contracts).delete(contract);
+        verify(contracts).flush();
+    }
+
+    @Test
+    void linkedBillingOrInvoiceBlocksDelete() {
+        var actor = UUID.randomUUID();
+        var companyId = UUID.randomUUID();
+        var contractId = UUID.randomUUID();
+        var company = mock(Company.class);
+        var contract = mock(Contract.class);
+        var guard = mock(ContractPartnerChangeGuard.class);
+
+        when(permissions.hasFreshPermission(actor, companyId, CompanyPermission.CONTRACT_MANAGE))
+                .thenReturn(true);
+        when(companies.findLockedById(companyId)).thenReturn(Optional.of(company));
+        when(contracts.findByIdAndCompanyId(contractId, companyId)).thenReturn(Optional.of(contract));
+        when(contract.getVersion()).thenReturn(0L);
+        when(partnerChangeGuards.orderedStream()).thenReturn(java.util.stream.Stream.of(guard));
+        when(guard.blocksPartnerChange(companyId, contractId)).thenReturn(true);
+
+        var error = assertThrows(
+                ContractConflictException.class,
+                () -> service().delete(actor, companyId, contractId, 0L));
+
+        assertEquals(ContractConflictException.Reason.CONTRACT_HAS_HISTORY, error.reason());
+        verify(contracts, never()).delete(any());
+    }
+
+    @Test
+    void adjustmentHistoryBlocksDeleteEvenWithoutOtherReferences() {
+        var actor = UUID.randomUUID();
+        var companyId = UUID.randomUUID();
+        var contractId = UUID.randomUUID();
+        var company = mock(Company.class);
+        var contract = mock(Contract.class);
+
+        when(permissions.hasFreshPermission(actor, companyId, CompanyPermission.CONTRACT_MANAGE))
+                .thenReturn(true);
+        when(companies.findLockedById(companyId)).thenReturn(Optional.of(company));
+        when(contracts.findByIdAndCompanyId(contractId, companyId)).thenReturn(Optional.of(contract));
+        when(contract.getVersion()).thenReturn(0L);
+        when(adjustments.existsByCompanyIdAndContractId(companyId, contractId)).thenReturn(true);
+
+        var error = assertThrows(
+                ContractConflictException.class,
+                () -> service().delete(actor, companyId, contractId, 0L));
+
+        assertEquals(ContractConflictException.Reason.CONTRACT_HAS_HISTORY, error.reason());
+        verify(partnerChangeGuards, never()).orderedStream();
+        verify(contracts, never()).delete(any());
+    }
+
+    @Test
     void moneyRejectsFractionsOfCent() {
         assertThrows(
                 IllegalArgumentException.class,
@@ -178,7 +351,7 @@ class ContractServiceTest {
                 partners,
                 permissions,
                 partnerChangeGuards,
-                mock(ContractAdjustmentRepository.class));
+                adjustments);
     }
 
     private ContractRequest request(UUID partnerId, Long version) {

@@ -88,6 +88,34 @@ export function updateContract(
 }
 
 
+export function closeContract(
+    companyId: string,
+    contract: Contract,
+    closureDate: string,
+): Promise<Contract> {
+    return apiRequest<Contract>(
+        `${contractsPath(companyId)}/${encodeURIComponent(contract.id)}/closure`,
+        {
+            method: "POST",
+            body: JSON.stringify({
+                closureDate,
+                expectedVersion: contract.version,
+            }),
+        },
+    )
+}
+
+export function deleteContract(
+    companyId: string,
+    contract: Contract,
+): Promise<void> {
+    return apiRequest<void>(
+        `${contractsPath(companyId)}/${encodeURIComponent(contract.id)}?expectedVersion=${contract.version}`,
+        { method: "DELETE" },
+    )
+}
+
+
 export function listContractAdjustments(
     companyId: string,
     contractId: string,

@@ -140,6 +140,27 @@ public class ContractController {
                 request);
     }
 
+    @PostMapping("/{contractId}/closure")
+    public ContractResponse close(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @PathVariable UUID contractId,
+            @Valid @RequestBody ContractClosureRequest request) {
+
+        return service.close(actor.getUserAccountId(), companyId, contractId, request);
+    }
+
+    @DeleteMapping("/{contractId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @PathVariable UUID contractId,
+            @RequestParam long expectedVersion) {
+
+        service.delete(actor.getUserAccountId(), companyId, contractId, expectedVersion);
+    }
+
     @GetMapping("/{contractId}/adjustments")
     public java.util.List<ContractAdjustmentResponse> adjustments(
             @AuthenticationPrincipal UserAccountPrincipal actor,

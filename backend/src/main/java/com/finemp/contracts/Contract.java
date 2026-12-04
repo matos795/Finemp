@@ -48,6 +48,15 @@ public class Contract {
         this.values = values;
     }
 
+    public void close(java.time.LocalDate closureDate) {
+        if (closureDate == null) throw invalid();
+        var v = this.values;
+        var endDate = v.endDate() == null ? closureDate : v.endDate();
+        this.values = new ContractValues(
+                v.direction(), v.description(), v.startDate(), endDate, v.billingDay(),
+                v.monthlyAmount(), false, v.billingPeriodMonths(), v.dueNextMonth());
+    }
+
     /** Reajuste aplicado (#810): só o valor muda; o histórico fica em {@link ContractAdjustment}. */
     public void applyAdjustedAmount(java.math.BigDecimal adjustedAmount) {
         var v = this.values;
