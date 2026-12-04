@@ -5,7 +5,8 @@ public class ContractConflictException extends RuntimeException {
     public enum Reason {
         STALE_VERSION,
         REFERENCED_PARTNER_CHANGE,
-        AMOUNT_LOCKED_BY_ADJUSTMENTS
+        AMOUNT_LOCKED_BY_ADJUSTMENTS,
+        CONTRACT_HAS_HISTORY
     }
 
     private final Reason reason;
@@ -31,6 +32,8 @@ public class ContractConflictException extends RuntimeException {
                     "O parceiro do contrato não pode ser alterado enquanto houver nota fiscal vinculada.";
             case AMOUNT_LOCKED_BY_ADJUSTMENTS ->
                     "O valor do contrato já tem reajustes registrados. Use Aplicar reajuste para alterá-lo.";
+            case CONTRACT_HAS_HISTORY ->
+                    "O contrato possui histórico vinculado e não pode ser excluído. Encerre o contrato para preservar o histórico.";
         };
     }
 }
