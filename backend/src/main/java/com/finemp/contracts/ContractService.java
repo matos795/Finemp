@@ -27,13 +27,16 @@ public class ContractService {
     private final BusinessPartnerRepository partners;
     private final CompanyPermissionAuthorizationService permissions;
     private final ObjectProvider<ContractPartnerChangeGuard> partnerChangeGuards;
+    private final ContractAdjustmentRepository adjustments;
 
     public ContractService(
             ContractRepository contracts,
             CompanyRepository companies,
             BusinessPartnerRepository partners,
             CompanyPermissionAuthorizationService permissions,
-            ObjectProvider<ContractPartnerChangeGuard> partnerChangeGuards) {
+            ObjectProvider<ContractPartnerChangeGuard> partnerChangeGuards,
+            ContractAdjustmentRepository adjustments) {
+        this.adjustments = adjustments;
         this.contracts = contracts;
         this.companies = companies;
         this.partners = partners;
@@ -135,7 +138,15 @@ public class ContractService {
             throw new ContractConflictException(
                     ContractConflictException.Reason.REFERENCED_PARTNER_CHANGE);
         }
-        contract.replace(partner, values(request));
+        ContractValues values = values(request);
+        if (values.monthlyAmount().compareTo(contract.getValues().monthlyAmount()) != 0
+                && adjustments.existsByCompanyIdAndContractId(companyId, contractId)) {
+            // Com histórico de reajustes o valor vigente vem do histórico (#810): editar o valor
+            // aqui seria ignorado nas competências reajustadas.
+            throw new ContractConflictException(
+                    ContractConflictException.Reason.AMOUNT_LOCKED_BY_ADJUSTMENTS);
+        }
+        contract.replace(partner, values);
         contracts.flush();
 
         return ContractResponse.from(contract);

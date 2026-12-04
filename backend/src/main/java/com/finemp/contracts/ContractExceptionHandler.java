@@ -39,9 +39,11 @@ public class ContractExceptionHandler {
                 exception.getMessage());
         detail.setProperty(
                 "code",
-                exception.reason() == ContractConflictException.Reason.REFERENCED_PARTNER_CHANGE
-                        ? "CONTRACT_REFERENCED_PARTNER_CHANGE"
-                        : "CONTRACT_STALE_VERSION");
+                switch (exception.reason()) {
+                    case REFERENCED_PARTNER_CHANGE -> "CONTRACT_REFERENCED_PARTNER_CHANGE";
+                    case AMOUNT_LOCKED_BY_ADJUSTMENTS -> "CONTRACT_AMOUNT_LOCKED_BY_ADJUSTMENTS";
+                    case STALE_VERSION -> "CONTRACT_STALE_VERSION";
+                });
         return detail;
     }
 }
