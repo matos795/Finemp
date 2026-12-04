@@ -1,0 +1,172 @@
+import { useNavigate } from "react-router"
+import { Panel } from "../../../components/finemp/panel"
+import { useCompanyAccess } from "../../companies/company-access-context"
+import type { CompanyPermission } from "../../auth/types/auth.types"
+
+type ImportState = "IMPORTABLE" | "SYNCED" | "MANUAL" | "PARTIAL" | "VALIDATING"
+
+interface ImportCapability {
+    title: string
+    state: ImportState
+    description: string
+    route?: string
+    permissions?: CompanyPermission[]
+    action?: string
+}
+
+const stateLabels: Record<ImportState, string> = {
+    IMPORTABLE: "Importável",
+    SYNCED: "Sincronizado",
+    MANUAL: "Cadastro manual",
+    PARTIAL: "Parcial",
+    VALIDATING: "Em validação",
+}
+
+const capabilities: ImportCapability[] = [
+    {
+        title: "Clientes e fornecedores",
+        state: "IMPORTABLE",
+        description:
+            "Template CSV FINEMP com preview. Novos cadastros são criados e documentos já existentes não são sobrescritos.",
+        route: "/business-partners",
+        permissions: ["BUSINESS_PARTNER_VIEW", "BUSINESS_PARTNER_MANAGE"],
+        action: "Abrir clientes e fornecedores",
+    },
+    {
+        title: "Centros de resultado",
+        state: "VALIDATING",
+        description:
+            "Importação create-only por código e hierarquia já possui backend; a interface está no gate final.",
+        route: "/result-centers",
+        permissions: ["RESULT_CENTER_VIEW", "RESULT_CENTER_MANAGE"],
+        action: "Abrir centros de resultado",
+    },
+    {
+        title: "Classificação Gestão / PlanoQ",
+        state: "IMPORTABLE",
+        description:
+            "Fluxo contábil com preview e matching das contas para a classificação gerencial.",
+        route: "/contabilidade/central-de-fechamento/qualidade/de-para",
+        permissions: ["ACCOUNT_CLASSIFICATION_VIEW", "ACCOUNT_CLASSIFICATION_MANAGE"],
+        action: "Abrir De-Para",
+    },
+    {
+        title: "Razão analítico por arquivo",
+        state: "IMPORTABLE",
+        description:
+            "Para empresas fora do Questor: importar Razão por arquivo, pré-visualizar e acompanhar o histórico.",
+        route: "/contabilidade/central-de-fechamento/base-contabil/importar-razao",
+        permissions: ["ACCOUNTING_IMPORT_MANAGE"],
+        action: "Abrir importação do Razão",
+    },
+    {
+        title: "Questor / Connector",
+        state: "SYNCED",
+        description:
+            "A base contábil é lida da fonte externa em modo somente leitura e publicada no FINEMP pelas sincronizações.",
+        route: "/contabilidade/central-de-fechamento/base-contabil/sincronizacoes",
+        permissions: ["QUESTOR_SYNC"],
+        action: "Abrir sincronizações",
+    },
+    {
+        title: "Contas financeiras",
+        state: "MANUAL",
+        description:
+            "Cadastro manual por enquanto. Não existe identidade idempotente segura para reimportar uma conta sem risco de duplicar saldo inicial.",
+        route: "/bank-accounts",
+        permissions: ["BANK_ACCOUNT_VIEW", "BANK_ACCOUNT_MANAGE"],
+        action: "Abrir contas bancárias",
+    },
+    {
+        title: "Categorias financeiras",
+        state: "MANUAL",
+        description:
+            "Use o plano padrão FINEMP ou mantenha a estrutura pela tela. Não há importador genérico porque classificação e hierarquia têm regras próprias.",
+        route: "/financial-categories",
+        permissions: [
+            "FINANCIAL_CATEGORY_VIEW",
+            "FINANCIAL_CATEGORY_STRUCTURE_MANAGE",
+            "FINANCIAL_CATEGORY_MANAGE",
+        ],
+        action: "Abrir plano de contas",
+    },
+    {
+        title: "Estoque",
+        state: "PARTIAL",
+        description:
+            "Produtos aceitam saldo inicial e ajustes/inventário. NF-e/XML e itens financeiros ainda não alimentam automaticamente o Kardex.",
+        route: "/inventory/products",
+        permissions: ["INVENTORY_VIEW", "INVENTORY_MANAGE"],
+        action: "Abrir produtos e saldos",
+    },
+]
+
+export function ImportCenterPage() {
+    const navigate = useNavigate()
+    const { selectedCompany, hasPermission } = useCompanyAccess()
+
+    return (
+        <>
+            <Panel
+                title="Central de importação e migração"
+                help="Esta tela não cria um importador genérico. Cada domínio continua usando sua validação e sua política de duplicidade próprias."
+            >
+                <p>
+                    Use esta central para saber o que pode ser importado, o que vem do
+                    Connector e o que ainda precisa de cadastro manual.
+                </p>
+                {!selectedCompany ? (
+                    <div className="alert i">
+                        Selecione uma empresa para abrir os fluxos de cadastro e importação.
+                    </div>
+                ) : null}
+            </Panel>
+
+            <div
+                style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                    gap: 12,
+                }}
+            >
+                {capabilities.map((item) => {
+                    const allowed =
+                        !item.permissions ||
+                        item.permissions.some((permission) => hasPermission(permission))
+                    const canOpen = Boolean(selectedCompany && item.route && allowed)
+
+                    return (
+                        <article className="card" key={item.title}>
+                            <div className="lb">{stateLabels[item.state]}</div>
+                            <h2>{item.title}</h2>
+                            <p>{item.description}</p>
+                            {item.route ? (
+                                <button
+                                    type="button"
+                                    className="btn sec"
+                                    disabled={!canOpen}
+                                    onClick={() => item.route && navigate(item.route)}
+                                >
+                                    {allowed
+                                        ? item.action ?? "Abrir"
+                                        : "Sem permissão para esta empresa"}
+                                </button>
+                            ) : null}
+                        </article>
+                    )
+                })}
+            </div>
+
+            <Panel
+                title="Por que não existe um botão “Importar Excel” único?"
+                help="CPF/CNPJ, hierarquia de centros, saldo inicial, classificação contábil e fontes Questor têm regras diferentes."
+            >
+                <p>
+                    O FINEMP prefere importações específicas com preview e validação a
+                    tentar adivinhar a estrutura de qualquer planilha. Isso reduz
+                    duplicidade e evita sobrescrever fatos financeiros por engano.
+                </p>
+            </Panel>
+        </>
+    )
+}
