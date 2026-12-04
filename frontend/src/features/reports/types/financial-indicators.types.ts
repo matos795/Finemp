@@ -10,12 +10,16 @@ export interface FinancialIndicatorsReport {
     quickLiquidity: string | null
     debtPercent: string | null
     longTermDebtToEquityPercent: string | null
+    workingCapital: string
+    debtCompositionPercent: string | null
+    fixedAssetToEquityPercent: string | null
     roaPercent: string | null
     roePercent: string | null
     currentAssets: string
     currentLiabilities: string
     cashAndBanks: string
     inventoryValue: string
+    nonCurrentAssets: string
     nonCurrentLiabilities: string
     totalLiabilities: string
     netResult: string
