@@ -117,3 +117,57 @@ export function updateResultCenterSettings(companyId: string, requireResultCente
         body: JSON.stringify({ requireResultCenter, expectedVersion }),
     })
 }
+
+
+export type ResultCenterImportStatus =
+    | "READY"
+    | "ALREADY_EXISTS"
+    | "INVALID_ROW"
+    | "DUPLICATE_CODE"
+    | "PARENT_NOT_READY"
+
+export interface ResultCenterImportRow {
+    code: string
+    name: string
+    type: ResultCenterType
+}
+
+export interface ResultCenterImportPreviewRow {
+    rowNumber: number
+    code: string
+    name: string
+    status: ResultCenterImportStatus
+}
+
+export interface ResultCenterImportPreview {
+    ready: number
+    alreadyExists: number
+    invalid: number
+    rows: ResultCenterImportPreviewRow[]
+}
+
+export function previewResultCenterImport(
+    companyId: string,
+    rows: ResultCenterImportRow[],
+) {
+    return apiRequest<ResultCenterImportPreview>(
+        `/api/companies/${companyId}/result-centers/import/preview`,
+        {
+            method: "POST",
+            body: JSON.stringify({ rows }),
+        },
+    )
+}
+
+export function applyResultCenterImport(
+    companyId: string,
+    rows: ResultCenterImportRow[],
+) {
+    return apiRequest<{ created: number; alreadyExists: number }>(
+        `/api/companies/${companyId}/result-centers/import/apply`,
+        {
+            method: "POST",
+            body: JSON.stringify({ rows }),
+        },
+    )
+}
