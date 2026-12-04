@@ -36,6 +36,11 @@ test("financial indicators API sends only year and throughMonth", () => {
 test("financial indicators UI explains formulas without recomputing money", () => {
   assert.match(page, /Ativo circulante ÷ Passivo circulante/)
   assert.match(page, /Caixa e bancos ÷ Passivo circulante/)
+  assert.match(page, /Ativo total ÷ Passivo total/)
+  assert.match(page, /Ativo circulante − Estoque/)
+  assert.match(page, /Passivo total ÷ Ativo total/)
+  assert.match(page, /Passivo não circulante ÷ Patrimônio líquido/)
+  assert.match(page, /Liquidez seca também depende da parcela do[\s\S]*estoque/)
   assert.match(page, /Resultado líquido ÷ Ativo total/)
   assert.match(page, /Resultado líquido ÷ Patrimônio líquido/)
   assert.match(page, /formatPreciseDecimal/)
