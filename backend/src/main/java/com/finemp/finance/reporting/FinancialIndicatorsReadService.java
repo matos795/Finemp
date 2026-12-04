@@ -68,6 +68,9 @@ public class FinancialIndicatorsReadService {
                 balance.currentAssets(),
                 balance.currentLiabilities(),
                 balance.cashAndBanks(),
+                balance.inventoryValue(),
+                balance.nonCurrentLiabilities(),
+                balance.totalLiabilities(),
                 netResult,
                 balance.totalAssets(),
                 balance.equity());
@@ -102,6 +105,9 @@ public class FinancialIndicatorsReadService {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal currentAssets,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal currentLiabilities,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal cashAndBanks,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal inventoryValue,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal nonCurrentLiabilities,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal totalLiabilities,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal netResult,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal totalAssets,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal equity) {
