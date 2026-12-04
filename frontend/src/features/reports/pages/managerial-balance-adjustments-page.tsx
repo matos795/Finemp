@@ -96,7 +96,7 @@ function CompanyManagerialBalanceAdjustments() {
                 title="Complementos patrimoniais"
                 help="Valores gerenciais usados para completar o Balanço quando o FINEMP ainda não possui outra fonte operacional. Não são lançamentos contábeis e possuem vigência própria."
             >
-                <div className="filters">
+                <div className="filters" data-tutorial-id="balance-adjustments-filters">
                     <div className="f">
                         <label htmlFor="balanceAdjustmentGroup">Grupo</label>
                         <select
@@ -143,6 +143,7 @@ function CompanyManagerialBalanceAdjustments() {
                         <div className="f">
                             <label>&nbsp;</label>
                             <button
+                                data-tutorial-id="balance-adjustments-new"
                                 type="button"
                                 className="btn"
                                 onClick={() => setDialog({})}
@@ -172,7 +173,7 @@ function CompanyManagerialBalanceAdjustments() {
             ) : adjustments.isPending ? (
                 <div className="empty">Carregando complementos patrimoniais…</div>
             ) : (
-                <div className="panel" style={{ padding: 0 }}>
+                <div className="panel" style={{ padding: 0 }} data-tutorial-id="balance-adjustments-table">
                     <div className="tblwrap">
                         <table>
                             <thead>

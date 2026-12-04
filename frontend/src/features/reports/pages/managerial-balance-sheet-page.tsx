@@ -60,7 +60,7 @@ function CompanyManagerialBalanceSheet() {
                 title="Balanço patrimonial gerencial"
                 help="Posição gerencial na data-base selecionada. O FINEMP mostra somente fontes que consegue reconstruir com segurança e identifica explicitamente o que ainda está fora da cobertura."
             >
-                <div className="filters">
+                <div className="filters" data-tutorial-id="balance-date-base">
                     <div className="f">
                         <label htmlFor="managerialBalanceAsOf">Data-base</label>
                         <input
@@ -75,6 +75,7 @@ function CompanyManagerialBalanceSheet() {
                         <div className="f">
                             <label>&nbsp;</label>
                             <Link
+                                data-tutorial-id="balance-adjustments-link"
                                 className="btn"
                                 to="/reports/balance/adjustments"
                             >
@@ -120,7 +121,7 @@ function BalanceContent({
 }) {
     return (
         <>
-            <div className="cards">
+            <div className="cards" data-tutorial-id="balance-totals">
                 <MetricCard
                     label="Ativo"
                     value={formatExactCurrency(report.totalAssets)}
@@ -139,6 +140,7 @@ function BalanceContent({
             </div>
 
             {report.partial ? (
+                <div data-tutorial-id="balance-coverage">
                 <Panel
                     title="Cobertura parcial"
                     help="Fonte indisponível não é tratada como zero. O Balanço informa separadamente o que já está coberto e o que ainda depende de outros módulos."
@@ -177,9 +179,10 @@ function BalanceContent({
                         </table>
                     </div>
                 </Panel>
+                </div>
             ) : null}
 
-            <div className="cards">
+            <div className="cards" data-tutorial-id="balance-sections">
                 <BalanceSection
                     title="Ativo circulante"
                     total={report.currentAssets}
