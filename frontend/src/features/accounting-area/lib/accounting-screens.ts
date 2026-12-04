@@ -19,6 +19,9 @@ export type AccountingScreenStatus = "soon" | "partial" | "available"
 /** Telas com parte dos painéis ligada a contrato oficial. */
 const PARTIAL = new Set(["cfpre", "diag", "depara", "checklist"])
 
+/** Telas do protótipo cuja equivalência já foi concluída com contrato oficial. */
+const AVAILABLE_PROTOTYPE = new Set(["sucesso"])
+
 export interface AccountingScreen {
     /** Código do protótipo / HANDOFF_CONTABIL (ex.: "cfcock"). */
     id: string
@@ -100,7 +103,7 @@ function screen(
         panels,
         objective,
         handoffSection,
-        status: PARTIAL.has(id) ? "partial" : "soon",
+        status: AVAILABLE_PROTOTYPE.has(id) ? "available" : PARTIAL.has(id) ? "partial" : "soon",
         prototype: true,
     }
 }
