@@ -13,12 +13,17 @@ function read(path) {
   return readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8")
 }
 
-test("client success action tracking remains partial until Ata linkage", () => {
-  const screen = findAccountingScreenById("sucesso")
-  assert.ok(screen)
-  assert.equal(screen.status, "partial")
+test("Ata and client success action tracking are published with formal linkage", () => {
+  const actions = findAccountingScreenById("sucesso")
+  const ata = findAccountingScreenById("ata")
+  assert.ok(actions)
+  assert.ok(ata)
+  assert.equal(actions.status, "available")
+  assert.equal(ata.status, "available")
 
   const layout = read("features/accounting-area/components/accounting-area-layout.tsx")
+  assert.match(layout, /current\.screen\.id === "ata"/)
+  assert.match(layout, /<ClosingDecisionsScreen/)
   assert.match(layout, /current\.screen\.id === "sucesso"/)
   assert.match(layout, /<ClientSuccessActionsScreen/)
 })
@@ -84,6 +89,7 @@ test("client success API filters server-side and carries optimistic version", as
     startOn: null,
     dueOn: null,
     notes: null,
+    decisionId: null,
   })
   await updateClientSuccessAction("c1", "a1", {
     title: "Ação",
@@ -93,6 +99,7 @@ test("client success API filters server-side and carries optimistic version", as
     startOn: null,
     dueOn: null,
     notes: null,
+    decisionId: null,
     expectedVersion: 7,
   })
   await deleteClientSuccessAction("c1", "a1", 8)
@@ -114,7 +121,9 @@ test("first slice does not require competence or automatic checklist linkage", (
   assert.doesNotMatch(api, /competence/)
   assert.doesNotMatch(api, /closing-checklist/)
   assert.match(page, /não cria notificações nem vínculo automático com o checklist/)
-  assert.match(page, /vínculo formal com a Ata de Decisões ainda não está disponível/)
+  assert.match(page, /nascer de uma decisão registrada na Ata/)
+  assert.match(page, /Decisão da Ata \(opcional\)/)
+  assert.match(api, /client-success\/decisions/)
 })
 
 
