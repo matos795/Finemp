@@ -43,9 +43,9 @@ const capabilities: ImportCapability[] = [
     },
     {
         title: "Centros de resultado",
-        state: "VALIDATING",
+        state: "IMPORTABLE",
         description:
-            "Importação create-only por código e hierarquia já possui backend; a interface está no gate final.",
+            "Template CSV FINEMP com preview. A hierarquia é preservada: o pai precisa existir ou aparecer antes do filho.",
         route: "/result-centers",
         permissions: ["RESULT_CENTER_VIEW", "RESULT_CENTER_MANAGE"],
         action: "Abrir centros de resultado",
