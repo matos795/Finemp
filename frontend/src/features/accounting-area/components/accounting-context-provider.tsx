@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { useLocation } from "react-router"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { AccountingContext } from "../accounting-context"
@@ -35,14 +35,9 @@ export function AccountingContextProvider({ portfolio, children }: AccountingCon
     const { user } = useCompanyAccess()
     const location = useLocation()
     const requestedCompanyId = new URLSearchParams(location.search).get("companyId")
-    const [selection, setSelection] = useState<PortfolioSelection>(() => {
-        const requested = selectionForCompany(portfolio, requestedCompanyId)
-        if (requested) {
-            saveSelection(requested)
-            return requested
-        }
-        return readSelection()
-    })
+    const [selection, setSelection] = useState<PortfolioSelection>(
+        () => selectionForCompany(portfolio, requestedCompanyId) ?? readSelection(),
+    )
     const [competence, setCompetence] = useState<string | null>(null)
     const { firm, client, company } = resolveSelection(portfolio, selection)
 
@@ -51,6 +46,15 @@ export function AccountingContextProvider({ portfolio, children }: AccountingCon
         saveSelection(next)
         setCompetence(null)
     }
+
+    useEffect(() => {
+        const requested = selectionForCompany(portfolio, requestedCompanyId)
+        if (!requested || requested.companyId === selection.companyId) return
+
+        setSelection(requested)
+        saveSelection(requested)
+        setCompetence(null)
+    }, [portfolio, requestedCompanyId, selection.companyId])
 
     const companyGrant =
         company === null ? null : user.companies.find((access) => access.id === company.companyId) ?? null
