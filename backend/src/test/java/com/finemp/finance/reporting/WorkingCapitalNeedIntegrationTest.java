@@ -162,7 +162,23 @@ class WorkingCapitalNeedIntegrationTest {
                 .andExpect(jsonPath("$.financialCycleDays").value("30.50"))
                 .andExpect(jsonPath("$.dailyRevenue").value("158.06"))
                 .andExpect(jsonPath("$.dailyPurchases").value("48.39"))
-                .andExpect(jsonPath("$.cycleWorkingCapital").value("4820.97"));
+                .andExpect(jsonPath("$.cycleWorkingCapital").value("4820.97"))
+                .andExpect(jsonPath("$.receivablesAnalytics.averageDelayDays").value("9.38"))
+                .andExpect(jsonPath("$.receivablesAnalytics.onTimePercent").value("6.2500"))
+                .andExpect(jsonPath("$.receivablesAnalytics.discountAmount").value("900.00"))
+                .andExpect(jsonPath("$.receivablesAnalytics.openAmount").value("3400.00"))
+                .andExpect(jsonPath("$.receivablesAnalytics.overdueAmount").value("400.00"))
+                .andExpect(jsonPath("$.receivablesAnalytics.overduePercent").value("11.7647"))
+                .andExpect(jsonPath("$.receivablesAnalytics.openDelayDays").value("3.00"))
+                .andExpect(jsonPath("$.payablesAnalytics.onTimePercent").value("100.0000"))
+                .andExpect(jsonPath("$.payablesAnalytics.interestAmount").value("10.00"))
+                .andExpect(jsonPath("$.receivableBands[1].label").value("1 a 30"))
+                .andExpect(jsonPath("$.receivableBands[1].titles").value(3))
+                .andExpect(jsonPath("$.receivableBands[1].amount").value("4900.00"))
+                .andExpect(jsonPath("$.payableBands[1].titles").value(2))
+                .andExpect(jsonPath("$.receivablePartners[0].partnerId").value(nullValue()))
+                .andExpect(jsonPath("$.receivablePartners[0].volume").value("4900.00"))
+                .andExpect(jsonPath("$.receivablePartners[0].overdueOpen").value("400.00"));
 
         // O mesmo usuário não recebe acesso à outra Company por existir um relatório read-only.
         mvc.perform(get("/api/companies/{companyId}/financial-reports/working-capital-cycle", other.getId())
