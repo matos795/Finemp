@@ -87,7 +87,7 @@ test("Kardex page only presents backend balance, cost and summary", () => {
   assert.match(page, /summary\.currentAverageCost/)
   assert.match(page, /summary\.filteredInboundQuantity/)
   assert.match(page, /summary\.filteredOutboundQuantity/)
-  assert.match(page, /data\.partial/)
+  assert.match(page, /data\?\.partial/)
   assert.match(page, /key=\{selectedCompany\?\.id \?\? "no-company"\}/)
 
   for (const source of [page, lib]) {
