@@ -82,8 +82,7 @@ class CompanyImplementationSignalsHttpIntegrationTest {
     void aGrantedEmptyModuleIsNoneInsteadOfBeingTreatedAsAUniversalBlocker() throws Exception {
         var actor = account("signals-optional");
         var company = company("Synthetic Signals Optional", "71717171000467");
-        grant(actor, company, CompanyPermission.INVENTORY_VIEW);
-        grant(actor, company, CompanyPermission.ASSET_VIEW);
+        grant(actor, company, CompanyPermission.INVENTORY_VIEW, CompanyPermission.ASSET_VIEW);
 
         mvc.perform(get("/api/companies/{companyId}/implementation/signals", company.getId())
                         .with(user(new UserAccountPrincipal(actor))))
@@ -124,12 +123,12 @@ class CompanyImplementationSignalsHttpIntegrationTest {
         return companies.saveAndFlush(new Company(name, taxId));
     }
 
-    private void grant(UserAccount user, Company company, CompanyPermission permission) {
+    private void grant(UserAccount user, Company company, CompanyPermission... permissions) {
         grants.saveAndFlush(new CompanyAccessGrant(
                 user,
                 company,
                 CompanyAccessRole.CUSTOM,
                 CostCenterScope.ALL,
-                Set.of(permission)));
+                Set.of(permissions)));
     }
 }
