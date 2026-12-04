@@ -10,7 +10,9 @@ import { useCompanyPage } from "../../../lib/api/use-company-page"
 import { ApiError } from "../../../lib/api/api-client"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import {
+    applyContractAdjustment,
     createContract,
+    listContractAdjustments,
     listContractPartnerOptions,
     listContracts,
     updateContract,
@@ -24,8 +26,15 @@ import {
 } from "../types/contract.types"
 import type { BillingPeriodMonths } from "../types/contract.types"
 import { BILLING_PERIODS, billingPeriodLabel, dueMonthLabel } from "../lib/billing"
+import {
+    buildContractAdjustmentRequest,
+    contractAdjustmentErrorMessage,
+    economicIndexOptions,
+} from "../lib/contract-adjustment"
+import type { EconomicIndexType } from "../types/contract.types"
 
 type DialogState = { contract?: Contract } | null
+type AdjustmentDialogState = Contract | null
 
 const directionLabel: Record<ContractDirection, string> = {
     INCOME: "Receita",
@@ -61,6 +70,7 @@ function ContractsCompanyPage() {
     const [filter, setFilter] = useState<ContractFilter>(defaultContractFilter)
     const [searchText, setSearchText] = useState("")
     const [dialog, setDialog] = useState<DialogState>(null)
+    const [adjusting, setAdjusting] = useState<AdjustmentDialogState>(null)
     const [page, setPage] = useCompanyPage(companyId, JSON.stringify(filter))
 
     const contracts = useQuery({
@@ -200,6 +210,13 @@ function ContractsCompanyPage() {
                                                     onClick={() => setDialog({ contract })}
                                                 >
                                                     Editar
+                                                </button>{" "}
+                                                <button
+                                                    type="button"
+                                                    className="btn sec sm"
+                                                    onClick={() => setAdjusting(contract)}
+                                                >
+                                                    Reajustar
                                                 </button>
                                             </td>
                                         ) : null}
@@ -239,6 +256,22 @@ function ContractsCompanyPage() {
                         setDialog(null)
                     }}
                     onClose={() => setDialog(null)}
+                />
+            ) : null}
+
+            {adjusting && companyId ? (
+                <ContractAdjustmentDialog
+                    key={`${adjusting.id}-${adjusting.version}`}
+                    companyId={companyId}
+                    contract={adjusting}
+                    onApplied={async () => {
+                        await queryClient.invalidateQueries({
+                            queryKey: ["contracts", companyId],
+                        })
+                        showToast("Reajuste aplicado.")
+                        setAdjusting(null)
+                    }}
+                    onClose={() => setAdjusting(null)}
                 />
             ) : null}
         </>
@@ -337,6 +370,13 @@ function ContractDialog({
             ) {
                 setError(
                     "Este contrato já tem cobrança gerada ou nota fiscal vinculada. O parceiro não pode ser trocado para não alterar esse histórico.",
+                )
+            } else if (
+                caught instanceof ApiError &&
+                caught.code === "CONTRACT_AMOUNT_LOCKED_BY_ADJUSTMENTS"
+            ) {
+                setError(
+                    "Este contrato já tem reajuste registrado. Para mudar o valor, use Reajustar; os demais campos podem ser editados.",
                 )
             } else if (status === 409) {
                 await queryClient.invalidateQueries({
@@ -548,5 +588,166 @@ function ContractDialog({
                     </button>
                 </div>
             </Modal>
+    )
+}
+
+function ContractAdjustmentDialog({
+    companyId,
+    contract,
+    onApplied,
+    onClose,
+}: {
+    companyId: string
+    contract: Contract
+    onApplied: () => Promise<void>
+    onClose: () => void
+}) {
+    const [percent, setPercent] = useState("")
+    const [indexType, setIndexType] = useState<EconomicIndexType | "">("")
+    const [negativeConfirmed, setNegativeConfirmed] = useState(false)
+    const [error, setError] = useState("")
+
+    const history = useQuery({
+        queryKey: ["contract-adjustments", companyId, contract.id, contract.version] as const,
+        queryFn: ({ signal }) => listContractAdjustments(companyId, contract.id, signal),
+        retry: false,
+    })
+
+    const apply = useMutation({
+        mutationFn: async () => {
+            setError("")
+            const request = buildContractAdjustmentRequest(
+                percent,
+                negativeConfirmed,
+                indexType,
+                contract.version,
+            )
+            if (!request) throw new Error("VALIDATION")
+            return applyContractAdjustment(companyId, contract.id, request)
+        },
+        onSuccess: () => onApplied(),
+        onError: (caught) => {
+            setError(
+                caught instanceof Error && caught.message === "VALIDATION"
+                    ? "Informe um percentual entre -100 e 100, com até 4 casas decimais."
+                    : contractAdjustmentErrorMessage(caught),
+            )
+        },
+    })
+
+    const negative = percent.trim().startsWith("-")
+
+    return (
+        <Modal onClose={apply.isPending ? undefined : onClose} labelledBy="contractAdjustmentTitle">
+            <h2 id="contractAdjustmentTitle">Reajustar contrato</h2>
+            <p className="muted">
+                {contract.description} · valor atual {formatExactCurrency(contract.monthlyAmount)}.
+                A data do reajuste é 12 meses após o último reajuste (ou após o início do contrato).
+                Cobranças já geradas não mudam.
+            </p>
+
+            <div className="fg">
+                <div className="fl">
+                    <label htmlFor="contractAdjustmentPercent">Percentual (%)</label>
+                    <input
+                        id="contractAdjustmentPercent"
+                        value={percent}
+                        inputMode="decimal"
+                        placeholder="Ex.: 4,62"
+                        onChange={(event) => setPercent(event.target.value)}
+                    />
+                </div>
+                <div className="fl">
+                    <label htmlFor="contractAdjustmentIndex">Índice</label>
+                    <select
+                        id="contractAdjustmentIndex"
+                        value={indexType}
+                        onChange={(event) =>
+                            setIndexType(event.target.value as EconomicIndexType | "")
+                        }
+                    >
+                        {economicIndexOptions.map((option) => (
+                            <option key={option.value} value={option.value}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            </div>
+
+            {negative ? (
+                <label className="chk">
+                    <input
+                        type="checkbox"
+                        checked={negativeConfirmed}
+                        onChange={(event) => setNegativeConfirmed(event.target.checked)}
+                    />
+                    Confirmo o reajuste negativo (sem confirmação, o percentual é aplicado como 0%).
+                </label>
+            ) : null}
+
+            <h3>Histórico de reajustes</h3>
+            {history.isError ? (
+                <QueryError
+                    error={history.error}
+                    fallback="Não foi possível carregar o histórico de reajustes."
+                    onRetry={() => history.refetch()}
+                />
+            ) : (history.data ?? []).length === 0 ? (
+                <div className="empty">
+                    {history.isPending ? "Carregando…" : "Nenhum reajuste aplicado."}
+                </div>
+            ) : (
+                <div className="tblwrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Data</th>
+                                <th>Índice</th>
+                                <th className="n">%</th>
+                                <th className="n">De</th>
+                                <th className="n">Para</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(history.data ?? []).map((item) => (
+                                <tr key={item.id}>
+                                    <td>{formatIsoDate(item.adjustmentDate)}</td>
+                                    <td>
+                                        {economicIndexOptions.find(
+                                            (option) => option.value === (item.indexType ?? ""),
+                                        )?.label ?? "—"}
+                                    </td>
+                                    <td className="n">{item.percent}</td>
+                                    <td className="n">{formatExactCurrency(item.fromAmount)}</td>
+                                    <td className="n">{formatExactCurrency(item.toAmount)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+
+            {error ? <div className="alert e">{error}</div> : null}
+
+            <div className="mact">
+                <button
+                    type="button"
+                    className="btn sec"
+                    disabled={apply.isPending}
+                    onClick={onClose}
+                >
+                    Cancelar
+                </button>
+                <button
+                    type="button"
+                    className="btn"
+                    disabled={apply.isPending}
+                    onClick={() => apply.mutate()}
+                >
+                    {apply.isPending ? "Aplicando…" : "Aplicar reajuste"}
+                </button>
+            </div>
+        </Modal>
     )
 }
