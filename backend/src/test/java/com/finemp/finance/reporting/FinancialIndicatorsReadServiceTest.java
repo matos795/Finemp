@@ -37,13 +37,19 @@ class FinancialIndicatorsReadServiceTest {
     }
 
     @Test
-    void zeroDenominatorIsUnavailableInsteadOfInventedZero() {
+    void nearZeroDenominatorIsUnavailableInsteadOfInventingAnExtremeRatio() {
+        for (String denominator : new String[]{"0", "0.004", "-0.004"}) {
+            assertThat(FinancialIndicatorsReadService.ratio(
+                    BigDecimal.ONE,
+                    new BigDecimal(denominator))).isNull();
+            assertThat(FinancialIndicatorsReadService.percent(
+                    BigDecimal.ONE,
+                    new BigDecimal(denominator))).isNull();
+        }
+
         assertThat(FinancialIndicatorsReadService.ratio(
                 BigDecimal.ONE,
-                BigDecimal.ZERO)).isNull();
-        assertThat(FinancialIndicatorsReadService.percent(
-                BigDecimal.ONE,
-                BigDecimal.ZERO)).isNull();
+                new BigDecimal("0.005"))).isEqualByComparingTo("200.0000");
     }
 
     @Test
