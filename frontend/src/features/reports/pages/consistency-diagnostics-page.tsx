@@ -4,6 +4,17 @@ import { QueryError } from "../../../components/finemp/query-error"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { getConsistencyDiagnostics } from "../api/reports-api"
 
+const coverageLabels: Record<string, string> = {
+    CONTRACTS: "Contratos",
+    SERVICE_INVOICES: "Notas fiscais de serviço",
+    REFERENTIAL_LINKS: "Vínculos referenciais",
+    DEBT_INSTALLMENT_LINKS: "Vínculos das parcelas de dívidas",
+}
+
+function coverageLabel(value: string) {
+    return coverageLabels[value] ?? value
+}
+
 export function ConsistencyDiagnosticsPage() {
     const { selectedCompany } = useCompanyAccess()
 
@@ -47,10 +58,13 @@ function CompanyConsistencyDiagnostics() {
                 help="Diagnóstico somente leitura. O FINEMP aponta inconsistências; esta tela não altera nem corrige dados automaticamente."
             >
                 <div className="alert i">
-                    <b>Cobertura parcial:</b> nesta etapa são verificados Contratos,
-                    Notas fiscais de serviço e seus vínculos referenciais. NCG,
-                    Balanço, Estoque, Bens e demais verificações homologadas
-                    continuam fora desta cobertura.
+                    <b>Cobertura parcial:</b>{" "}
+                    {data
+                        ? data.coverage.map(coverageLabel).join(", ")
+                        : "carregando verificações disponíveis"}.
+                    {" "}NCG, Balanço, Estoque, Bens e demais verificações
+                    homologadas continuam fora desta cobertura até possuírem
+                    checks próprios.
                 </div>
             </Panel>
 

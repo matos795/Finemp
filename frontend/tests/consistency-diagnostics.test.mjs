@@ -40,6 +40,9 @@ test("consistency diagnostics reads the backend and keeps partial coverage expli
   assert.match(api, /cache: "no-store"/)
 
   assert.match(page, /Cobertura parcial/)
+  assert.match(page, /data\.coverage\.map\(coverageLabel\)/)
+  assert.match(page, /DEBT_INSTALLMENT_LINKS/)
+  assert.match(page, /Vínculos das parcelas de dívidas/)
   assert.match(page, /não altera nem corrige dados automaticamente/)
   assert.match(page, /occurrenceCount/)
   assert.match(page, /occurrenceIds/)
