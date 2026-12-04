@@ -13,10 +13,10 @@ function read(path) {
   return readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8")
 }
 
-test("client success action tracking is fully available", () => {
+test("client success action tracking remains partial until Ata linkage", () => {
   const screen = findAccountingScreenById("sucesso")
   assert.ok(screen)
-  assert.equal(screen.status, "available")
+  assert.equal(screen.status, "partial")
 
   const layout = read("features/accounting-area/components/accounting-area-layout.tsx")
   assert.match(layout, /current\.screen\.id === "sucesso"/)
