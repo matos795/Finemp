@@ -7,8 +7,11 @@ import { useToast } from "../../../components/finemp/toast-context"
 import { ApiError } from "../../../lib/api/api-client"
 import { useCompanyPage } from "../../../lib/api/use-company-page"
 import { formatExactCurrency, formatPreciseDecimal } from "../../../lib/formatters/decimal"
+import { todayIso } from "../../../lib/formatters/local-date"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import { InventoryAdjustmentDialog } from "../components/inventory-adjustment-dialog"
+import { inventoryAdjustmentInvalidationKeys } from "../lib/inventory-adjustment-form"
+import { buildInventoryInitialStock } from "../lib/inventory-initial-stock"
 import {
     createInventoryProduct,
     deactivateInventoryProduct,
@@ -321,6 +324,9 @@ function InventoryProductDialog({
     const [minimumQuantity, setMinimumQuantity] = useState(product?.minimumQuantity ?? "0,000")
     const [ncm, setNcm] = useState(product?.ncm ?? "")
     const [ean, setEan] = useState(product?.ean ?? "")
+    const [initialQuantity, setInitialQuantity] = useState("")
+    const [initialUnitCost, setInitialUnitCost] = useState("")
+    const [initialDate, setInitialDate] = useState(todayIso)
     const [error, setError] = useState("")
 
     const save = useMutation({
@@ -350,14 +356,44 @@ function InventoryProductDialog({
                 ean: ean.trim() || null,
             }
 
-            return product
-                ? updateInventoryProduct(companyId, product, values)
-                : createInventoryProduct(companyId, values)
+            if (product) {
+                return updateInventoryProduct(companyId, product, values)
+            }
+
+            const initialStock = buildInventoryInitialStock({
+                quantity: initialQuantity,
+                unitCost: initialUnitCost,
+                date: initialDate,
+            })
+            if (!initialStock.ok) {
+                throw new Error(`INITIAL_STOCK:${initialStock.message}`)
+            }
+
+            return createInventoryProduct(companyId, values, initialStock.value)
         },
-        onSuccess: () => onSaved(),
+        onSuccess: async () => {
+            if (!product) {
+                // O saldo inicial é um InventoryAdjustment: ajustes/Kardex da Company também mudam.
+                await Promise.all(
+                    inventoryAdjustmentInvalidationKeys(companyId).map((queryKey) =>
+                        queryClient.invalidateQueries({ queryKey })),
+                )
+            }
+            await onSaved()
+        },
         onError: async (caught) => {
             if (caught instanceof Error && caught.message === "VALIDATION") {
                 setError("Confira descrição, unidade, preço e estoque mínimo.")
+                return
+            }
+
+            if (caught instanceof Error && caught.message.startsWith("INITIAL_STOCK:")) {
+                setError(caught.message.slice("INITIAL_STOCK:".length))
+                return
+            }
+
+            if (!product && caught instanceof ApiError && caught.status === 400) {
+                setError("Confira os dados do produto e do saldo inicial (quantidade e custo maiores que zero).")
                 return
             }
 
@@ -413,6 +449,46 @@ function InventoryProductDialog({
                     <input id="inventoryEan" maxLength={14} value={ean} onChange={(event) => setEan(event.target.value)} />
                 </div>
             </div>
+
+            {!product ? (
+                <fieldset className="fg" style={{ border: "1px solid var(--bd)", borderRadius: 8, padding: 12, marginTop: 12 }}>
+                    <legend>Saldo inicial (opcional)</legend>
+                    <div className="fl">
+                        <label htmlFor="inventoryInitialQuantity">Quantidade</label>
+                        <input
+                            id="inventoryInitialQuantity"
+                            inputMode="decimal"
+                            placeholder="0,000"
+                            value={initialQuantity}
+                            onChange={(event) => setInitialQuantity(event.target.value)}
+                        />
+                    </div>
+                    <div className="fl">
+                        <label htmlFor="inventoryInitialUnitCost">Custo unitário</label>
+                        <input
+                            id="inventoryInitialUnitCost"
+                            inputMode="decimal"
+                            placeholder="0,0000"
+                            value={initialUnitCost}
+                            onChange={(event) => setInitialUnitCost(event.target.value)}
+                        />
+                    </div>
+                    <div className="fl">
+                        <label htmlFor="inventoryInitialDate">Data</label>
+                        <input
+                            id="inventoryInitialDate"
+                            type="date"
+                            value={initialDate}
+                            onChange={(event) => setInitialDate(event.target.value)}
+                        />
+                    </div>
+                    <p className="help full">
+                        Preenchido, cria a primeira movimentação de estoque (entrada com motivo “Saldo inicial”)
+                        junto com o produto. Em branco, o produto nasce sem saldo. Depois do cadastro, o saldo
+                        só muda por Ajuste / inventário.
+                    </p>
+                </fieldset>
+            ) : null}
 
             {error ? <div className="warnbar">{error}</div> : null}
 
