@@ -14,6 +14,7 @@ import {
   canEnterAccountingArea,
   homePathFor,
   resolveSelection,
+  selectionForCompany,
 } from "../src/features/accounting-area/lib/accounting-access.ts"
 import {
   defaultCompetence,
@@ -195,6 +196,31 @@ const portfolio = {
     { accountingFirmId: "f2", name: "Contabilidade B", active: true, scope: "FULL_HIERARCHY", clients: [] },
   ],
 }
+
+test("a company-area selection resolves to its exact accounting portfolio hierarchy", () => {
+  assert.deepEqual(selectionForCompany(portfolio, "e3"), {
+    firmId: "f1",
+    clientId: "c2",
+    companyId: "e3",
+  })
+  assert.deepEqual(selectionForCompany(portfolio, "e1"), {
+    firmId: "f1",
+    clientId: "c1",
+    companyId: "e1",
+  })
+  assert.equal(selectionForCompany(portfolio, "missing"), null)
+  assert.equal(selectionForCompany(undefined, "e1"), null)
+})
+
+test("accounting context honors an explicit company only when it belongs to the portfolio", () => {
+  const provider = readFileSync(
+    new URL("../src/features/accounting-area/components/accounting-context-provider.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.match(provider, /new URLSearchParams\(location\.search\)\.get\("companyId"\)/)
+  assert.match(provider, /selectionForCompany\(portfolio, requestedCompanyId\)/)
+  assert.match(provider, /saveSelection\(requested\)/)
+})
 
 test("the selection is resolved only inside the session portfolio", () => {
   assert.deepEqual(
