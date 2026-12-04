@@ -84,7 +84,7 @@ export function ClosingChecklistScreen(props: ClosingChecklistScreenProps) {
     })
 
     const summary = useMemo(() => {
-        const items = query.data ?? []
+        const items = query.isError ? [] : (query.data ?? [])
         return {
             total: items.length,
             pending: items.filter((item) => item.status === "PENDING").length,
@@ -282,7 +282,7 @@ export function ClosingChecklistScreen(props: ClosingChecklistScreenProps) {
                     </div>
                 ) : null}
 
-                {query.data && query.data.length > 0 ? (
+                {!query.isError && query.data && query.data.length > 0 ? (
                     <div className="tbl-wrap">
                         <table>
                             <thead>
