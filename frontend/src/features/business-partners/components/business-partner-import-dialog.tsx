@@ -35,6 +35,7 @@ export function BusinessPartnerImportDialog({
     const [rows, setRows] = useState<BusinessPartnerImportRow[]>([])
     const [preview, setPreview] = useState<BusinessPartnerImportPreview | null>(null)
     const [previewGeneration, setPreviewGeneration] = useState<number | null>(null)
+    const [selectedGeneration, setSelectedGeneration] = useState(0)
     const generationRef = useRef(0)
     const [fileName, setFileName] = useState("")
     const [parseError, setParseError] = useState<string | null>(null)
@@ -76,6 +77,7 @@ export function BusinessPartnerImportDialog({
         if (!file) return
         const generation = generationRef.current + 1
         generationRef.current = generation
+        setSelectedGeneration(generation)
         setParseError(null)
         setPreview(null)
         setPreviewGeneration(null)
@@ -101,7 +103,7 @@ export function BusinessPartnerImportDialog({
 
     const canApply =
         preview !== null &&
-        previewGeneration === generationRef.current &&
+        previewGeneration === selectedGeneration &&
         preview.invalid === 0 &&
         preview.ready > 0 &&
         !applyMutation.isPending
