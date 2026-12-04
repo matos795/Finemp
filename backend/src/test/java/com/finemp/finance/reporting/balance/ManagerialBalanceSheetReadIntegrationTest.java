@@ -1,0 +1,368 @@
+package com.finemp.finance.reporting.balance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.finemp.TestcontainersConfiguration;
+import com.finemp.access.*;
+import com.finemp.accountingfirm.AccountingFirm;
+import com.finemp.accountingfirm.AccountingFirmRepository;
+import com.finemp.client.Client;
+import com.finemp.client.ClientRepository;
+import com.finemp.company.Company;
+import com.finemp.company.CompanyRepository;
+import com.finemp.finance.bank.*;
+import com.finemp.finance.category.*;
+import com.finemp.finance.entry.*;
+import com.finemp.security.UserAccountPrincipal;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class ManagerialBalanceSheetReadIntegrationTest {
+
+    @Autowired ManagerialBalanceSheetReadService service;
+    @Autowired ManagerialBalanceAdjustmentRepository adjustments;
+    @Autowired BankAccountRepository banks;
+    @Autowired FinancialCategoryRepository categories;
+    @Autowired FinancialEntryRepository entries;
+    @Autowired CompanyRepository companies;
+    @Autowired ClientRepository clients;
+    @Autowired AccountingFirmRepository firms;
+    @Autowired UserAccountRepository users;
+    @Autowired CompanyAccessGrantRepository grants;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
+
+    Company company;
+    UserAccount viewer;
+    UserAccount financialOnly;
+    UUID bank;
+    UUID incomeCategory;
+    UUID expenseCategory;
+    final List<UUID> firmIds = new ArrayList<>();
+    final List<UUID> clientIds = new ArrayList<>();
+    final List<UUID> userIds = new ArrayList<>();
+
+    @BeforeEach
+    void prepare() {
+        company = company("Owner", "39393939000139");
+        viewer = user("Balance viewer");
+        financialOnly = user("Financial only");
+
+        grant(viewer, CompanyPermission.BALANCE_SHEET_VIEW);
+        grant(financialOnly, CompanyPermission.FINANCIAL_ENTRY_VIEW);
+
+        bank = banks.saveAndFlush(new BankAccount(
+                company,
+                "Conta sintética",
+                BankAccountType.CASH,
+                new BigDecimal("100.00"),
+                LocalDate.of(2026, 1, 1),
+                true)).getId();
+
+        incomeCategory = category(FinancialDirection.INCOME, "Receitas");
+        expenseCategory = category(FinancialDirection.EXPENSE, "Despesas");
+    }
+
+    @AfterEach
+    void cleanup() {
+        jdbc.update("DELETE FROM managerial_balance_adjustments WHERE company_id=?", company.getId());
+        jdbc.update("DELETE FROM financial_entries WHERE company_id=?", company.getId());
+        jdbc.update("DELETE FROM financial_categories WHERE company_id=?", company.getId());
+        jdbc.update("DELETE FROM financial_bank_accounts WHERE company_id=?", company.getId());
+        jdbc.update("""
+                DELETE FROM company_access_grant_permissions
+                 WHERE company_access_grant_id IN (
+                     SELECT id FROM company_access_grants WHERE company_id=?
+                 )
+                """, company.getId());
+        jdbc.update("DELETE FROM company_access_grants WHERE company_id=?", company.getId());
+        jdbc.update("DELETE FROM companies WHERE id=?", company.getId());
+
+        for (var id : clientIds) jdbc.update("DELETE FROM clients WHERE id=?", id);
+        for (var id : firmIds) jdbc.update("DELETE FROM accounting_firms WHERE id=?", id);
+        for (var id : userIds) jdbc.update("DELETE FROM user_accounts WHERE id=?", id);
+    }
+
+    @Test
+    void reconstructsHistoricalPositionAndEquityFromCoveredSources() throws Exception {
+        LocalDate asOf = LocalDate.of(2026, 6, 30);
+
+        saveEntry(
+                FinancialDirection.INCOME,
+                "Recebível em aberto",
+                "200.00",
+                LocalDate.of(2026, 5, 10),
+                LocalDate.of(2026, 7, 10));
+        saveEntry(
+                FinancialDirection.EXPENSE,
+                "Pagável em aberto",
+                "80.00",
+                LocalDate.of(2026, 5, 12),
+                null);
+        saveEntry(
+                FinancialDirection.INCOME,
+                "Recebido na data-base",
+                "30.00",
+                LocalDate.of(2026, 5, 1),
+                asOf);
+        saveEntry(
+                FinancialDirection.EXPENSE,
+                "Pago depois da data-base",
+                "10.00",
+                LocalDate.of(2026, 4, 1),
+                LocalDate.of(2026, 7, 1));
+        saveEntry(
+                FinancialDirection.INCOME,
+                "Documento futuro",
+                "999.00",
+                LocalDate.of(2026, 7, 1),
+                null);
+
+        adjustment(
+                "Crédito manual",
+                ManagerialBalanceAdjustmentGroup.OUTROS_CREDITOS,
+                "40.00",
+                LocalDate.of(2026, 1, 1),
+                null);
+        adjustment(
+                "Bem manual",
+                ManagerialBalanceAdjustmentGroup.BENS_DIREITOS,
+                "300.00",
+                LocalDate.of(2026, 1, 1),
+                null);
+        adjustment(
+                "Obrigação CP",
+                ManagerialBalanceAdjustmentGroup.OUTRAS_OBRIGACOES_CP,
+                "20.00",
+                LocalDate.of(2026, 1, 1),
+                null);
+        adjustment(
+                "Obrigação LP",
+                ManagerialBalanceAdjustmentGroup.OUTRAS_OBRIGACOES_LP,
+                "100.00",
+                LocalDate.of(2026, 1, 1),
+                null);
+        adjustment(
+                "Expirado",
+                ManagerialBalanceAdjustmentGroup.OUTROS_CREDITOS,
+                "500.00",
+                LocalDate.of(2025, 1, 1),
+                LocalDate.of(2026, 6, 29));
+
+        var report = service.report(viewer.getId(), company.getId(), asOf);
+
+        assertThat(report.partial()).isTrue();
+        assertThat(report.coveredSources()).containsExactly(
+                ManagerialBalanceSheetReadService.Source.BANK_ACCOUNTS,
+                ManagerialBalanceSheetReadService.Source.RECEIVABLES,
+                ManagerialBalanceSheetReadService.Source.PAYABLES,
+                ManagerialBalanceSheetReadService.Source.MANUAL_ADJUSTMENTS);
+        assertThat(report.unavailableSources())
+                .extracting(ManagerialBalanceSheetReadService.MissingSource::source)
+                .containsExactly(
+                        ManagerialBalanceSheetReadService.Source.ASSETS,
+                        ManagerialBalanceSheetReadService.Source.DEBTS,
+                        ManagerialBalanceSheetReadService.Source.INVENTORY);
+
+        assertThat(report.cashAndBanks()).isEqualByComparingTo("130.00");
+        assertThat(report.receivables()).isEqualByComparingTo("210.00");
+        assertThat(report.receivableCount()).isEqualTo(2);
+        assertThat(report.otherCurrentAssets()).isEqualByComparingTo("40.00");
+        assertThat(report.currentAssets()).isEqualByComparingTo("380.00");
+        assertThat(report.nonCurrentAssets()).isEqualByComparingTo("300.00");
+        assertThat(report.totalAssets()).isEqualByComparingTo("680.00");
+
+        assertThat(report.payables()).isEqualByComparingTo("90.00");
+        assertThat(report.payableCount()).isEqualTo(2);
+        assertThat(report.otherCurrentLiabilities()).isEqualByComparingTo("20.00");
+        assertThat(report.currentLiabilities()).isEqualByComparingTo("110.00");
+        assertThat(report.nonCurrentLiabilities()).isEqualByComparingTo("100.00");
+        assertThat(report.totalLiabilities()).isEqualByComparingTo("210.00");
+        assertThat(report.equity()).isEqualByComparingTo("470.00");
+
+        assertThat(report.manualAdjustments())
+                .extracting(ManagerialBalanceSheetReadService.ManualAdjustmentItem::description)
+                .containsExactlyInAnyOrder(
+                        "Crédito manual",
+                        "Bem manual",
+                        "Obrigação CP",
+                        "Obrigação LP")
+                .doesNotContain("Expirado");
+
+        mvc.perform(get(
+                        "/api/companies/{companyId}/financial-reports/managerial-balance-sheet",
+                        company.getId())
+                        .param("asOf", "2026-06-30")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(
+                                new UserAccountPrincipal(viewer), null, List.of()))))
+                .andExpect(status().isOk())
+                .andExpect(header().string(
+                        "Cache-Control",
+                        org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$.partial").value(true))
+                .andExpect(jsonPath("$.totalAssets").value("680.00"))
+                .andExpect(jsonPath("$.totalLiabilities").value("210.00"))
+                .andExpect(jsonPath("$.equity").value("470.00"));
+    }
+
+    @Test
+    void paymentOnAsOfIsNotOpenAndPaymentAfterAsOfRemainsOpen() {
+        LocalDate asOf = LocalDate.of(2026, 6, 30);
+
+        saveEntry(
+                FinancialDirection.INCOME,
+                "Pago na data",
+                "25.00",
+                LocalDate.of(2026, 6, 1),
+                asOf);
+        saveEntry(
+                FinancialDirection.INCOME,
+                "Pago depois",
+                "35.00",
+                LocalDate.of(2026, 6, 1),
+                asOf.plusDays(1));
+
+        var report = service.report(viewer.getId(), company.getId(), asOf);
+
+        assertThat(report.receivables()).isEqualByComparingTo("35.00");
+        assertThat(report.receivableCount()).isEqualTo(1);
+        assertThat(report.cashAndBanks()).isEqualByComparingTo("125.00");
+    }
+
+    @Test
+    void requiresFreshBalanceSheetPermission() throws Exception {
+        assertThatThrownBy(
+                () -> service.report(
+                        financialOnly.getId(),
+                        company.getId(),
+                        LocalDate.of(2026, 6, 30)))
+                .isInstanceOf(
+                        com.finemp.administration.OrganizationAccessDeniedException.class);
+
+        mvc.perform(get(
+                        "/api/companies/{companyId}/financial-reports/managerial-balance-sheet",
+                        company.getId())
+                        .param("asOf", "2026-06-30")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(
+                                new UserAccountPrincipal(financialOnly), null, List.of()))))
+                .andExpect(status().isForbidden());
+
+        jdbc.update("""
+                DELETE FROM company_access_grant_permissions
+                 WHERE company_access_grant_id IN (
+                     SELECT id FROM company_access_grants
+                      WHERE company_id=? AND user_account_id=?
+                 )
+                   AND permission='BALANCE_SHEET_VIEW'
+                """, company.getId(), viewer.getId());
+
+        assertThatThrownBy(
+                () -> service.report(
+                        viewer.getId(),
+                        company.getId(),
+                        LocalDate.of(2026, 6, 30)))
+                .isInstanceOf(
+                        com.finemp.administration.OrganizationAccessDeniedException.class);
+    }
+
+    private void adjustment(
+            String description,
+            ManagerialBalanceAdjustmentGroup group,
+            String amount,
+            LocalDate from,
+            LocalDate until) {
+        adjustments.saveAndFlush(new ManagerialBalanceAdjustment(
+                company,
+                description,
+                group,
+                new BigDecimal(amount),
+                from,
+                until));
+    }
+
+    private void saveEntry(
+            FinancialDirection direction,
+            String description,
+            String amount,
+            LocalDate documentDate,
+            LocalDate paymentDate) {
+        UUID category = direction == FinancialDirection.INCOME
+                ? incomeCategory
+                : expenseCategory;
+        var values = new FinancialEntryValues(
+                direction,
+                description,
+                new BigDecimal(amount),
+                documentDate,
+                documentDate,
+                YearMonth.from(documentDate),
+                documentDate.plusDays(30),
+                paymentDate,
+                null,
+                bank,
+                category,
+                null,
+                null,
+                null,
+                "",
+                "SYNTHETIC",
+                "");
+        entries.saveAndFlush(new FinancialEntry(company, values, viewer.getId()));
+    }
+
+    private UUID category(FinancialDirection direction, String label) {
+        var group = categories.saveAndFlush(
+                FinancialCategory.group(company, direction, 1, "Synthetic " + label));
+        return categories.saveAndFlush(
+                FinancialCategory.subcategory(group, 1, "Synthetic child " + label))
+                .getId();
+    }
+
+    private Company company(String label, String cnpj) {
+        var firm = firms.saveAndFlush(
+                new AccountingFirm("Synthetic Balance Firm " + label, true));
+        firmIds.add(firm.getId());
+
+        var client = clients.saveAndFlush(
+                new Client(firm, "Synthetic Balance Client " + label, true));
+        clientIds.add(client.getId());
+
+        return companies.saveAndFlush(
+                new Company(client, "Synthetic Balance Company " + label, cnpj));
+    }
+
+    private UserAccount user(String label) {
+        var user = users.saveAndFlush(new UserAccount(
+                "Synthetic " + label,
+                UUID.randomUUID() + "@example.invalid",
+                "hash"));
+        userIds.add(user.getId());
+        return user;
+    }
+
+    private void grant(UserAccount user, CompanyPermission permission) {
+        grants.saveAndFlush(new CompanyAccessGrant(
+                user,
+                company,
+                CompanyAccessRole.CUSTOM,
+                CostCenterScope.ALL,
+                Set.of(permission)));
+    }
+}
