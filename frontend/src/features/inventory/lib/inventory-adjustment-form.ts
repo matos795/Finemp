@@ -29,12 +29,39 @@ export const INVENTORY_ADJUSTMENT_REASON_SUGGESTIONS = [
     "Outro",
 ] as const
 
-/** Texto decimal exato, sem converter para número (vírgula aceita como separador). */
-function exactDecimal(value: string, scale: number) {
-    const text = value.trim().replace(",", ".")
+/**
+ * Texto decimal exato a partir do padrão brasileiro, sem converter para número.
+ * Mesma convenção de parseMoneyInput: vírgula é a casa decimal; sem vírgula,
+ * pontos em grupos de três são milhar ("1.500" = 1500), exceto com zero à
+ * esquerda ("0.125" = 0,125). `maxIntegerDigits` espelha a precisão da coluna
+ * NUMERIC do backend, para não transformar estouro em erro de conflito.
+ */
+export function parseInventoryDecimalInput(
+    input: string,
+    scale: number,
+    maxIntegerDigits: number,
+): string | null {
+    let text = input.trim().replace(/\s/g, "")
 
-    return new RegExp(`^\\d+(?:\\.\\d{1,${scale}})?$`).test(text) ? text : null
+    if (text.includes(",")) {
+        if (!/^\d{1,3}(\.\d{3})*,\d*$|^\d+,\d*$/.test(text)) return null
+        text = text.replace(/\./g, "").replace(",", ".")
+    } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(text)) {
+        text = text.replace(/\./g, "")
+    }
+
+    const match = new RegExp(`^(\\d+)(?:\\.(\\d{1,${scale}}))?$`).exec(text)
+    if (!match) return null
+
+    const [, integer, fraction] = match
+    if (integer.replace(/^0+(?=\d)/, "").length > maxIntegerDigits) return null
+
+    return fraction ? `${integer}.${fraction}` : integer
 }
+
+/** NUMERIC(19,3) e NUMERIC(19,4) de inventory_adjustments (V73). */
+const QUANTITY_INTEGER_DIGITS = 16
+const UNIT_COST_INTEGER_DIGITS = 15
 
 function isZero(text: string) {
     return !/[1-9]/.test(text)
@@ -60,7 +87,7 @@ export function buildInventoryAdjustmentRequest(
         return { ok: false, message: "Informe a data do ajuste." }
     }
 
-    const quantity = exactDecimal(form.quantity, 3)
+    const quantity = parseInventoryDecimalInput(form.quantity, 3, QUANTITY_INTEGER_DIGITS)
     if (quantity === null) {
         return {
             ok: false,
@@ -75,7 +102,7 @@ export function buildInventoryAdjustmentRequest(
 
     let unitCost: string | null = null
     if (form.type === "INBOUND" && form.unitCost.trim()) {
-        unitCost = exactDecimal(form.unitCost, 4)
+        unitCost = parseInventoryDecimalInput(form.unitCost, 4, UNIT_COST_INTEGER_DIGITS)
         if (unitCost === null || isZero(unitCost)) {
             return {
                 ok: false,

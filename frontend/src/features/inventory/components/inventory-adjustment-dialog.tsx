@@ -4,11 +4,13 @@ import { Modal } from "../../../components/finemp/modal"
 import { todayIso } from "../../../lib/formatters/local-date"
 import { createInventoryAdjustment } from "../api/inventory-adjustments-api"
 import { listInventoryProducts } from "../api/inventory-products-api"
+import { formatPreciseDecimal } from "../../../lib/formatters/decimal"
 import {
     INVENTORY_ADJUSTMENT_REASON_SUGGESTIONS,
     buildInventoryAdjustmentRequest,
     inventoryAdjustmentErrorMessage,
     inventoryAdjustmentInvalidationKeys,
+    parseInventoryDecimalInput,
 } from "../lib/inventory-adjustment-form"
 import type {
     InventoryAdjustmentRequest,
@@ -84,7 +86,6 @@ export function InventoryAdjustmentDialog({
                 inventoryAdjustmentInvalidationKeys(companyId).map((queryKey) =>
                     queryClient.invalidateQueries({ queryKey })),
             )
-            onSaved()
         },
         onError: (caught) => setError(inventoryAdjustmentErrorMessage(caught)),
     })
@@ -104,7 +105,8 @@ export function InventoryAdjustmentDialog({
             return
         }
         setError("")
-        save.mutate(built.request)
+        // Callback no mutate: não dispara se o modal já foi desmontado (ex.: troca de Company).
+        save.mutate(built.request, { onSuccess: () => onSaved() })
     }
 
     function changeType(next: InventoryAdjustmentType) {
@@ -203,6 +205,7 @@ export function InventoryAdjustmentDialog({
                         value={quantity}
                         onChange={(event) => setQuantity(event.target.value)}
                     />
+                    <InterpretedValue text={quantity} scale={3} maxIntegerDigits={16} />
                 </div>
 
                 {type === "INBOUND" ? (
@@ -215,6 +218,7 @@ export function InventoryAdjustmentDialog({
                             value={unitCost}
                             onChange={(event) => setUnitCost(event.target.value)}
                         />
+                        <InterpretedValue text={unitCost} scale={4} maxIntegerDigits={15} />
                     </div>
                 ) : null}
 
@@ -267,5 +271,25 @@ export function InventoryAdjustmentDialog({
                 </button>
             </div>
         </Modal>
+    )
+}
+
+/** Mostra como o texto digitado será enviado (ex.: "1.500" = 1.500,00), sem converter para número. */
+function InterpretedValue({
+    text,
+    scale,
+    maxIntegerDigits,
+}: {
+    text: string
+    scale: number
+    maxIntegerDigits: number
+}) {
+    if (!text.trim()) return null
+    const parsed = parseInventoryDecimalInput(text, scale, maxIntegerDigits)
+
+    return (
+        <div className="sub" aria-live="polite">
+            {parsed === null ? "Valor inválido" : `Será registrado: ${formatPreciseDecimal(parsed)}`}
+        </div>
     )
 }

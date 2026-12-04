@@ -8,6 +8,7 @@ import {
   buildInventoryAdjustmentRequest,
   inventoryAdjustmentErrorMessage,
   inventoryAdjustmentInvalidationKeys,
+  parseInventoryDecimalInput,
 } from "../src/features/inventory/lib/inventory-adjustment-form.ts"
 
 const originalFetch = globalThis.fetch
@@ -93,6 +94,30 @@ test("OUTBOUND sends a positive quantity and never a cost", () => {
   assert.equal(result.request.unitCost, null)
   assert.equal(result.request.countedQuantity, null)
   assert.doesNotMatch(result.request.quantity, /^-/)
+})
+
+test("pt-BR decimal input follows the app convention without Number()", () => {
+  assert.equal(parseInventoryDecimalInput("1.500", 3, 16), "1500")
+  assert.equal(parseInventoryDecimalInput("1.500,25", 3, 16), "1500.25")
+  assert.equal(parseInventoryDecimalInput("0.125", 3, 16), "0.125")
+  assert.equal(parseInventoryDecimalInput("12,5", 3, 16), "12.5")
+  assert.equal(parseInventoryDecimalInput("1.5", 3, 16), "1.5")
+  assert.equal(parseInventoryDecimalInput("1.50,0", 3, 16), null)
+  assert.equal(parseInventoryDecimalInput("9999999999999999", 3, 16), "9999999999999999")
+  assert.equal(parseInventoryDecimalInput("99999999999999999", 3, 16), null)
+  assert.equal(parseInventoryDecimalInput("000000000000000001", 3, 16), "000000000000000001")
+})
+
+test("values beyond NUMERIC(19,3)/(19,4) are rejected before reaching the backend", () => {
+  assert.equal(buildInventoryAdjustmentRequest(form({ quantity: "99999999999999999" })).ok, false)
+  assert.equal(
+    buildInventoryAdjustmentRequest(form({ type: "INBOUND", quantity: "1", unitCost: "9999999999999999" })).ok,
+    false,
+  )
+  assert.equal(
+    buildInventoryAdjustmentRequest(form({ type: "INBOUND", quantity: "1", unitCost: "999999999999999,9999" })).ok,
+    true,
+  )
 })
 
 test("frontend rejects only obvious input errors and keeps business rules in the backend", () => {
@@ -196,6 +221,8 @@ test("dialog keeps the decision in the backend and stays open on errors", () => 
   assert.match(dialog, /onError: \(caught\) => setError\(inventoryAdjustmentErrorMessage\(caught\)\)/)
   assert.match(dialog, /inventoryAdjustmentInvalidationKeys\(companyId\)/)
   assert.match(dialog, /active: "true"/)
+  // Saved callback only while mounted: a Company switch must not toast in the next Company.
+  assert.match(dialog, /save\.mutate\(built\.request, \{ onSuccess: \(\) => onSaved\(\) \}\)/)
 
   for (const source of [dialog, lib]) {
     assert.doesNotMatch(source, /Number\(|parseFloat\(|parseInt\(/)

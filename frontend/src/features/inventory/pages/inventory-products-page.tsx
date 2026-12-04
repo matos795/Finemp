@@ -226,6 +226,7 @@ function InventoryProductsCompanyPage() {
                                                     <button
                                                         type="button"
                                                         className="btn sec sm"
+                                                        aria-label={`Ajustar estoque de ${product.description}`}
                                                         onClick={() => setAdjustment({ product })}
                                                     >
                                                         Ajustar
