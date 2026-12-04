@@ -218,8 +218,8 @@ test("accounting context honors an explicit company only when it belongs to the 
     "utf8",
   )
   assert.match(provider, /new URLSearchParams\(location\.search\)\.get\("companyId"\)/)
-  assert.match(provider, /selectionForCompany\(portfolio, requestedCompanyId\)/)
-  assert.match(provider, /saveSelection\(requested\)/)
+  assert.match(provider, /selectionForCompany\(portfolio, requestedCompanyId\) \?\? readSelection\(\)/)
+  assert.doesNotMatch(provider, /saveSelection\(requested\)/)
 })
 
 test("the selection is resolved only inside the session portfolio", () => {
