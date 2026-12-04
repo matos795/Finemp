@@ -8,6 +8,7 @@ import { baseStatusText } from "../lib/base-status"
 import { ACCOUNTING_AREA_HOME, findAccountingScreen, findAccountingScreenById } from "../lib/accounting-screens"
 import { AccountingScreenPage } from "../pages/accounting-screen-page"
 import { CfpreScreen } from "../pages/cfpre-screen"
+import { ClientSuccessActionsScreen } from "../pages/client-success-actions-screen"
 import { ClosingChecklistScreen } from "../pages/closing-checklist-screen"
 import { ChartScreen } from "../pages/chart-screen"
 import { DebitCreditTotalsScreen } from "../pages/debit-credit-totals-screen"
@@ -175,7 +176,15 @@ export function AccountingAreaLayout() {
                                 />
 
                                 <main>
-                                    {current.screen.id === "checklist" ? (
+                                    {current.screen.id === "sucesso" ? (
+                                        <ClientSuccessActionsScreen
+                                            key={company?.companyId ?? "none"}
+                                            screen={current.screen}
+                                            competence={effectiveCompetence}
+                                            baseText={baseText}
+                                            onCompetenceChange={setCompetence}
+                                        />
+                                    ) : current.screen.id === "checklist" ? (
                                         <ClosingChecklistScreen
                                             key={company?.companyId ?? "none"}
                                             screen={current.screen}
