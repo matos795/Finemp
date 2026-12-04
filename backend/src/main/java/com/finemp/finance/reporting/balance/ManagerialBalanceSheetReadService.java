@@ -100,6 +100,16 @@ public class ManagerialBalanceSheetReadService {
                      WHERE company_id=:company
                        AND document_date<=:asOf
                        AND (payment_date IS NULL OR payment_date>:asOf)
+                       AND NOT (
+                           direction='EXPENSE'
+                           AND EXISTS (
+                               SELECT 1
+                                 FROM debt_installment_entry_links debt_link
+                                WHERE debt_link.company_id=:company
+                                  AND debt_link.financial_entry_id=financial_entries.id
+                                  AND debt_link.component='PRINCIPAL'
+                           )
+                       )
                      GROUP BY direction
                 ),
                 manual AS (
