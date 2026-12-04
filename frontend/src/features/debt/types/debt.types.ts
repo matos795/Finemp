@@ -45,6 +45,8 @@ export interface DebtPartnerOption {
 export type DebtPartnerOptionPage =
     PageResponse<DebtPartnerOption>
 
+export type DebtInstallmentStatus = "SCHEDULED" | "OPEN" | "OVERDUE" | "PAID"
+
 export interface DebtInstallment {
     id: string
     installmentNumber: number
@@ -53,6 +55,9 @@ export interface DebtInstallment {
     interestAmount: string
     installmentAmount: string
     balanceAfter: string
+    status: DebtInstallmentStatus
+    paymentDate: string | null
+    paidAmount: string | null
 }
 
 export interface DebtAgreementValues {
