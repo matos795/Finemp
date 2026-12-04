@@ -124,3 +124,12 @@ test("stale action edit reloads current data before another save", () => {
   assert.match(page, /setEditing\(current\)/)
   assert.match(page, /dados atuais foram recarregados; revise e salve novamente/)
 })
+
+
+test("filtered mutations clamp an empty last page", () => {
+  const page = read("features/accounting-area/pages/client-success-actions-screen.tsx")
+  assert.match(page, /function clampPage\(data: ClientSuccessActionPage \| undefined\)/)
+  assert.match(page, /async function refetchAndClamp\(\)/)
+  assert.match(page, /page >= nextTotalPages/)
+  assert.match(page, /await refetchAndClamp\(\)/)
+})
