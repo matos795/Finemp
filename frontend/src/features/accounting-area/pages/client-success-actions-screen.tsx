@@ -214,7 +214,7 @@ export function ClientSuccessActionsScreen(props: Props) {
         )
     }
 
-    const result = query.data
+    const result = query.isError ? undefined : query.data
 
     return (
         <section id="p-sucesso" className="grid" style={{ gap: 18 }} data-handoff={props.screen.handoffSection}>
