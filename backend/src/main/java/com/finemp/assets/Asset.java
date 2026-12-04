@@ -163,7 +163,24 @@ public class Asset {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
+    /** Baixa vigente (#783): o status acompanha o fato datado gravado em asset_disposals. */
+    void markDisposed() {
+        if (status == AssetStatus.DISPOSED) throw new IllegalStateException("Bem já baixado.");
+        this.status = AssetStatus.DISPOSED;
+    }
+
+    /** Reversão da baixa: a referência devolve o bem ao uso. */
+    void markReturnedToUse() {
+        if (status != AssetStatus.DISPOSED) throw new IllegalStateException("Bem não baixado.");
+        this.status = AssetStatus.IN_USE;
+    }
+
     AssetDepreciationCalculator.Input depreciationInput() {
+        return depreciationInput(null);
+    }
+
+    /** A depreciação para no mês da baixa vigente, quando houver. */
+    AssetDepreciationCalculator.Input depreciationInput(LocalDate disposalDate) {
         return new AssetDepreciationCalculator.Input(
                 acquisitionValue,
                 usefulLifeMonths,
@@ -171,7 +188,7 @@ public class Asset {
                 depreciable,
                 acquisitionDate,
                 depreciationStartDate,
-                null);
+                disposalDate);
     }
 
     private static IllegalArgumentException invalid() {

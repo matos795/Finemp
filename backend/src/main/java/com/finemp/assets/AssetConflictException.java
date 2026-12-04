@@ -3,7 +3,9 @@ package com.finemp.assets;
 public class AssetConflictException extends RuntimeException {
     public enum Reason {
         STALE_VERSION,
-        DUPLICATE_TAG
+        DUPLICATE_TAG,
+        ALREADY_DISPOSED,
+        NOT_DISPOSED
     }
 
     private final Reason reason;

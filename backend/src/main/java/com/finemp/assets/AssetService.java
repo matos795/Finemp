@@ -14,7 +14,12 @@ import com.finemp.finance.partner.BusinessPartnerRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -27,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AssetService {
 
     private final AssetRepository assets;
+    private final AssetDisposalRepository disposals;
     private final CompanyRepository companies;
     private final BusinessPartnerRepository partners;
     private final ResultCenterRepository centers;
@@ -35,12 +41,14 @@ public class AssetService {
 
     public AssetService(
             AssetRepository assets,
+            AssetDisposalRepository disposals,
             CompanyRepository companies,
             BusinessPartnerRepository partners,
             ResultCenterRepository centers,
             CompanyPermissionAuthorizationService permissions,
             Clock clock) {
         this.assets = assets;
+        this.disposals = disposals;
         this.companies = companies;
         this.partners = partners;
         this.centers = centers;
@@ -68,45 +76,68 @@ public class AssetService {
                 size,
                 Sort.by("acquisitionDate").descending().and(Sort.by("id")));
 
+        var result = assets.search(
+                companyId,
+                search == null ? "" : search.trim(),
+                status,
+                category,
+                pageable);
+        Map<UUID, AssetDisposal> active = activeDisposals(
+                companyId,
+                result.getContent().stream().map(Asset::getId).toList());
+
         return PagedResponse.from(
-                assets.search(
-                        companyId,
-                        search == null ? "" : search.trim(),
-                        status,
-                        category,
-                        pageable),
-                asset -> AssetResponse.from(asset, today));
+                result,
+                asset -> AssetResponse.from(asset, active.get(asset.getId()), today));
     }
 
     public AssetResponse find(UUID actor, UUID companyId, UUID assetId) {
         requireRead(actor, companyId);
-        return AssetResponse.from(owned(companyId, assetId), LocalDate.now(clock));
+        Asset asset = owned(companyId, assetId);
+        return AssetResponse.from(
+                asset,
+                disposals.findActive(companyId, assetId).orElse(null),
+                LocalDate.now(clock));
     }
 
-    public AssetSummaryResponse summary(UUID actor, UUID companyId) {
+    /**
+     * Posição patrimonial em {@code asOf} (padrão: hoje). Segue {@code bemAtivoEm} da
+     * referência: participa quem foi adquirido até a data e não tem baixa vigente com
+     * data menor ou igual a ela. O status atual não apaga o passado.
+     */
+    public AssetSummaryResponse summary(UUID actor, UUID companyId, LocalDate requestedAsOf) {
         requireRead(actor, companyId);
-        LocalDate today = LocalDate.now(clock);
+        LocalDate asOf = requestedAsOf == null ? LocalDate.now(clock) : requestedAsOf;
+
+        Map<UUID, LocalDate> disposalDates = new HashMap<>();
+        for (var disposal : disposals.findAllActive(companyId)) {
+            disposalDates.put(disposal.getAsset().getId(), disposal.getDisposalDate());
+        }
 
         long count = 0;
         BigDecimal acquisition = BigDecimal.ZERO;
         BigDecimal book = BigDecimal.ZERO;
         BigDecimal monthly = BigDecimal.ZERO;
 
-        try (var stream = assets.streamByCompanyAndStatusNot(companyId, AssetStatus.DISPOSED)) {
+        try (var stream = assets.streamByCompany(companyId)) {
             var iterator = stream.iterator();
             while (iterator.hasNext()) {
                 Asset asset = iterator.next();
-                if (asset.getAcquisitionDate().isAfter(today)) {
+                LocalDate disposalDate = disposalDates.get(asset.getId());
+                if (asset.getAcquisitionDate().isAfter(asOf)
+                        // Sem fato datado de baixa não há como situar o bem no tempo: fora.
+                        || asset.getStatus() == AssetStatus.DISPOSED && disposalDate == null
+                        || disposalDate != null && !disposalDate.isAfter(asOf)) {
                     continue;
                 }
                 count += 1;
                 acquisition = acquisition.add(asset.getAcquisitionValue());
-                var input = asset.depreciationInput();
-                book = book.add(AssetDepreciationCalculator.bookValue(input, today));
+                var input = asset.depreciationInput(disposalDate);
+                book = book.add(AssetDepreciationCalculator.bookValue(input, asOf));
                 monthly = monthly.add(
                         AssetDepreciationCalculator.depreciationForMonth(
                                 input,
-                                java.time.YearMonth.from(today)));
+                                YearMonth.from(asOf)));
             }
         }
 
@@ -156,6 +187,107 @@ public class AssetService {
         asset.replace(values);
         assets.flush();
         return AssetResponse.from(asset, LocalDate.now(clock));
+    }
+
+    /**
+     * Baixa/alienação datada (#783). Regras da referência (salvarBaixaBem): data
+     * obrigatória e não anterior à aquisição; valor &gt; 0 e comprador só para venda/troca.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public AssetResponse dispose(
+            UUID actor,
+            UUID companyId,
+            UUID assetId,
+            AssetDisposalRequest request) {
+
+        writeOwner(actor, companyId);
+        if (request == null
+                || request.expectedVersion() == null
+                || request.expectedVersion() < 0
+                || request.disposalDate() == null
+                || request.reason() == null) {
+            throw invalid();
+        }
+
+        Asset asset = owned(companyId, assetId);
+        requireVersion(asset, request.expectedVersion());
+        if (asset.getStatus() == AssetStatus.DISPOSED
+                || disposals.findActive(companyId, assetId).isPresent()) {
+            throw new AssetConflictException(AssetConflictException.Reason.ALREADY_DISPOSED);
+        }
+        if (request.disposalDate().isBefore(asset.getAcquisitionDate())) throw invalid();
+
+        BigDecimal amount;
+        BusinessPartner buyer = null;
+        if (request.reason().hasConsideration()) {
+            amount = money(request.amount(), true);
+            if (request.buyerPartnerId() != null) {
+                buyer = partners.findByIdAndCompanyId(request.buyerPartnerId(), companyId)
+                        .orElseThrow(() -> new SaasResourceNotFoundException("Parceiro comercial"));
+            }
+        } else {
+            if (request.amount() != null && !request.amount().isBlank()
+                    || request.buyerPartnerId() != null) {
+                throw invalid();
+            }
+            amount = BigDecimal.ZERO.setScale(2);
+        }
+
+        var disposal = disposals.save(new AssetDisposal(
+                asset,
+                request.disposalDate(),
+                request.reason(),
+                amount,
+                buyer,
+                actor,
+                Instant.now(clock)));
+        asset.markDisposed();
+        assets.flush();
+        return AssetResponse.from(asset, disposal, LocalDate.now(clock));
+    }
+
+    /**
+     * Reverte a baixa vigente devolvendo o bem ao uso (desfazerBaixaBem). O fato fica
+     * registrado como revertido, com autor e instante, para auditoria.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public AssetResponse reverseDisposal(
+            UUID actor,
+            UUID companyId,
+            UUID assetId,
+            AssetDisposalReversalRequest request) {
+
+        writeOwner(actor, companyId);
+        if (request == null || request.expectedVersion() == null || request.expectedVersion() < 0) {
+            throw invalid();
+        }
+
+        Asset asset = owned(companyId, assetId);
+        requireVersion(asset, request.expectedVersion());
+        AssetDisposal disposal = disposals.findActive(companyId, assetId)
+                .filter(ignored -> asset.getStatus() == AssetStatus.DISPOSED)
+                .orElseThrow(() -> new AssetConflictException(
+                        AssetConflictException.Reason.NOT_DISPOSED));
+
+        disposal.reverse(actor, Instant.now(clock));
+        asset.markReturnedToUse();
+        assets.flush();
+        return AssetResponse.from(asset, null, LocalDate.now(clock));
+    }
+
+    private Map<UUID, AssetDisposal> activeDisposals(UUID companyId, List<UUID> assetIds) {
+        if (assetIds.isEmpty()) return Map.of();
+        Map<UUID, AssetDisposal> result = new HashMap<>();
+        for (var disposal : disposals.findActive(companyId, assetIds)) {
+            result.put(disposal.getAsset().getId(), disposal);
+        }
+        return result;
+    }
+
+    private static void requireVersion(Asset asset, long expectedVersion) {
+        if (asset.getVersion() != expectedVersion) {
+            throw new AssetConflictException(AssetConflictException.Reason.STALE_VERSION);
+        }
     }
 
     private AssetValues values(UUID companyId, AssetRequest request) {

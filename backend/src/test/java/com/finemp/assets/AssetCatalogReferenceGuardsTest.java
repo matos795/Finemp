@@ -50,4 +50,18 @@ class AssetCatalogReferenceGuardsTest {
                 companyId,
                 centerId);
     }
+
+    @Test
+    void disposalBuyerReferenceIsCompanyScopedAndKeepsReversedFacts() {
+        var disposals = mock(AssetDisposalRepository.class);
+        UUID companyId = UUID.randomUUID();
+        UUID partnerId = UUID.randomUUID();
+
+        when(disposals.existsByCompanyIdAndBuyerId(companyId, partnerId)).thenReturn(true);
+
+        var guard = configuration.assetDisposalBuyerReferences(disposals);
+
+        assertThat(guard.hasReferences(companyId, partnerId)).isTrue();
+        verify(disposals).existsByCompanyIdAndBuyerId(companyId, partnerId);
+    }
 }

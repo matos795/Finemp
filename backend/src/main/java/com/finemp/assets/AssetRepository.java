@@ -45,8 +45,6 @@ public interface AssetRepository extends JpaRepository<Asset, UUID> {
             @Param("assetTag") String assetTag,
             @Param("excludeId") UUID excludeId);
 
-    @Query("select asset from Asset asset where asset.company.id=:companyId and asset.status<>:status")
-    java.util.stream.Stream<Asset> streamByCompanyAndStatusNot(
-            @Param("companyId") UUID companyId,
-            @Param("status") AssetStatus status);
+    @Query("select asset from Asset asset where asset.company.id=:companyId")
+    java.util.stream.Stream<Asset> streamByCompany(@Param("companyId") UUID companyId);
 }

@@ -32,10 +32,15 @@ public record AssetResponse(
         String monthlyDepreciation,
         String accumulatedDepreciation,
         String bookValue,
+        AssetDisposalResponse disposal,
         long version) {
 
     static AssetResponse from(Asset asset, LocalDate asOf) {
-        var input = asset.depreciationInput();
+        return from(asset, null, asOf);
+    }
+
+    static AssetResponse from(Asset asset, AssetDisposal disposal, LocalDate asOf) {
+        var input = asset.depreciationInput(disposal == null ? null : disposal.getDisposalDate());
         BigDecimal monthly = AssetDepreciationCalculator.monthlyDepreciation(input);
         BigDecimal accumulated = AssetDepreciationCalculator.accumulatedDepreciation(input, asOf);
         BigDecimal book = AssetDepreciationCalculator.bookValue(input, asOf);
@@ -71,7 +76,23 @@ public record AssetResponse(
                 money(monthly),
                 money(accumulated),
                 money(book),
+                disposal == null ? null : disposal(disposal, input),
                 asset.getVersion());
+    }
+
+    private static AssetDisposalResponse disposal(
+            AssetDisposal disposal,
+            AssetDepreciationCalculator.Input input) {
+        var buyer = disposal.getBuyer();
+        return new AssetDisposalResponse(
+                disposal.getId(),
+                disposal.getDisposalDate(),
+                disposal.getReason(),
+                money(disposal.getAmount()),
+                buyer == null ? null : buyer.getId(),
+                buyer == null ? null : buyer.getProfile().name(),
+                money(AssetDepreciationCalculator.bookValueAtDisposal(input)),
+                money(AssetDepreciationCalculator.disposalGainLoss(input, disposal.getAmount())));
     }
 
     private static String money(BigDecimal value) {

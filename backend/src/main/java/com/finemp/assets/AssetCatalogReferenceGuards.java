@@ -16,6 +16,13 @@ public class AssetCatalogReferenceGuards {
         return assets::existsByCompanyIdAndBusinessPartnerId;
     }
 
+    /** Comprador de uma baixa (inclusive revertida) continua referenciado para auditoria. */
+    @Bean
+    BusinessPartnerReferenceGuard assetDisposalBuyerReferences(
+            AssetDisposalRepository disposals) {
+        return disposals::existsByCompanyIdAndBuyerId;
+    }
+
     @Bean
     ResultCenterUsageGuard assetResultCenterReferences(
             AssetRepository assets) {

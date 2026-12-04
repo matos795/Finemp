@@ -3,6 +3,8 @@ package com.finemp.assets;
 import com.finemp.administration.PagedResponse;
 import com.finemp.security.UserAccountPrincipal;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 import java.util.UUID;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -43,11 +45,12 @@ public class AssetController {
     @GetMapping("/summary")
     public ResponseEntity<AssetSummaryResponse> summary(
             @AuthenticationPrincipal UserAccountPrincipal actor,
-            @PathVariable UUID companyId) {
+            @PathVariable UUID companyId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf) {
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(service.summary(actor.getUserAccountId(), companyId));
+                .body(service.summary(actor.getUserAccountId(), companyId, asOf));
     }
 
     @GetMapping("/{assetId}")
@@ -79,5 +82,25 @@ public class AssetController {
             @Valid @RequestBody AssetRequest request) {
 
         return service.update(actor.getUserAccountId(), companyId, assetId, request);
+    }
+
+    @PostMapping("/{assetId}/disposal")
+    public AssetResponse dispose(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @PathVariable UUID assetId,
+            @RequestBody AssetDisposalRequest request) {
+
+        return service.dispose(actor.getUserAccountId(), companyId, assetId, request);
+    }
+
+    @PostMapping("/{assetId}/disposal/reversal")
+    public AssetResponse reverseDisposal(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId,
+            @PathVariable UUID assetId,
+            @RequestBody AssetDisposalReversalRequest request) {
+
+        return service.reverseDisposal(actor.getUserAccountId(), companyId, assetId, request);
     }
 }
