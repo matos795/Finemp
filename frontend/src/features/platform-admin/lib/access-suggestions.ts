@@ -7,7 +7,7 @@ import type { CompanyPermission } from "../../auth/types/auth.types.ts"
  * nenhuma permissão por si; vale apenas a lista explícita enviada.
  */
 
-/** Contador: leitura financeira e classificação contábil. */
+/** Contador: leitura financeira, classificação e rotina de fechamento contábil. */
 export const ACCOUNTANT_SUGGESTION: CompanyPermission[] = [
     "DASHBOARD_VIEW",
     "DRE_VIEW",
@@ -18,6 +18,10 @@ export const ACCOUNTANT_SUGGESTION: CompanyPermission[] = [
     "ACCOUNT_CLASSIFICATION_VIEW",
     "ACCOUNT_CLASSIFICATION_MANAGE",
     "MANUAL_ENTRY_MANAGE",
+    "CLOSING_CHECKLIST_VIEW",
+    "CLOSING_CHECKLIST_MANAGE",
+    "CLIENT_SUCCESS_VIEW",
+    "CLIENT_SUCCESS_MANAGE",
     "BANK_ACCOUNT_VIEW",
     "BUSINESS_PARTNER_VIEW",
     "RESULT_CENTER_VIEW",

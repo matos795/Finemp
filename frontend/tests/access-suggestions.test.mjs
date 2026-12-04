@@ -36,6 +36,17 @@ test("accountant suggestion is unchanged by the category split", () => {
   assert.equal(ACCOUNTANT_SUGGESTION.includes("FINANCIAL_CATEGORY_MANAGE"), false)
 })
 
+test("accountant suggestion includes the accounting closing workflow", () => {
+  for (const permission of [
+    "CLOSING_CHECKLIST_VIEW",
+    "CLOSING_CHECKLIST_MANAGE",
+    "CLIENT_SUCCESS_VIEW",
+    "CLIENT_SUCCESS_MANAGE",
+  ]) {
+    assert.ok(ACCOUNTANT_SUGGESTION.includes(permission), permission)
+  }
+})
+
 test("client finance suggestion does not add center, accounting, period or firm management", () => {
   assert.ok(CLIENT_FINANCE_SUGGESTION.includes("RESULT_CENTER_VIEW"))
   for (const permission of [

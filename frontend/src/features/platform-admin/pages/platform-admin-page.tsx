@@ -58,6 +58,8 @@ const COMPANY_PERMISSION_OPTIONS: Array<{
     { value: "ACCOUNTING_IMPORT_MANAGE", label: "Importar dados contábeis por arquivo" },
     { value: "CLOSING_CHECKLIST_VIEW", label: "Checklist de fechamento — visualizar" },
     { value: "CLOSING_CHECKLIST_MANAGE", label: "Checklist de fechamento — gerenciar" },
+    { value: "CLIENT_SUCCESS_VIEW", label: "Sucesso do cliente — visualizar ações" },
+    { value: "CLIENT_SUCCESS_MANAGE", label: "Sucesso do cliente — gerenciar ações" },
     { value: "BANK_ACCOUNT_VIEW", label: "Contas bancárias — visualizar" },
     { value: "BANK_ACCOUNT_MANAGE", label: "Contas bancárias — gerenciar" },
     { value: "BUSINESS_PARTNER_VIEW", label: "Clientes/fornecedores — visualizar" },
