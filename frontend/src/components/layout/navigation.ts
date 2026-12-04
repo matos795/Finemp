@@ -199,7 +199,18 @@ export const navigationModules: NavigationModule[] = [
                     ["BANK_ACCOUNT_VIEW", "BANK_ACCOUNT_MANAGE"],
                 ],
             },
-            { id: "bal", label: "Balanço patrimonial" },
+            {
+                id: "bal",
+                label: "Balanço patrimonial",
+                path: "/reports/balance",
+                permissions: ["BALANCE_SHEET_VIEW"],
+            },
+            {
+                id: "balCompl",
+                label: "Complementos patrimoniais",
+                path: "/reports/balance/adjustments",
+                permissions: ["BALANCE_SHEET_VIEW", "FINANCIAL_ENTRY_MANAGE"],
+            },
             { id: "indServ", label: "Indicadores de serviços" },
             {
                 id: "consist",

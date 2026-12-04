@@ -50,7 +50,7 @@ test("modules left without available items disappear", () => {
 test("a financial client sees the published financial screens it is allowed to open", () => {
   assert.deepEqual(ids(visibleNavigation(navigationModules, FINANCE_CLIENT, none)), [
     "fluxo:painel,lanc,agenda,ext,mensal,diario,bancos,transf",
-    "rel:relRec,relPag,dre,conc,ciclo,ncg,relApres",
+    "rel:relRec,relPag,dre,conc,ciclo,ncg,balCompl,relApres",
     "ctr:ctrInad,ctrFormas",
     "cad:empresas,cadEmp,cadContas,cadPlano",
     "ajuda:faq,tutor",
@@ -345,6 +345,32 @@ test("roadmap styling lives in overrides, not the generated theme", () => {
   assert.doesNotMatch(theme, /roadmap-soon/)
 })
 
+
+test("Balanço patrimonial is published for BALANCE_SHEET_VIEW with its complement maintenance", () => {
+  const modules = visibleNavigation(
+    navigationModules,
+    can("BALANCE_SHEET_VIEW"),
+    none,
+  )
+  const report = modules.find((module) => module.id === "rel")
+
+  assert.ok(report)
+  assert.deepEqual(
+    report.items.map((item) => item.id),
+    ["bal", "balCompl"],
+  )
+  assert.equal(
+    findNavigationByPath(navigationModules, "/reports/balance").item.id,
+    "bal",
+  )
+  assert.equal(
+    findNavigationByPath(
+      navigationModules,
+      "/reports/balance/adjustments",
+    ).item.id,
+    "balCompl",
+  )
+})
 
 test("Contas e saldos requires a bank permission and a financial-entry permission", () => {
   const item = navigationModules

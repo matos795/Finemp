@@ -193,6 +193,7 @@ public class SecurityConfiguration {
                                                                 "/api/companies/{companyId}/financial-reports/daily-cash-totals",
                                                                 "/api/companies/{companyId}/financial-reports/account-balances",
                                                                 "/api/companies/{companyId}/financial-reports/account-balances/historical",
+                                                                "/api/companies/{companyId}/financial-reports/managerial-balance-sheet",
                                                                 "/api/companies/{companyId}/financial-reports/received-by-method",
                                                                 "/api/companies/{companyId}/financial-reports/cash-vs-dre",
                                                                 "/api/companies/{companyId}/financial-reports/working-capital-cycle",
@@ -288,7 +289,9 @@ public class SecurityConfiguration {
                                                 .requestMatchers(
                                                                 "/api/companies/{companyId}/assets",
                                                                 "/api/companies/{companyId}/assets/summary",
-                                                                "/api/companies/{companyId}/assets/{assetId}")
+                                                                "/api/companies/{companyId}/assets/{assetId}",
+                                                                "/api/companies/{companyId}/assets/{assetId}/disposal",
+                                                                "/api/companies/{companyId}/assets/{assetId}/disposal/reversal")
                                                 .authenticated()
 
                                                 .requestMatchers(

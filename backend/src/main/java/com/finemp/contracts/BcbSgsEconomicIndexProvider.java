@@ -98,15 +98,7 @@ public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider 
                     "Consulta BCB/SGS interrompida.",
                     interrupted);
         } catch (ExecutionException executionFailure) {
-            Throwable cause = rootCause(executionFailure);
-            if (cause instanceof ResponseTooLargeException) {
-                throw new BcbSgsEconomicIndexProviderException(
-                        "Resposta BCB/SGS excede o limite de tamanho.",
-                        cause);
-            }
-            throw new BcbSgsEconomicIndexProviderException(
-                    "Falha de comunicação com BCB/SGS.",
-                    cause);
+            throw executionFailure(executionFailure);
         }
 
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -223,6 +215,29 @@ public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider 
             throw new IllegalArgumentException("Timeout BCB/SGS inválido.");
         }
         return timeout;
+    }
+
+    /**
+     * Classifica a falha assíncrona. O mesmo limite vale para o HttpClient: se ele vencer
+     * a corrida com o {@code future.get}, continua sendo tempo esgotado (#796).
+     */
+    static BcbSgsEconomicIndexProviderException executionFailure(ExecutionException failure) {
+        for (Throwable current = failure; current != null; current = current.getCause()) {
+            if (current instanceof java.net.http.HttpTimeoutException) {
+                return new BcbSgsEconomicIndexProviderException(
+                        "BCB/SGS excedeu o tempo limite da consulta.",
+                        current);
+            }
+        }
+        Throwable cause = rootCause(failure);
+        if (cause instanceof ResponseTooLargeException) {
+            return new BcbSgsEconomicIndexProviderException(
+                    "Resposta BCB/SGS excede o limite de tamanho.",
+                    cause);
+        }
+        return new BcbSgsEconomicIndexProviderException(
+                "Falha de comunicação com BCB/SGS.",
+                cause);
     }
 
     private static Throwable rootCause(Throwable throwable) {
