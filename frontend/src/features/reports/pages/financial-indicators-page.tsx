@@ -149,6 +149,26 @@ function IndicatorsContent({ report }: { report: FinancialIndicatorsReport }) {
                     sub="Caixa e bancos ÷ Passivo circulante"
                 />
                 <MetricCard
+                    label="Liquidez geral"
+                    value={formatRatio(report.generalLiquidity)}
+                    sub="Ativo total ÷ Passivo total"
+                />
+                <MetricCard
+                    label="Liquidez seca"
+                    value={formatRatio(report.quickLiquidity)}
+                    sub="(Ativo circulante − Estoque) ÷ Passivo circulante"
+                />
+                <MetricCard
+                    label="Endividamento"
+                    value={formatPercent(report.debtPercent)}
+                    sub="Passivo total ÷ Ativo total"
+                />
+                <MetricCard
+                    label="Exigível LP / PL"
+                    value={formatPercent(report.longTermDebtToEquityPercent)}
+                    sub="Passivo não circulante ÷ Patrimônio líquido"
+                />
+                <MetricCard
                     label="ROA"
                     value={formatPercent(report.roaPercent)}
                     sub="Resultado líquido ÷ Ativo total"
@@ -163,8 +183,9 @@ function IndicatorsContent({ report }: { report: FinancialIndicatorsReport }) {
             {report.partial ? (
                 <div className="alert i">
                     Estes indicadores herdam a cobertura parcial do Balanço e da
-                    DRE operacional. Eles são calculados somente com as fontes
-                    atualmente cobertas pelo FINEMP.
+                    DRE operacional. Liquidez seca também depende da parcela do
+                    estoque que o FINEMP consegue valorar. Eles são calculados
+                    somente com as fontes atualmente cobertas pelo FINEMP.
                 </div>
             ) : null}
 
@@ -198,6 +219,18 @@ function IndicatorsContent({ report }: { report: FinancialIndicatorsReport }) {
                             <BasisRow
                                 label="Caixa e bancos"
                                 value={report.cashAndBanks}
+                            />
+                            <BasisRow
+                                label="Estoque valorizado"
+                                value={report.inventoryValue}
+                            />
+                            <BasisRow
+                                label="Passivo não circulante"
+                                value={report.nonCurrentLiabilities}
+                            />
+                            <BasisRow
+                                label="Passivo total"
+                                value={report.totalLiabilities}
                             />
                             <BasisRow
                                 label="Resultado líquido acumulado"
