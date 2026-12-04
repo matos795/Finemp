@@ -45,4 +45,16 @@ public interface InventoryAdjustmentRepository extends JpaRepository<InventoryAd
             @Param("fromDate") LocalDate fromDate,
             @Param("toDate") LocalDate toDate,
             Pageable pageable);
+
+    /** Histórico completo da Company (ou de um produto) para o Kardex; o filtro de período é aplicado depois. */
+    @Query("""
+            select adjustment from InventoryAdjustment adjustment
+              join fetch adjustment.product product
+             where adjustment.company.id = :companyId
+               and (:productId is null or product.id = :productId)
+             order by product.id asc, adjustment.adjustmentDate asc, adjustment.movementSequence asc
+            """)
+    List<InventoryAdjustment> findKardexHistory(
+            @Param("companyId") UUID companyId,
+            @Param("productId") UUID productId);
 }

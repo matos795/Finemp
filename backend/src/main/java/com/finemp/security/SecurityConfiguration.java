@@ -295,7 +295,8 @@ public class SecurityConfiguration {
                                                                 "/api/companies/{companyId}/inventory/products/{productId}",
                                                                 "/api/companies/{companyId}/inventory/products/{productId}/deactivate",
                                                                 "/api/companies/{companyId}/inventory/adjustments",
-                                                                "/api/companies/{companyId}/inventory/adjustments/{adjustmentId}")
+                                                                "/api/companies/{companyId}/inventory/adjustments/{adjustmentId}",
+                                                                "/api/companies/{companyId}/inventory/kardex")
                                                 .authenticated()
 
                                                 .requestMatchers(
