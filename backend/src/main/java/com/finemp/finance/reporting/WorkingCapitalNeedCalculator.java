@@ -8,11 +8,9 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
 
 /**
  * #732 — Necessidade de capital de giro (modelo Fleuriet), reproduzindo {@code ncgEm}, {@code ncgResumo} e
@@ -32,9 +30,6 @@ public final class WorkingCapitalNeedCalculator {
     public static final Set<Integer> BASE_MONTHS = Set.of(1, 3, 6, 12);
     public static final String DEBT_UNAVAILABLE = "DEBT_AGREEMENTS_WITHOUT_PAYMENT_STATUS";
     private static final MathContext MC = MathContext.DECIMAL128;
-    private static final Set<OperationalDreLine> SALES = EnumSet.of(OperationalDreLine.REC);
-    private static final Set<OperationalDreLine> PURCHASES = EnumSet.of(
-            OperationalDreLine.CUS, OperationalDreLine.DCOM, OperationalDreLine.DADM, OperationalDreLine.OUT);
     private static final Set<OperationalDreLine> TAXES = EnumSet.of(
             OperationalDreLine.DED, OperationalDreLine.DTRI, OperationalDreLine.IR);
     private static final Set<OperationalDreLine> SUPPLIERS = EnumSet.of(
@@ -87,15 +82,27 @@ public final class WorkingCapitalNeedCalculator {
             else others = others.add(item.nominal());
         }
 
-        // ---- prazos e volumes da janela (cicloPeriodo) ----
+        // ---- prazos e volumes da janela (cicloPeriodo), compartilhados com o relatório de Ciclo ----
         int days = baseMonths * 30;
         LocalDate from = asOf.minusDays(days - 1L);
-        // ehVenda da referência filtra só pela linha DRE (REC); ehCompra também exige atividade operacional.
-        Side sales = side(items, from, asOf, days, item -> item.direction() == FinancialDirection.INCOME && SALES.contains(item.dre()));
-        Side purchases = side(items, from, asOf, days, item -> item.direction() == FinancialDirection.EXPENSE
-                && item.activity() == CashActivity.OPERATING && PURCHASES.contains(item.dre()));
-        BigDecimal pmr = sales.realDays() != null ? sales.realDays() : sales.grantedDays();
-        BigDecimal pmp = purchases.realDays() != null ? purchases.realDays() : purchases.grantedDays();
+        var cycle = FinancialCycleCalculator.calculate(
+                from,
+                asOf,
+                items.stream()
+                        .map(item -> new FinancialCycleCalculator.Item(
+                                item.direction(),
+                                item.nominal(),
+                                item.documentDate(),
+                                item.dueDate(),
+                                item.paymentDate(),
+                                item.actualPaid(),
+                                item.activity(),
+                                item.dre()))
+                        .toList());
+        var sales = cycle.sales();
+        var purchases = cycle.purchases();
+        BigDecimal pmr = sales.preferredDays();
+        BigDecimal pmp = purchases.preferredDays();
         int pme = configuredInventoryDays == null ? 0 : configuredInventoryDays;
         BigDecimal pmeValue = BigDecimal.valueOf(pme);
         BigDecimal financialCycle = pmr != null && pmp != null ? pmeValue.add(pmr).subtract(pmp) : null;
@@ -169,29 +176,6 @@ public final class WorkingCapitalNeedCalculator {
         return treasury.signum() < 0 ? 5 : 6;
     }
 
-    private static Side side(List<Item> items, LocalDate from, LocalDate to, int days, Predicate<Item> filter) {
-        BigDecimal volume = BigDecimal.ZERO, grantedWeighted = BigDecimal.ZERO;
-        BigDecimal realWeight = BigDecimal.ZERO, realWeighted = BigDecimal.ZERO;
-        for (Item item : items) {
-            if (!filter.test(item)) continue;
-            if (!item.documentDate().isBefore(from) && !item.documentDate().isAfter(to)) {
-                volume = volume.add(item.nominal());
-                grantedWeighted = grantedWeighted.add(item.nominal().multiply(
-                        BigDecimal.valueOf(ChronoUnit.DAYS.between(item.documentDate(), item.dueDate())), MC));
-            }
-            if (item.paymentDate() != null && !item.paymentDate().isBefore(from) && !item.paymentDate().isAfter(to)) {
-                BigDecimal effective = item.actualPaid() != null ? item.actualPaid() : item.nominal();
-                realWeight = realWeight.add(effective);
-                realWeighted = realWeighted.add(effective.multiply(
-                        BigDecimal.valueOf(ChronoUnit.DAYS.between(item.documentDate(), item.paymentDate())), MC));
-            }
-        }
-        return new Side(
-                volume.divide(BigDecimal.valueOf(days), MC),
-                volume.signum() > 0 ? grantedWeighted.divide(volume, MC) : null,
-                realWeight.signum() > 0 ? realWeighted.divide(realWeight, MC) : null);
-    }
-
     private static boolean paidBy(Item item, LocalDate asOf) {
         return item.paymentDate() != null && !item.paymentDate().isAfter(asOf);
     }
@@ -210,9 +194,6 @@ public final class WorkingCapitalNeedCalculator {
 
     private static BigDecimal daysScale(BigDecimal value) {
         return value == null ? null : value.setScale(2, RoundingMode.HALF_UP);
-    }
-
-    private record Side(BigDecimal daily, BigDecimal grantedDays, BigDecimal realDays) {
     }
 
     public enum InventorySource { INFORMED, ESTIMATED, NONE }

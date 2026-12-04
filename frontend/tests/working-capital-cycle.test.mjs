@@ -37,6 +37,11 @@ test("Ciclo financeiro is published with existing financial permissions", () => 
     /path="\/reports\/working-capital-cycle"[\s\S]*?<WorkingCapitalCyclePage/,
   )
   assert.match(page, /getWorkingCapitalCycle/)
+  assert.match(page, /receivablesGrantedDays/)
+  assert.match(page, /receivablesRealDays/)
+  assert.match(page, /payablesGrantedDays/)
+  assert.match(page, /payablesRealDays/)
+  assert.match(page, /dailyPurchases/)
   assert.doesNotMatch(page, /receivablesDays\s*[+\-*/]|payablesDays\s*[+\-*/]/)
   assert.doesNotMatch(page, /Number\(.*receivables|parseFloat/)
 })
@@ -51,12 +56,20 @@ test("cycle API sends PME only when explicitly informed", async () => {
       periodDays: 30,
       receivableTitles: 0,
       payableTitles: 0,
+      receivedTitles: 0,
+      paidTitles: 0,
+      receivablesGrantedDays: null,
+      receivablesRealDays: null,
+      payablesGrantedDays: null,
+      payablesRealDays: null,
       receivablesDays: null,
       payablesDays: null,
       inventoryDays: null,
+      inventoryDaysSource: "NONE",
       operatingCycleDays: null,
       financialCycleDays: null,
       dailyRevenue: "0.00",
+      dailyPurchases: "0.00",
       cycleWorkingCapital: null,
     })
   }

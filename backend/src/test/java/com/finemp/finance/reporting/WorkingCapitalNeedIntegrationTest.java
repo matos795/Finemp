@@ -46,6 +46,7 @@ class WorkingCapitalNeedIntegrationTest {
 
     Company owner, other;
     UserAccount reader, entryOnly, bankOnly;
+    UUID ownerBank, ownerSales;
     final List<UUID> firmIds = new ArrayList<>(), clientIds = new ArrayList<>(), userIds = new ArrayList<>();
     long sequence = 1;
 
@@ -60,8 +61,10 @@ class WorkingCapitalNeedIntegrationTest {
         grant(entryOnly, owner, Set.of(CompanyPermission.FINANCIAL_ENTRY_MANAGE));
         grant(bankOnly, owner, Set.of(CompanyPermission.BANK_ACCOUNT_MANAGE));
 
-        var bank = bank(owner, "1000.00");
-        var sales = category(owner, FinancialDirection.INCOME, CashActivity.OPERATING, OperationalDreLine.REC);
+        ownerBank = bank(owner, "1000.00");
+        ownerSales = category(owner, FinancialDirection.INCOME, CashActivity.OPERATING, OperationalDreLine.REC);
+        var bank = ownerBank;
+        var sales = ownerSales;
         var costs = category(owner, FinancialDirection.EXPENSE, CashActivity.OPERATING, OperationalDreLine.CUS);
         var admin = category(owner, FinancialDirection.EXPENSE, CashActivity.OPERATING, OperationalDreLine.DADM);
         var payroll = category(owner, FinancialDirection.EXPENSE, CashActivity.OPERATING, OperationalDreLine.DPES);
@@ -132,6 +135,41 @@ class WorkingCapitalNeedIntegrationTest {
                 .andExpect(jsonPath("$.salesDays").value("14.69"))
                 .andExpect(jsonPath("$.annualRevenuePercent").value("4.1"))
                 .andExpect(jsonPath("$.levers[0].receivables").value("816.67"));
+    }
+
+    @Test
+    void cycleUsesHomologatedClassificationsAndPaymentsInsideTheWindow() throws Exception {
+        // Documento anterior à janela, mas recebido dentro dela. O peso real usa 100,00 efetivos, não 1.000,00 nominais.
+        entry(owner, ownerBank, ownerSales, "1000.00", "2026-02-01", "2026-03-03", "2026-03-01", "100.00");
+
+        mvc.perform(get("/api/companies/{companyId}/financial-reports/working-capital-cycle", owner.getId())
+                        .param("from", "2026-03-01")
+                        .param("to", "2026-03-31")
+                        .with(user(new UserAccountPrincipal(reader))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.periodDays").value(31))
+                .andExpect(jsonPath("$.receivableTitles").value(3))
+                .andExpect(jsonPath("$.payableTitles").value(2))
+                .andExpect(jsonPath("$.receivedTitles").value(2))
+                .andExpect(jsonPath("$.paidTitles").value(1))
+                .andExpect(jsonPath("$.receivablesGrantedDays").value("22.08"))
+                .andExpect(jsonPath("$.receivablesRealDays").value("20.50"))
+                .andExpect(jsonPath("$.payablesGrantedDays").value("26.00"))
+                .andExpect(jsonPath("$.payablesRealDays").value("10.00"))
+                .andExpect(jsonPath("$.receivablesDays").value("20.50"))
+                .andExpect(jsonPath("$.payablesDays").value("10.00"))
+                .andExpect(jsonPath("$.inventoryDays").value("20.00"))
+                .andExpect(jsonPath("$.financialCycleDays").value("30.50"))
+                .andExpect(jsonPath("$.dailyRevenue").value("158.06"))
+                .andExpect(jsonPath("$.dailyPurchases").value("48.39"))
+                .andExpect(jsonPath("$.cycleWorkingCapital").value("4820.97"));
+
+        // O mesmo usuário não recebe acesso à outra Company por existir um relatório read-only.
+        mvc.perform(get("/api/companies/{companyId}/financial-reports/working-capital-cycle", other.getId())
+                        .param("from", "2026-03-01")
+                        .param("to", "2026-03-31")
+                        .with(user(new UserAccountPrincipal(reader))))
+                .andExpect(status().isForbidden());
     }
 
     @Test
