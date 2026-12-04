@@ -10,7 +10,9 @@ import {
     type ClientSuccessAction,
     type ClientSuccessActionStatus,
 } from "../api/client-success-api"
+import { useSessionUserId } from "../hooks/use-accounting-area-queries"
 import type { AccountingScreen } from "../lib/accounting-screens"
+import { accountingQueryKey } from "../lib/query-keys"
 import { ScreenHeader } from "./accounting-screen-page"
 
 interface Props {
@@ -59,6 +61,7 @@ function errorMessage(error: unknown) {
 export function ClientSuccessActionsScreen(props: Props) {
     const { company, companyGrant } = useAccountingContext()
     const queryClient = useQueryClient()
+    const userId = useSessionUserId()
     const companyId = company?.companyId ?? null
     const permissions = companyGrant?.permissions ?? []
     const canRead = permissions.includes("CLIENT_SUCCESS_VIEW") || permissions.includes("CLIENT_SUCCESS_MANAGE")
@@ -75,7 +78,14 @@ export function ClientSuccessActionsScreen(props: Props) {
     const [mutationError, setMutationError] = useState("")
 
     const query = useQuery({
-        queryKey: ["client-success-actions", companyId, status, responsible, page] as const,
+        queryKey: accountingQueryKey(
+            userId,
+            "client-success-actions",
+            companyId,
+            status,
+            responsible,
+            page,
+        ),
         queryFn: () =>
             listClientSuccessActions(companyId!, {
                 status,
@@ -110,7 +120,9 @@ export function ClientSuccessActionsScreen(props: Props) {
     }
 
     async function refresh() {
-        await queryClient.invalidateQueries({ queryKey: ["client-success-actions", companyId] })
+        await queryClient.invalidateQueries({
+            queryKey: accountingQueryKey(userId, "client-success-actions", companyId),
+        })
     }
 
     async function save() {
