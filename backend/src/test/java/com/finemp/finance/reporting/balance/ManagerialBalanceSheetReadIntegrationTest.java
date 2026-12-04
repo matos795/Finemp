@@ -82,6 +82,14 @@ class ManagerialBalanceSheetReadIntegrationTest {
 
     @AfterEach
     void cleanup() {
+        jdbc.update("DELETE FROM debt_installment_entry_links WHERE company_id=?", company.getId());
+        jdbc.update("""
+                DELETE FROM debt_installments
+                 WHERE debt_agreement_id IN (
+                     SELECT id FROM debt_agreements WHERE company_id=?
+                 )
+                """, company.getId());
+        jdbc.update("DELETE FROM debt_agreements WHERE company_id=?", company.getId());
         jdbc.update("DELETE FROM asset_disposals WHERE company_id=?", company.getId());
         jdbc.update("DELETE FROM assets WHERE company_id=?", company.getId());
         jdbc.update("DELETE FROM managerial_balance_adjustments WHERE company_id=?", company.getId());
@@ -189,11 +197,11 @@ class ManagerialBalanceSheetReadIntegrationTest {
                 ManagerialBalanceSheetReadService.Source.RECEIVABLES,
                 ManagerialBalanceSheetReadService.Source.PAYABLES,
                 ManagerialBalanceSheetReadService.Source.MANUAL_ADJUSTMENTS,
-                ManagerialBalanceSheetReadService.Source.ASSETS);
+                ManagerialBalanceSheetReadService.Source.ASSETS,
+                ManagerialBalanceSheetReadService.Source.DEBTS);
         assertThat(report.unavailableSources())
                 .extracting(ManagerialBalanceSheetReadService.MissingSource::source)
                 .containsExactly(
-                        ManagerialBalanceSheetReadService.Source.DEBTS,
                         ManagerialBalanceSheetReadService.Source.INVENTORY);
 
         assertThat(report.cashAndBanks()).isEqualByComparingTo("130.00");
@@ -241,6 +249,72 @@ class ManagerialBalanceSheetReadIntegrationTest {
                 .andExpect(jsonPath("$.totalAssets").value("1270.00"))
                 .andExpect(jsonPath("$.totalLiabilities").value("210.00"))
                 .andExpect(jsonPath("$.equity").value("1060.00"));
+    }
+
+    @Test
+    void debtPrincipalUsesReferenceDatePaymentStateAndCurrentLongTermCutoffWithoutDoubleCounting() {
+        LocalDate asOf = LocalDate.of(2026, 6, 30);
+
+        UUID debt = debt("Dívida histórica", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 5, 1), 5);
+        UUID cpBoundary = installment(debt, 1, asOf.plusDays(365), "100.00");
+        installment(debt, 2, asOf.plusDays(366), "200.00");
+        UUID paidAtBase = installment(debt, 3, LocalDate.of(2026, 5, 1), "50.00");
+        UUID paidAfterBase = installment(debt, 4, LocalDate.of(2026, 5, 1), "60.00");
+        UUID openPrincipal = installment(debt, 5, LocalDate.of(2026, 5, 1), "70.00");
+
+        UUID paidAtBaseEntry = saveEntry(
+                FinancialDirection.EXPENSE,
+                "Principal pago na data-base",
+                "50.00",
+                LocalDate.of(2026, 5, 1),
+                asOf);
+        UUID paidAfterBaseEntry = saveEntry(
+                FinancialDirection.EXPENSE,
+                "Principal pago depois",
+                "60.00",
+                LocalDate.of(2026, 5, 1),
+                asOf.plusDays(1));
+        UUID openPrincipalEntry = saveEntry(
+                FinancialDirection.EXPENSE,
+                "Principal ainda aberto",
+                "70.00",
+                LocalDate.of(2026, 5, 1),
+                null);
+
+        linkPrincipal(paidAtBase, paidAtBaseEntry);
+        linkPrincipal(paidAfterBase, paidAfterBaseEntry);
+        linkPrincipal(openPrincipal, openPrincipalEntry);
+
+        UUID legacy = debt("Legado", null, LocalDate.of(2026, 1, 1), 1);
+        installment(legacy, 1, LocalDate.of(2026, 8, 1), "80.00");
+
+        UUID future = debt("Ainda não captada", LocalDate.of(2026, 7, 1), LocalDate.of(2026, 8, 1), 1);
+        installment(future, 1, LocalDate.of(2026, 8, 1), "999.00");
+
+        var report = service.report(viewer.getId(), company.getId(), asOf);
+
+        assertThat(report.debtCurrentLiabilities()).isEqualByComparingTo("310.00");
+        assertThat(report.debtCurrentInstallments()).isEqualTo(4);
+        assertThat(report.debtNonCurrentLiabilities()).isEqualByComparingTo("200.00");
+        assertThat(report.debtNonCurrentInstallments()).isEqualTo(1);
+
+        // Os dois principais ainda abertos não entram também em "Pagar".
+        assertThat(report.payables()).isEqualByComparingTo("0.00");
+        assertThat(report.currentLiabilities()).isEqualByComparingTo("310.00");
+        assertThat(report.nonCurrentLiabilities()).isEqualByComparingTo("200.00");
+        assertThat(report.totalLiabilities()).isEqualByComparingTo("510.00");
+
+        // Exatamente 365 dias continua CP.
+        assertThat(cpBoundary).isNotNull();
+
+        // Estorno = payment_date volta a null; o principal volta a compor a posição.
+        jdbc.update(
+                "UPDATE financial_entries SET payment_date=NULL, actual_paid_amount=NULL WHERE id=?",
+                paidAtBaseEntry);
+
+        var afterReversal = service.report(viewer.getId(), company.getId(), asOf);
+        assertThat(afterReversal.debtCurrentLiabilities()).isEqualByComparingTo("360.00");
+        assertThat(afterReversal.debtCurrentInstallments()).isEqualTo(5);
     }
 
     @Test
@@ -386,7 +460,7 @@ class ManagerialBalanceSheetReadIntegrationTest {
                 until));
     }
 
-    private void saveEntry(
+    private UUID saveEntry(
             FinancialDirection direction,
             String description,
             String amount,
@@ -413,7 +487,69 @@ class ManagerialBalanceSheetReadIntegrationTest {
                 "",
                 "SYNTHETIC",
                 "");
-        entries.saveAndFlush(new FinancialEntry(company, values, viewer.getId()));
+        return entries.saveAndFlush(new FinancialEntry(company, values, viewer.getId())).getId();
+    }
+
+    private UUID debt(
+            String description,
+            LocalDate referenceDate,
+            LocalDate firstDueDate,
+            int installments) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO debt_agreements (
+                    id, company_id, business_partner_id, origin, description,
+                    amortization_system, principal_amount, installment_count,
+                    input_rate, input_rate_period, fixed_installment_amount,
+                    reference_date, first_due_date, effective_monthly_rate,
+                    version, created_at, updated_at
+                ) VALUES (?, ?, NULL, 'TAX', ?, 'SAC', 1000.00, ?, 0.00,
+                          'MONTHLY', NULL, ?, ?, 0.000000000000, 0, now(), now())
+                """,
+                id,
+                company.getId(),
+                description,
+                installments,
+                referenceDate,
+                firstDueDate);
+        return id;
+    }
+
+    private UUID installment(
+            UUID debtId,
+            int number,
+            LocalDate dueDate,
+            String principal) {
+        UUID id = UUID.randomUUID();
+        BigDecimal amount = new BigDecimal(principal);
+        jdbc.update("""
+                INSERT INTO debt_installments (
+                    id, debt_agreement_id, installment_number, due_date,
+                    amortization_amount, interest_amount, installment_amount,
+                    balance_after
+                ) VALUES (?, ?, ?, ?, ?, 0.00, ?, 0.00)
+                """,
+                id,
+                debtId,
+                number,
+                dueDate,
+                amount,
+                amount);
+        return id;
+    }
+
+    private void linkPrincipal(UUID installmentId, UUID entryId) {
+        jdbc.update("""
+                INSERT INTO debt_installment_entry_links (
+                    id, company_id, debt_installment_id, financial_entry_id,
+                    component, created_at, created_by_user_id
+                ) VALUES (?, ?, ?, ?, 'PRINCIPAL', now(), ?)
+                """,
+                UUID.randomUUID(),
+                company.getId(),
+                installmentId,
+                entryId,
+                viewer.getId());
     }
 
     private UUID category(FinancialDirection direction, String label) {
