@@ -21,3 +21,25 @@ CREATE TABLE debt_installment_entry_links (
 
 CREATE INDEX idx_debt_installment_entry_links_company
     ON debt_installment_entry_links(company_id, debt_installment_id);
+
+-- O vínculo só vale para lançamento de saída. A troca de direção de um lançamento já
+-- vinculado (permitida pelo comando de edição) quebraria esse invariante: o banco recusa
+-- com check_violation, que a API de lançamentos já traduz para conflito.
+CREATE FUNCTION debt_linked_entry_must_stay_expense() RETURNS trigger AS $$
+BEGIN
+    IF NEW.direction <> 'EXPENSE' AND EXISTS (
+        SELECT 1 FROM debt_installment_entry_links link
+         WHERE link.company_id = NEW.company_id
+           AND link.financial_entry_id = NEW.id) THEN
+        RAISE EXCEPTION 'Lançamento vinculado a parcela de dívida deve continuar de saída.'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_debt_linked_entry_must_stay_expense
+    BEFORE UPDATE OF direction ON financial_entries
+    FOR EACH ROW
+    WHEN (OLD.direction IS DISTINCT FROM NEW.direction)
+    EXECUTE FUNCTION debt_linked_entry_must_stay_expense();

@@ -9,11 +9,13 @@ import com.finemp.company.CompanyRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -41,13 +43,16 @@ public class DebtInstallmentEntryLinkService {
             CompanyRepository companies,
             CompanyPermissionAuthorizationService permissions,
             JdbcTemplate jdbc,
-            Clock clock) {
+            Clock clock,
+            @Value("${finemp.finance.entries.calendar-zone:America/Sao_Paulo}") String calendarZone) {
         this.debts = debts;
         this.links = links;
         this.companies = companies;
         this.permissions = permissions;
         this.jdbc = jdbc;
-        this.clock = clock;
+        // "Hoje" no mesmo fuso financeiro usado pela leitura de lançamentos, para que a
+        // parcela e o lançamento vinculado concordem sobre o que está vencido.
+        this.clock = clock.withZone(ZoneId.of(calendarZone));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

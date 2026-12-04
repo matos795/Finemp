@@ -121,6 +121,30 @@ class DebtInstallmentEntryLinkIntegrationTest {
     }
 
     @Test
+    void linkedEntryCannotBeTurnedIntoIncome() {
+        var f = fixture("41414141000616");
+        var debt = debt(f.company(), 1);
+        UUID entry = entry(f, "300.00", "2026-01-31", null, null);
+        links.link(f.manager().getId(), f.company().getId(), debt.getId(), 1, entry, DebtInstallmentComponent.PRINCIPAL);
+
+        // O comando de edição de lançamento permite trocar a direção; o banco preserva o invariante.
+        assertThatThrownBy(() -> {
+            jdbc.update("UPDATE financial_entries SET direction = 'INCOME', category_id = ? WHERE id = ?",
+                    f.income(), entry);
+        }).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void unlinkedEntryCanStillChangeDirection() {
+        var f = fixture("41414141000705");
+        UUID entry = entry(f, "300.00", "2026-01-31", null, null);
+        jdbc.update("UPDATE financial_entries SET direction = 'INCOME', category_id = ? WHERE id = ?",
+                f.income(), entry);
+        assertThat(jdbc.queryForObject("SELECT direction FROM financial_entries WHERE id = ?", String.class, entry))
+                .isEqualTo("INCOME");
+    }
+
+    @Test
     void linkingRequiresFreshDebtAndEntryManagePermissions() {
         var f = fixture("41414141000454");
         var debt = debt(f.company(), 1);
