@@ -28,24 +28,24 @@ public class ClientSuccessExceptionHandler {
             MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class})
     ProblemDetail invalid(Exception ignored) {
-        return problem(HttpStatus.BAD_REQUEST, "Parâmetros da ação inválidos.", "INVALID_CLIENT_SUCCESS_REQUEST");
+        return problem(HttpStatus.BAD_REQUEST, "Parâmetros do acompanhamento inválidos.", "INVALID_CLIENT_SUCCESS_REQUEST");
     }
 
     @ExceptionHandler(OrganizationAccessDeniedException.class)
     ProblemDetail forbidden(OrganizationAccessDeniedException ignored) {
-        return problem(HttpStatus.FORBIDDEN, "Sem permissão para as ações desta empresa.", "CLIENT_SUCCESS_ACCESS_DENIED");
+        return problem(HttpStatus.FORBIDDEN, "Sem permissão para o acompanhamento desta empresa.", "CLIENT_SUCCESS_ACCESS_DENIED");
     }
 
     @ExceptionHandler(SaasResourceNotFoundException.class)
     ProblemDetail notFound(SaasResourceNotFoundException ignored) {
-        return problem(HttpStatus.NOT_FOUND, "Ação não encontrada.", "CLIENT_SUCCESS_NOT_FOUND");
+        return problem(HttpStatus.NOT_FOUND, "Registro de acompanhamento não encontrado.", "CLIENT_SUCCESS_NOT_FOUND");
     }
 
     @ExceptionHandler(ClientSuccessConflictException.class)
     ProblemDetail conflict(ClientSuccessConflictException exception) {
         return problem(
                 HttpStatus.CONFLICT,
-                "A ação foi alterada por outra operação. Atualize os dados e tente novamente.",
+                "O registro conflita com o estado atual. Atualize os dados e tente novamente.",
                 exception.getReason().name());
     }
 
@@ -56,7 +56,7 @@ public class ClientSuccessExceptionHandler {
     ProblemDetail concurrent(RuntimeException ignored) {
         return problem(
                 HttpStatus.CONFLICT,
-                "A ação mudou ou conflita com o estado atual. Consulte novamente antes de continuar.",
+                "O registro mudou ou conflita com o estado atual. Consulte novamente antes de continuar.",
                 "CLIENT_SUCCESS_CONFLICT");
     }
 

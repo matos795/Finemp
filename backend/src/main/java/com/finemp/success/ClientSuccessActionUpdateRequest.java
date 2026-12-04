@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.UUID;
 
 public record ClientSuccessActionUpdateRequest(
         @NotBlank @Size(max = 240) String title,
@@ -14,5 +15,6 @@ public record ClientSuccessActionUpdateRequest(
         LocalDate startOn,
         LocalDate dueOn,
         @Size(max = 5000) String notes,
+        UUID decisionId,
         @NotNull @PositiveOrZero Long expectedVersion) {
 }

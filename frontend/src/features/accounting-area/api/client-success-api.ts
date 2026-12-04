@@ -1,6 +1,21 @@
 import { apiRequest } from "../../../lib/api/api-client.ts"
 
 export type ClientSuccessActionStatus = "OPEN" | "IN_PROGRESS" | "DONE" | "CANCELED"
+export type ClosingDecisionStatus = "OPEN" | "DONE" | "CANCELED"
+
+export interface ClosingDecision {
+    id: string
+    decisionOn: string
+    objective: string
+    responsible: string | null
+    status: ClosingDecisionStatus
+    startOn: string | null
+    endOn: string | null
+    notes: string | null
+    version: number
+    createdAt: string
+    updatedAt: string
+}
 
 export interface ClientSuccessAction {
     id: string
@@ -12,6 +27,8 @@ export interface ClientSuccessAction {
     dueOn: string | null
     completedAt: string | null
     notes: string | null
+    decisionId: string | null
+    decisionObjective: string | null
     version: number
     createdAt: string
     updatedAt: string
@@ -74,6 +91,7 @@ export function createClientSuccessAction(
         startOn: string | null
         dueOn: string | null
         notes: string | null
+        decisionId: string | null
     },
 ) {
     return apiRequest<ClientSuccessAction>(
@@ -93,6 +111,7 @@ export function updateClientSuccessAction(
         startOn: string | null
         dueOn: string | null
         notes: string | null
+        decisionId: string | null
         expectedVersion: number
     },
 ) {
@@ -109,6 +128,61 @@ export function deleteClientSuccessAction(
 ) {
     return apiRequest<void>(
         `/api/companies/${companyId}/client-success/actions/${actionId}?expectedVersion=${expectedVersion}`,
+        { method: "DELETE" },
+    )
+}
+
+
+export function listClosingDecisions(companyId: string) {
+    return apiRequest<ClosingDecision[]>(
+        `/api/companies/${companyId}/client-success/decisions`,
+    )
+}
+
+export function createClosingDecision(
+    companyId: string,
+    input: {
+        decisionOn: string
+        objective: string
+        responsible: string | null
+        startOn: string | null
+        endOn: string | null
+        notes: string | null
+    },
+) {
+    return apiRequest<ClosingDecision>(
+        `/api/companies/${companyId}/client-success/decisions`,
+        json("POST", input),
+    )
+}
+
+export function updateClosingDecision(
+    companyId: string,
+    decisionId: string,
+    input: {
+        decisionOn: string
+        objective: string
+        responsible: string | null
+        status: ClosingDecisionStatus
+        startOn: string | null
+        endOn: string | null
+        notes: string | null
+        expectedVersion: number
+    },
+) {
+    return apiRequest<ClosingDecision>(
+        `/api/companies/${companyId}/client-success/decisions/${decisionId}`,
+        json("PUT", input),
+    )
+}
+
+export function deleteClosingDecision(
+    companyId: string,
+    decisionId: string,
+    expectedVersion: number,
+) {
+    return apiRequest<void>(
+        `/api/companies/${companyId}/client-success/decisions/${decisionId}?expectedVersion=${expectedVersion}`,
         { method: "DELETE" },
     )
 }
