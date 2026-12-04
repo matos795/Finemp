@@ -20,6 +20,20 @@ const originLabel: Record<DebtOrigin, string> = {
     THIRD_PARTY: "Terceiro",
 }
 
+const statusLabel = {
+    SCHEDULED: "Programada",
+    OPEN: "Em aberto",
+    OVERDUE: "Vencida",
+    PAID: "Paga",
+} as const
+
+const statusClass = {
+    SCHEDULED: "b-neu",
+    OPEN: "b-neu",
+    OVERDUE: "b-neg",
+    PAID: "b-ok",
+} as const
+
 export function DebtPortfolioSchedulePage() {
     const { selectedCompany } = useCompanyAccess()
 
@@ -59,7 +73,7 @@ function DebtPortfolioScheduleCompanyPage() {
         <>
             <Panel
                 title="Cronograma de pagamentos"
-                help="Agenda contratual das parcelas das dívidas cadastradas. Não indica se uma parcela foi paga, está em aberto ou em atraso."
+                help="Agenda contratual das parcelas com situação financeira derivada dos lançamentos vinculados. Parcela sem vínculo permanece como Programada."
             >
                 <div className="filters">
                     <div className="f">
@@ -109,6 +123,8 @@ function DebtPortfolioScheduleCompanyPage() {
                                     <th className="n">Amortização</th>
                                     <th className="n">Juros</th>
                                     <th className="n">Valor</th>
+                                    <th>Situação</th>
+                                    <th>Baixa</th>
                                     <th className="n">Saldo contratual após</th>
                                 </tr>
                             </thead>
@@ -132,6 +148,25 @@ function DebtPortfolioScheduleCompanyPage() {
                                         </td>
                                         <td className="n">
                                             {formatExactCurrency(item.installmentAmount)}
+                                        </td>
+                                        <td>
+                                            <span className={"badge " + statusClass[item.status]}>
+                                                {statusLabel[item.status]}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            {item.status === "PAID" && item.paymentDate
+                                                ? (
+                                                    <>
+                                                        {formatIsoDate(item.paymentDate)}
+                                                        <div className="mut">
+                                                            {formatExactCurrency(item.paidAmount)}
+                                                        </div>
+                                                    </>
+                                                )
+                                                : item.paidAmount !== "0.00"
+                                                    ? formatExactCurrency(item.paidAmount)
+                                                    : "—"}
                                         </td>
                                         <td className="n">
                                             {formatExactCurrency(item.balanceAfter)}
