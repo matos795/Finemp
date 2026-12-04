@@ -3,6 +3,7 @@ package com.finemp.contracts;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -69,14 +70,18 @@ public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider 
         try {
             var response = httpClient.send(
                     httpRequest,
-                    HttpResponse.BodyHandlers.ofByteArray());
+                    HttpResponse.BodyHandlers.ofInputStream());
 
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                closeQuietly(response.body());
                 throw new BcbSgsEconomicIndexProviderException(
                         "BCB/SGS respondeu HTTP " + response.statusCode() + ".");
             }
 
-            byte[] body = response.body();
+            byte[] body;
+            try (InputStream stream = response.body()) {
+                body = stream.readNBytes(maxResponseBytes + 1);
+            }
             if (body.length > maxResponseBytes) {
                 throw new BcbSgsEconomicIndexProviderException(
                         "Resposta BCB/SGS excede o limite de tamanho.");
@@ -207,7 +212,17 @@ public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider 
         return timeout;
     }
 
+    private static void closeQuietly(InputStream stream) {
+        if (stream == null) return;
+        try {
+            stream.close();
+        } catch (IOException ignored) {
+            // A resposta já será tratada pelo status HTTP; não mascarar esse erro.
+        }
+    }
+
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 }
+
