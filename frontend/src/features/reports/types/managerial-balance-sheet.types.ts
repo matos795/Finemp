@@ -40,8 +40,13 @@ export interface ManagerialBalanceSheetReport {
     totalAssets: string
     payables: string
     payableCount: number
+    debtCurrentLiabilities: string
+    debtCurrentInstallments: number
     otherCurrentLiabilities: string
     currentLiabilities: string
+    debtNonCurrentLiabilities: string
+    debtNonCurrentInstallments: number
+    otherNonCurrentLiabilities: string
     nonCurrentLiabilities: string
     totalLiabilities: string
     equity: string
