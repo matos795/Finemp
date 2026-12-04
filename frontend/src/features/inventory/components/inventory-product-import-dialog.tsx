@@ -205,7 +205,12 @@ export function InventoryProductImportDialog({
             ) : null}
 
             <div className="mact">
-                <button type="button" className="btn sec" onClick={onClose}>
+                <button
+                    type="button"
+                    className="btn sec"
+                    disabled={applyMutation.isPending}
+                    onClick={onClose}
+                >
                     Cancelar
                 </button>
                 <button
