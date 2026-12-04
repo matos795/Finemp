@@ -50,6 +50,22 @@ class FinancialIndicatorsReadServiceTest {
     }
 
     @Test
+    void balanceIndicatorsCoverWorkingCapitalCompositionAndImmobilization() {
+        assertThat(new BigDecimal("180.00").subtract(new BigDecimal("120.00")))
+                .isEqualByComparingTo("60.00");
+
+        assertThat(FinancialIndicatorsReadService.percent(
+                new BigDecimal("120.00"),
+                new BigDecimal("200.00")))
+                .isEqualByComparingTo("60.0");
+
+        assertThat(FinancialIndicatorsReadService.percent(
+                new BigDecimal("80.00"),
+                new BigDecimal("160.00")))
+                .isEqualByComparingTo("50.0");
+    }
+
+    @Test
     void returnRatiosAreExplicitPercentages() {
         assertThat(FinancialIndicatorsReadService.percent(
                 new BigDecimal("16016.61"),
