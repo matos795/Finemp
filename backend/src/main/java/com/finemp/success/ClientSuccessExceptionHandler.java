@@ -1,0 +1,68 @@
+package com.finemp.success;
+
+import com.finemp.administration.OrganizationAccessDeniedException;
+import com.finemp.administration.SaasResourceNotFoundException;
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+@RestControllerAdvice(basePackages = "com.finemp.success")
+public class ClientSuccessExceptionHandler {
+
+    @ExceptionHandler({
+            IllegalArgumentException.class,
+            ConstraintViolationException.class,
+            HandlerMethodValidationException.class,
+            MethodArgumentNotValidException.class,
+            HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class})
+    ProblemDetail invalid(Exception ignored) {
+        return problem(HttpStatus.BAD_REQUEST, "Parâmetros da ação inválidos.", "INVALID_CLIENT_SUCCESS_REQUEST");
+    }
+
+    @ExceptionHandler(OrganizationAccessDeniedException.class)
+    ProblemDetail forbidden(OrganizationAccessDeniedException ignored) {
+        return problem(HttpStatus.FORBIDDEN, "Sem permissão para as ações desta empresa.", "CLIENT_SUCCESS_ACCESS_DENIED");
+    }
+
+    @ExceptionHandler(SaasResourceNotFoundException.class)
+    ProblemDetail notFound(SaasResourceNotFoundException ignored) {
+        return problem(HttpStatus.NOT_FOUND, "Ação não encontrada.", "CLIENT_SUCCESS_NOT_FOUND");
+    }
+
+    @ExceptionHandler(ClientSuccessConflictException.class)
+    ProblemDetail conflict(ClientSuccessConflictException exception) {
+        return problem(
+                HttpStatus.CONFLICT,
+                "A ação foi alterada por outra operação. Atualize os dados e tente novamente.",
+                exception.getReason().name());
+    }
+
+    @ExceptionHandler({
+            DataIntegrityViolationException.class,
+            OptimisticLockingFailureException.class,
+            PessimisticLockingFailureException.class})
+    ProblemDetail concurrent(RuntimeException ignored) {
+        return problem(
+                HttpStatus.CONFLICT,
+                "A ação mudou ou conflita com o estado atual. Consulte novamente antes de continuar.",
+                "CLIENT_SUCCESS_CONFLICT");
+    }
+
+    private ProblemDetail problem(HttpStatus status, String detail, String code) {
+        var result = ProblemDetail.forStatusAndDetail(status, detail);
+        result.setProperty("code", code);
+        return result;
+    }
+}
