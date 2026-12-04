@@ -24,6 +24,32 @@ class FinancialIndicatorsReadServiceTest {
     }
 
     @Test
+    void generalAndQuickLiquidityUseBalanceTotals() {
+        assertThat(FinancialIndicatorsReadService.ratio(
+                new BigDecimal("250.00"),
+                new BigDecimal("125.00")))
+                .isEqualByComparingTo("2.0000");
+
+        assertThat(FinancialIndicatorsReadService.ratio(
+                new BigDecimal("180.00"),
+                new BigDecimal("120.00")))
+                .isEqualByComparingTo("1.5000");
+    }
+
+    @Test
+    void debtIndicatorsUseLiabilitiesAndEquity() {
+        assertThat(FinancialIndicatorsReadService.percent(
+                new BigDecimal("90.00"),
+                new BigDecimal("300.00")))
+                .isEqualByComparingTo("30.0");
+
+        assertThat(FinancialIndicatorsReadService.percent(
+                new BigDecimal("40.00"),
+                new BigDecimal("200.00")))
+                .isEqualByComparingTo("20.0");
+    }
+
+    @Test
     void returnRatiosAreExplicitPercentages() {
         assertThat(FinancialIndicatorsReadService.percent(
                 new BigDecimal("16016.61"),
