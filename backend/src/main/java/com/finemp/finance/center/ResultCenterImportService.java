@@ -72,7 +72,7 @@ public class ResultCenterImportService {
                     new ResultCenterCreateRequest(
                             row.code(),
                             row.name(),
-                            row.type()));
+                            ResultCenterType.parse(row.type())));
             created++;
         }
 
@@ -101,10 +101,11 @@ public class ResultCenterImportService {
                 if (row == null
                         || row.name() == null
                         || row.name().trim().length() < 2
-                        || row.name().length() > 80
-                        || row.type() == null) {
+                        || row.name().length() > 80) {
                     throw invalid();
                 }
+                ResultCenterType parsedType = ResultCenterType.parse(row.type());
+                if (parsedType == null) throw invalid();
                 parsed = new ResultCenterCode(row.code());
                 counts.merge(parsed.value(), 1, Integer::sum);
             } catch (IllegalArgumentException exception) {
