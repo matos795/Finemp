@@ -17,6 +17,7 @@ export interface DreClassification {
     dreClassification: string
     dreOpenClassification: string
     ebitdaClassification: string
+    active: boolean
 }
 
 export interface AccountingMovement {
@@ -36,8 +37,10 @@ export function listAccountingAccounts(companyId: string) {
     )
 }
 
-export function listDreClassifications() {
-    return apiRequest<DreClassification[]>("/api/dre-classifications")
+export function listDreClassifications(companyId: string) {
+    return apiRequest<DreClassification[]>(
+        `/api/companies/${companyId}/dre-classifications?active=true`,
+    )
 }
 
 export function classifyAccountingAccount(

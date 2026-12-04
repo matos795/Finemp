@@ -46,6 +46,9 @@ export interface DreCatalogEntry {
     dreClassification: string
     dreOpenClassification: string
     ebitdaClassification: string
+    active: boolean
+    systemSeed: boolean
+    version: number
 }
 
 /**
@@ -92,8 +95,12 @@ export function searchImportedAccounts(
     return apiRequest<ImportedAccountsPage>(`${companyPath(companyId)}/accounting-accounts?${params}`)
 }
 
-export function listDreCatalog() {
-    return apiRequest<DreCatalogEntry[]>("/api/dre-classifications")
+export function listDreCatalog(companyId: string, active: boolean | null = true) {
+    const params = new URLSearchParams()
+    if (active !== null) params.set("active", String(active))
+    const query = params.toString()
+    const suffix = query ? `?${query}` : ""
+    return apiRequest<DreCatalogEntry[]>(`${companyPath(companyId)}/dre-classifications${suffix}`)
 }
 
 export function createDreClassification(
@@ -108,6 +115,35 @@ export function createDreClassification(
         method: "POST",
         body: JSON.stringify(values),
     })
+}
+
+export function updateDreClassification(
+    companyId: string,
+    classificationId: string,
+    values: {
+        dreClassification: string
+        dreOpenClassification: string
+        ebitdaClassification: string
+        expectedVersion: number
+    },
+) {
+    return apiRequest<DreCatalogEntry>(
+        `${companyPath(companyId)}/dre-classifications/${encodeURIComponent(classificationId)}`,
+        { method: "PUT", body: JSON.stringify(values) },
+    )
+}
+
+export function setDreClassificationActive(
+    companyId: string,
+    classificationId: string,
+    active: boolean,
+    expectedVersion: number,
+) {
+    const action = active ? "activate" : "deactivate"
+    return apiRequest<DreCatalogEntry>(
+        `${companyPath(companyId)}/dre-classifications/${encodeURIComponent(classificationId)}/${action}?expectedVersion=${expectedVersion}`,
+        { method: "POST" },
+    )
 }
 
 export function classifyImportedAccount(companyId: string, accountId: string, classificationId: string) {

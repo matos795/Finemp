@@ -72,10 +72,12 @@ class GestaoClassificationImportServiceTest {
         when(target.getDreClassification()).thenReturn("RESULTADO");
         when(target.getDreOpenClassification()).thenReturn("RECEITAS");
         when(target.getEbitdaClassification()).thenReturn("SERVICOS");
+        when(target.isActive()).thenReturn(true);
         when(accounts.findAllByAccountingSourceIdAndAccountKeyIn(eq(sourceId), anyCollection()))
                 .thenReturn(List.of(account));
         when(classifications.findAllByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
         when(catalog.findAll()).thenReturn(List.of(target));
+        when(catalog.findAllForUpdate()).thenReturn(List.of(target));
         when(history.recordApplied(
                 any(), any(), any(), anyString(), anyInt(), anyInt(), anyCollection()))
                 .thenReturn(batchId);
@@ -103,6 +105,7 @@ class GestaoClassificationImportServiceTest {
                 .thenReturn(List.of(account));
         when(classifications.findAllLockedByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
         when(catalog.findAll()).thenReturn(List.of(target));
+        when(catalog.findAllForUpdate()).thenReturn(List.of(target));
 
         var receipt = service.confirm(
                 actorId,
@@ -116,6 +119,11 @@ class GestaoClassificationImportServiceTest {
         assertThat(receipt.batchId()).isEqualTo(batchId);
         assertThat(receipt.classifiedCount()).isEqualTo(1);
         assertThat(receipt.reclassifiedCount()).isZero();
+
+        var lockOrder = inOrder(catalog, classifications);
+        lockOrder.verify(catalog).findAllForUpdate();
+        lockOrder.verify(classifications).findAllLockedByAccountingAccountIdIn(anyCollection());
+
         verify(classifications).saveAllAndFlush(argThat(items ->
                 items instanceof java.util.Collection<?> collection && collection.size() == 1));
         verify(history).recordApplied(
@@ -185,6 +193,7 @@ class GestaoClassificationImportServiceTest {
         when(classifications.findAllByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
         when(classifications.findAllLockedByAccountingAccountIdIn(anyCollection())).thenReturn(List.of());
         when(catalog.findAll()).thenReturn(List.of());
+        when(catalog.findAllForUpdate()).thenReturn(List.of());
         when(catalog.insertIfAbsent(any(), anyString(), anyString(), anyString())).thenReturn(1);
         when(catalog.findByDreClassificationAndDreOpenClassificationAndEbitdaClassification(
                 anyString(), anyString(), anyString()))
@@ -210,6 +219,34 @@ class GestaoClassificationImportServiceTest {
         var order = inOrder(catalog);
         order.verify(catalog).insertIfAbsent(any(), eq("A-RESULTADO"), eq("B"), eq("C"));
         order.verify(catalog).insertIfAbsent(any(), eq("Z-RESULTADO"), eq("B"), eq("C"));
+    }
+
+    @Test
+    void shouldBlockNewLinkWhenImportedTargetExistsButIsInactive() {
+        when(target.isActive()).thenReturn(false);
+
+        var preview = service.preview(actorId, companyId, sourceId, file);
+
+        assertThat(preview.blockingIssueCount()).isEqualTo(1);
+        assertThat(preview.readyCount()).isZero();
+        assertThat(preview.rows()).singleElement()
+                .satisfies(row -> assertThat(row.status())
+                        .isEqualTo(GestaoClassificationImportStatus.INACTIVE_CLASSIFICATION));
+    }
+
+    @Test
+    void shouldKeepAlreadyMatchedHistoricalLinkWhenCatalogEntryIsInactive() {
+        when(target.isActive()).thenReturn(false);
+        var existing = new AccountingAccountClassification(account, target);
+        when(classifications.findAllByAccountingAccountIdIn(anyCollection())).thenReturn(List.of(existing));
+
+        var preview = service.preview(actorId, companyId, sourceId, file);
+
+        assertThat(preview.blockingIssueCount()).isZero();
+        assertThat(preview.alreadyMatchedCount()).isEqualTo(1);
+        assertThat(preview.rows()).singleElement()
+                .satisfies(row -> assertThat(row.status())
+                        .isEqualTo(GestaoClassificationImportStatus.ALREADY_MATCHED));
     }
 
     @Test

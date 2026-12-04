@@ -24,6 +24,7 @@ const statusLabels: Record<GestaoClassificationImportStatus, string> = {
     WOULD_RECLASSIFY: "Reclassificar",
     ACCOUNT_NOT_FOUND: "Conta não encontrada",
     INVALID_CLASSIFICATION: "Linha inválida",
+    INACTIVE_CLASSIFICATION: "Classificação DRE desativada",
     CONFLICTING_DUPLICATE: "Duplicidade conflitante",
     AMBIGUOUS_ACCOUNT_KEY: "Conta ambígua na fonte",
 }
@@ -223,8 +224,8 @@ export function ClassificationImportModal({
 
                     {blocking ? (
                         <div className="alert e">
-                            A confirmação está bloqueada porque há linha inválida, duplicidade conflitante
-                            ou chave ambígua dentro da fonte selecionada.
+                            A confirmação está bloqueada porque há linha inválida, classificação DRE desativada,
+                            duplicidade conflitante ou chave ambígua dentro da fonte selecionada.
                         </div>
                     ) : null}
 

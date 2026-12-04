@@ -18,6 +18,8 @@ public interface AccountingAccountClassificationRepository
 
     List<AccountingAccountClassification> findAllByAccountingAccountIdIn(Collection<UUID> accountingAccountIds);
 
+    List<AccountingAccountClassification> findAllByClassificationId(UUID classificationId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select classification

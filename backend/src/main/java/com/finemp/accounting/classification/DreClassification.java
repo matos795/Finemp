@@ -1,13 +1,6 @@
 package com.finemp.accounting.classification;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
-
+import jakarta.persistence.*;
 import java.util.UUID;
 
 @Entity
@@ -33,6 +26,15 @@ public class DreClassification {
     @Column(name = "ebitda_classification", nullable = false)
     private String ebitdaClassification;
 
+    @Column(nullable = false)
+    private boolean active = true;
+
+    @Column(name = "system_seed", nullable = false, updatable = false)
+    private boolean systemSeed;
+
+    @Version
+    private long version;
+
     protected DreClassification() {
     }
 
@@ -40,24 +42,38 @@ public class DreClassification {
             String dreClassification,
             String dreOpenClassification,
             String ebitdaClassification) {
+        this(dreClassification, dreOpenClassification, ebitdaClassification, false);
+    }
+
+    public DreClassification(
+            String dreClassification,
+            String dreOpenClassification,
+            String ebitdaClassification,
+            boolean systemSeed) {
+        this.systemSeed = systemSeed;
+        replace(dreClassification, dreOpenClassification, ebitdaClassification);
+        this.active = true;
+    }
+
+    public void replace(String dreClassification, String dreOpenClassification, String ebitdaClassification) {
         this.dreClassification = dreClassification;
         this.dreOpenClassification = dreOpenClassification;
         this.ebitdaClassification = ebitdaClassification;
     }
 
-    public UUID getId() {
-        return id;
+    public void activate() {
+        this.active = true;
     }
 
-    public String getDreClassification() {
-        return dreClassification;
+    public void deactivate() {
+        this.active = false;
     }
 
-    public String getDreOpenClassification() {
-        return dreOpenClassification;
-    }
-
-    public String getEbitdaClassification() {
-        return ebitdaClassification;
-    }
+    public UUID getId() { return id; }
+    public String getDreClassification() { return dreClassification; }
+    public String getDreOpenClassification() { return dreOpenClassification; }
+    public String getEbitdaClassification() { return ebitdaClassification; }
+    public boolean isActive() { return active; }
+    public boolean isSystemSeed() { return systemSeed; }
+    public long getVersion() { return version; }
 }

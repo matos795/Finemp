@@ -32,6 +32,8 @@ test("Gestao classification import sends the same file through preview and confi
 test("classification import exposes a review step before applying mappings", () => {
   assert.match(modal, /Pré-visualizar/)
   assert.match(modal, /WOULD_RECLASSIFY/)
+  assert.match(modal, /INACTIVE_CLASSIFICATION/)
+  assert.match(modal, /Classificação DRE desativada/)
   assert.match(modal, /Permitir reclassificação/)
   assert.match(modal, /\.xlsx/)
   assert.match(modal, /\.xlsm/)

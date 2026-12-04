@@ -93,7 +93,7 @@ class AccountingMutationPermissionHttpIntegrationTest {
         classify(actor, company.getId(), accountId, classificationId, 204);
         UUID dreId = UUID.randomUUID();
         when(dreCatalog.createOrGet(eq(actor.getId()), eq(company.getId()), any()))
-                .thenReturn(new DreClassificationResponse(dreId, "RESULTADO", "RECEITAS", "SERVICOS"));
+                .thenReturn(new DreClassificationResponse(dreId, "RESULTADO", "RECEITAS", "SERVICOS", true, false, 0L));
         createDreClassification(actor, company.getId(), 200);
         mvc.perform(post("/api/accounting-sources/{id}/questor-import", source.getId())
                         .with(user(new UserAccountPrincipal(actor)))

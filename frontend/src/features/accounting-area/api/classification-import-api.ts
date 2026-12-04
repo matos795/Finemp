@@ -6,6 +6,7 @@ export type GestaoClassificationImportStatus =
     | "WOULD_RECLASSIFY"
     | "ACCOUNT_NOT_FOUND"
     | "INVALID_CLASSIFICATION"
+    | "INACTIVE_CLASSIFICATION"
     | "CONFLICTING_DUPLICATE"
     | "AMBIGUOUS_ACCOUNT_KEY"
 

@@ -302,7 +302,7 @@ test("new screens are reachable inside Contabilidade without knowing old routes"
   assert.match(layout, /"ctbmov"/)
   assert.match(layout, /"ctbtot"/)
   assert.match(layout, /"ctbbal"/)
-  assert.equal(accountingScreens.filter((screen) => !screen.prototype).length, 6)
+  assert.equal(accountingScreens.filter((screen) => !screen.prototype).length, 7)
 })
 
 test("legacy routes stay published", () => {

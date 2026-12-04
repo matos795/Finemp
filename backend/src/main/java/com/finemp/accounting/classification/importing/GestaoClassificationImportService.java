@@ -245,6 +245,11 @@ public class GestaoClassificationImportService {
                     .add(account);
         }
 
+        Map<Triple, DreClassification> catalogByTriple = new HashMap<>();
+        for (var classification : locking ? catalog.findAllForUpdate() : catalog.findAll()) {
+            catalogByTriple.put(Triple.from(classification), classification);
+        }
+
         List<UUID> accountIds = loadedAccounts.stream().map(AccountingAccount::getId).toList();
         List<AccountingAccountClassification> loadedClassifications = accountIds.isEmpty()
                 ? List.of()
@@ -255,11 +260,6 @@ public class GestaoClassificationImportService {
         Map<UUID, AccountingAccountClassification> classificationByAccount = new HashMap<>();
         for (var classification : loadedClassifications) {
             classificationByAccount.put(classification.getAccountingAccount().getId(), classification);
-        }
-
-        Map<Triple, DreClassification> catalogByTriple = new HashMap<>();
-        for (var classification : catalog.findAll()) {
-            catalogByTriple.put(Triple.from(classification), classification);
         }
 
         var mappings = new ArrayList<ResolvedMapping>();
@@ -301,10 +301,13 @@ public class GestaoClassificationImportService {
             AccountingAccount account = candidates.getFirst();
             AccountingAccountClassification current = classificationByAccount.get(account.getId());
             GestaoClassificationImportStatus status;
-            if (current == null) {
-                status = GestaoClassificationImportStatus.READY;
-            } else if (target.equals(Triple.from(current))) {
+            var targetClassification = catalogByTriple.get(target);
+            if (current != null && target.equals(Triple.from(current))) {
                 status = GestaoClassificationImportStatus.ALREADY_MATCHED;
+            } else if (targetClassification != null && !targetClassification.isActive()) {
+                status = GestaoClassificationImportStatus.INACTIVE_CLASSIFICATION;
+            } else if (current == null) {
+                status = GestaoClassificationImportStatus.READY;
             } else {
                 status = GestaoClassificationImportStatus.WOULD_RECLASSIFY;
             }
@@ -325,9 +328,10 @@ public class GestaoClassificationImportService {
         int reclassify = count(mappings, GestaoClassificationImportStatus.WOULD_RECLASSIFY);
         int notFound = count(mappings, GestaoClassificationImportStatus.ACCOUNT_NOT_FOUND);
         int invalid = count(mappings, GestaoClassificationImportStatus.INVALID_CLASSIFICATION);
+        int inactive = count(mappings, GestaoClassificationImportStatus.INACTIVE_CLASSIFICATION);
         int conflicts = count(mappings, GestaoClassificationImportStatus.CONFLICTING_DUPLICATE);
         int ambiguous = count(mappings, GestaoClassificationImportStatus.AMBIGUOUS_ACCOUNT_KEY);
-        int blocking = invalid + conflicts + ambiguous;
+        int blocking = invalid + inactive + conflicts + ambiguous;
 
         var previewRows = mappings.stream()
                 .sorted(Comparator.comparingInt(ResolvedMapping::sourceRow))

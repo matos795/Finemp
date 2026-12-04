@@ -78,9 +78,13 @@ class AccountingClassificationImportHistoryServiceTest {
         when(changes.findAllByBatchIdOrderById(batchId)).thenReturn(List.of(change));
         when(classifications.findAllLockedByAccountingAccountIdIn(anyCollection()))
                 .thenReturn(List.of(current));
-        when(catalog.findAllById(anyCollection())).thenReturn(List.of(previous));
+        when(catalog.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(previous));
 
         service.revert(actorId, companyId, batchId);
+
+        var lockOrder = inOrder(catalog, classifications);
+        lockOrder.verify(catalog).findAllByIdForUpdate(anyCollection());
+        lockOrder.verify(classifications).findAllLockedByAccountingAccountIdIn(anyCollection());
 
         verify(current).reclassify(previous);
         verify(classifications, never()).delete(current);
