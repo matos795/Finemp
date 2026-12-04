@@ -37,6 +37,7 @@ import com.finemp.security.UserAccountPrincipal;
 @AutoConfigureMockMvc
 class BankAccountBalanceReadIntegrationTest {
     @Autowired BankAccountBalanceReadService reports;
+    @Autowired BankAccountHistoricalBalanceReadService historical;
     @Autowired BankAccountRepository banks;
     @Autowired FinancialCategoryRepository categories;
     @Autowired FinancialEntryRepository entries;
@@ -115,6 +116,42 @@ class BankAccountBalanceReadIntegrationTest {
     }
 
     @Test
+    void shouldExposeHistoricalBalanceAtDateWithoutUsingFutureMovements() throws Exception {
+        saveEntry(owner,bankA,incomeCategory,FinancialDirection.INCOME,"50.00",null,LocalDate.of(2026,7,5));
+        saveEntry(owner,bankA,expenseCategory,FinancialDirection.EXPENSE,"10.00",null,LocalDate.of(2026,7,7));
+        transfers.saveAndFlush(new BankTransfer(owner,
+                new BankTransferValues(bankA,bankB,LocalDate.of(2026,7,6),new BigDecimal("12.34"),"Historical transfer"),
+                allowed.getId()));
+        UUID futureBank=banks.saveAndFlush(new BankAccount(
+                owner,"Conta futura",BankAccountType.CASH,new BigDecimal("9.00"),LocalDate.of(2026,7,10),true)).getId();
+
+        var report=historical.report(allowed.getId(),owner.getId(),LocalDate.of(2026,7,6));
+        var a=historicalAccount(report,bankA);
+        var b=historicalAccount(report,bankB);
+
+        assertThat(report.asOf()).isEqualTo(LocalDate.of(2026,7,6));
+        assertThat(a.balance()).isEqualByComparingTo("137.66");
+        assertThat(b.balance()).isEqualByComparingTo("-7.66");
+        assertThat(report.accounts())
+                .extracting(BankAccountHistoricalBalanceReadService.AccountBalance::id)
+                .doesNotContain(futureBank,foreignBank);
+
+        mvc.perform(get("/api/companies/"+owner.getId()+"/financial-reports/account-balances/historical")
+                        .param("asOf","2026-07-06")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(new UserAccountPrincipal(allowed),null,List.of()))))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$.asOf").value("2026-07-06"))
+                .andExpect(jsonPath("$.accounts[0].id").value(bankA.toString()))
+                .andExpect(jsonPath("$.accounts[0].balance").value("137.66"));
+
+        mvc.perform(get("/api/companies/"+owner.getId()+"/financial-reports/account-balances/historical")
+                        .param("asOf","2026-07-06")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(new UserAccountPrincipal(bankOnly),null,List.of()))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void shouldDeriveExactBalanceFromOpeningRealizedEntriesAndTransfers() {
         saveEntry(owner,bankA,incomeCategory,FinancialDirection.INCOME,"50.00","55.25",LocalDate.of(2026,6,30));
         saveEntry(owner,bankA,expenseCategory,FinancialDirection.EXPENSE,"10.10",null,LocalDate.of(2026,7,2));
@@ -166,6 +203,15 @@ class BankAccountBalanceReadIntegrationTest {
 
         assertThatThrownBy(()->reports.report(allowed.getId(),owner.getId()))
                 .isInstanceOf(com.finemp.administration.OrganizationAccessDeniedException.class);
+    }
+
+    private BankAccountHistoricalBalanceReadService.AccountBalance historicalAccount(
+            BankAccountHistoricalBalanceReadService.Report report,
+            UUID id) {
+        return report.accounts().stream()
+                .filter(account->account.id().equals(id))
+                .findFirst()
+                .orElseThrow();
     }
 
     private BankAccountBalanceReadService.AccountBalance account(BankAccountBalanceReadService.Report report,UUID id) {
