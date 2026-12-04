@@ -346,6 +346,32 @@ test("roadmap styling lives in overrides, not the generated theme", () => {
 })
 
 
+test("Balanço patrimonial is published for BALANCE_SHEET_VIEW with its complement maintenance", () => {
+  const modules = visibleNavigation(
+    navigationModules,
+    can("BALANCE_SHEET_VIEW"),
+    none,
+  )
+  const report = modules.find((module) => module.id === "rel")
+
+  assert.ok(report)
+  assert.deepEqual(
+    report.items.map((item) => item.id),
+    ["bal", "balCompl"],
+  )
+  assert.equal(
+    findNavigationByPath(navigationModules, "/reports/balance").item.id,
+    "bal",
+  )
+  assert.equal(
+    findNavigationByPath(
+      navigationModules,
+      "/reports/balance/adjustments",
+    ).item.id,
+    "balCompl",
+  )
+})
+
 test("Contas e saldos requires a bank permission and a financial-entry permission", () => {
   const item = navigationModules
     .find((module) => module.id === "fluxo")
