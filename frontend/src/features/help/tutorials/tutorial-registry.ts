@@ -356,7 +356,7 @@ export const tutorialCatalog: CatalogTutorial[] = [
             { tutorialId: "managerial-balance-sheet", label: "Balanço patrimonial" },
             { tutorialId: "managerial-balance-adjustments", label: "Complementos patrimoniais" },
         ],
-    }
+    },
 ]
 
 function normalizePath(pathname: string) {
