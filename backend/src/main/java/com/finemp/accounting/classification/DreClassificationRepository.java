@@ -1,5 +1,6 @@
 package com.finemp.accounting.classification;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,6 +26,10 @@ public interface DreClassificationRepository extends JpaRepository<DreClassifica
     @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select classification from DreClassification classification")
     List<DreClassification> findAllForUpdate();
+
+    @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select classification from DreClassification classification where classification.id in :ids")
+    List<DreClassification> findAllByIdForUpdate(@Param("ids") Collection<UUID> ids);
 
     @Modifying(flushAutomatically = true)
     @Query(value = """
