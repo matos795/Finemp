@@ -146,17 +146,19 @@ public class AccountingClassificationImportHistoryService {
                 .map(AccountingClassificationImportChange::getAccountingAccountId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
 
-        var currentByAccount = classifications.findAllLockedByAccountingAccountIdIn(accountIds).stream()
-                .collect(Collectors.toMap(
-                        item -> item.getAccountingAccount().getId(),
-                        Function.identity()));
-
         var previousIds = batchChanges.stream()
                 .map(AccountingClassificationImportChange::getPreviousDreClassificationId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        var previousById = catalog.findAllById(previousIds).stream()
-                .collect(Collectors.toMap(DreClassification::getId, Function.identity()));
+        var previousById = previousIds.isEmpty()
+                ? Map.<UUID, DreClassification>of()
+                : catalog.findAllByIdForUpdate(previousIds).stream()
+                        .collect(Collectors.toMap(DreClassification::getId, Function.identity()));
+
+        var currentByAccount = classifications.findAllLockedByAccountingAccountIdIn(accountIds).stream()
+                .collect(Collectors.toMap(
+                        item -> item.getAccountingAccount().getId(),
+                        Function.identity()));
 
         // Fail closed before making the first mutation.
         for (var change : batchChanges) {
