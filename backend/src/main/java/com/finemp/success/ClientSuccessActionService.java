@@ -80,7 +80,8 @@ public class ClientSuccessActionService {
                 request.responsible(),
                 request.startOn(),
                 request.dueOn(),
-                request.notes());
+                request.notes(),
+                clock.instant());
 
         return ClientSuccessActionResponse.from(actions.saveAndFlush(action));
     }
