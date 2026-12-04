@@ -62,6 +62,19 @@ public class ClientSuccessActionService {
         return PagedResponse.from(result, ClientSuccessActionResponse::from);
     }
 
+    public java.util.List<ClientSuccessResponsibleSummary> summary(
+            UUID actorId,
+            UUID companyId) {
+
+        authorization.requireRead(actorId, companyId);
+        return actions.summarizeByResponsible(
+                companyId,
+                ClientSuccessActionStatus.OPEN,
+                ClientSuccessActionStatus.IN_PROGRESS,
+                ClientSuccessActionStatus.DONE,
+                ClientSuccessActionStatus.CANCELED);
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ClientSuccessActionResponse create(
             UUID actorId,
