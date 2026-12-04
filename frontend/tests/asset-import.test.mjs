@@ -104,7 +104,7 @@ test("asset import explains create-only tag and intentionally omitted relationsh
 
   assert.match(dialog, /plaqueta existente nunca é sobrescrita/)
   assert.match(dialog, /Plaqueta é obrigatória somente nesta importação/)
-  assert.match(dialog, /Fornecedor e centro de resultado ficam para edição posterior/)
+  assert.match(dialog, /Fornecedor e centro de resultado ficam para edição\s+posterior/)
   assert.match(dialog, /não tenta relacioná-los por nome/)
   assert.match(dialog, /IT, VEHICLE, MACHINERY/)
 })
