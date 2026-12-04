@@ -184,6 +184,23 @@ class ResultCenterIntegrationTest {
                 .andExpect(jsonPath("$.rows[6].status").value("DUPLICATE_CODE"));
     }
 
+    @Test void importPreviewReturnsInvalidRowForUnknownTypeInsteadOfFailingTheWholeRequest() throws Exception {
+        mvc.perform(post(route()+"/import/preview")
+                        .with(user(principal(actor))).with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                                {"rows":[
+                                  {"code":"7","name":"Tipo inválido","type":"UNKNOWN"},
+                                  {"code":"8","name":"Tipo válido","type":"GROUP"}
+                                ]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ready").value(1))
+                .andExpect(jsonPath("$.invalid").value(1))
+                .andExpect(jsonPath("$.rows[0].status").value("INVALID_ROW"))
+                .andExpect(jsonPath("$.rows[1].status").value("READY"));
+    }
+
     @Test void importApplyCreatesHierarchySkipsExistingAndInvalidBatchRollsBack() throws Exception {
         String valid = """
                 {"rows":[
