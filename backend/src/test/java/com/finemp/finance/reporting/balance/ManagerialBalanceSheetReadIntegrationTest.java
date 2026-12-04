@@ -82,6 +82,8 @@ class ManagerialBalanceSheetReadIntegrationTest {
 
     @AfterEach
     void cleanup() {
+        jdbc.update("DELETE FROM inventory_adjustments WHERE company_id=?", company.getId());
+        jdbc.update("DELETE FROM inventory_products WHERE company_id=?", company.getId());
         jdbc.update("DELETE FROM debt_installment_entry_links WHERE company_id=?", company.getId());
         jdbc.update("""
                 DELETE FROM debt_installments
@@ -199,10 +201,13 @@ class ManagerialBalanceSheetReadIntegrationTest {
                 ManagerialBalanceSheetReadService.Source.MANUAL_ADJUSTMENTS,
                 ManagerialBalanceSheetReadService.Source.ASSETS,
                 ManagerialBalanceSheetReadService.Source.DEBTS);
-        assertThat(report.unavailableSources())
-                .extracting(ManagerialBalanceSheetReadService.MissingSource::source)
-                .containsExactly(
-                        ManagerialBalanceSheetReadService.Source.INVENTORY);
+        assertThat(report.partialSources())
+                .extracting(ManagerialBalanceSheetReadService.PartialSource::source)
+                .containsExactly(ManagerialBalanceSheetReadService.Source.INVENTORY);
+        assertThat(report.partialSources().getFirst().coverage())
+                .containsExactly("MANUAL_ADJUSTMENTS");
+        assertThat(report.partialSources().getFirst().unresolvedItems()).isZero();
+        assertThat(report.unavailableSources()).isEmpty();
 
         assertThat(report.cashAndBanks()).isEqualByComparingTo("130.00");
         assertThat(report.receivables()).isEqualByComparingTo("200.00");
@@ -249,6 +254,39 @@ class ManagerialBalanceSheetReadIntegrationTest {
                 .andExpect(jsonPath("$.totalAssets").value("1270.00"))
                 .andExpect(jsonPath("$.totalLiabilities").value("210.00"))
                 .andExpect(jsonPath("$.equity").value("1060.00"));
+    }
+
+    @Test
+    void balanceIncludesOnlyKnownInventoryValueAndKeepsCoveragePartial() {
+        LocalDate asOf = LocalDate.of(2026, 6, 30);
+
+        UUID valued = inventoryProduct("Produto valorado");
+        inventoryAdjustment(valued, "2026-06-01", "INBOUND", "10.000", "2.5555");
+        inventoryAdjustment(valued, "2026-07-01", "INBOUND", "100.000", "100.0000");
+
+        UUID unvalued = inventoryProduct("Produto sem custo");
+        inventoryAdjustment(unvalued, "2026-06-02", "COUNT", "3.000", null);
+
+        var report = service.report(viewer.getId(), company.getId(), asOf);
+
+        assertThat(report.inventoryValue()).isEqualByComparingTo("25.56");
+        assertThat(report.inventoryValuedProducts()).isEqualTo(1);
+        assertThat(report.inventoryUnvaluedProducts()).isEqualTo(1);
+        assertThat(report.currentAssets()).isEqualByComparingTo("125.56");
+        assertThat(report.totalAssets()).isEqualByComparingTo("125.56");
+        assertThat(report.equity()).isEqualByComparingTo("125.56");
+
+        assertThat(report.coveredSources())
+                .doesNotContain(ManagerialBalanceSheetReadService.Source.INVENTORY);
+        assertThat(report.partialSources())
+                .singleElement()
+                .satisfies(source -> {
+                    assertThat(source.source())
+                            .isEqualTo(ManagerialBalanceSheetReadService.Source.INVENTORY);
+                    assertThat(source.coverage()).containsExactly("MANUAL_ADJUSTMENTS");
+                    assertThat(source.unresolvedItems()).isEqualTo(1);
+                });
+        assertThat(report.unavailableSources()).isEmpty();
     }
 
     @Test
@@ -402,6 +440,42 @@ class ManagerialBalanceSheetReadIntegrationTest {
                         LocalDate.of(2026, 6, 30)))
                 .isInstanceOf(
                         com.finemp.administration.OrganizationAccessDeniedException.class);
+    }
+
+    private UUID inventoryProduct(String description) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO inventory_products (
+                    id, company_id, sku, description, unit, sale_price,
+                    minimum_quantity, active, version, created_at, updated_at
+                ) VALUES (?, ?, NULL, ?, 'UN', 0.00, 0.000, TRUE, 0, now(), now())
+                """,
+                id,
+                company.getId(),
+                description);
+        return id;
+    }
+
+    private void inventoryAdjustment(
+            UUID productId,
+            String date,
+            String type,
+            String quantity,
+            String unitCost) {
+        jdbc.update("""
+                INSERT INTO inventory_adjustments (
+                    id, company_id, product_id, adjustment_date, type,
+                    quantity_delta, unit_cost, reason, version, created_at, updated_at
+                ) VALUES (?, ?, ?, ?::date, ?, ?::numeric, ?::numeric,
+                          'Synthetic balance', 0, now(), now())
+                """,
+                UUID.randomUUID(),
+                company.getId(),
+                productId,
+                date,
+                type,
+                quantity,
+                unitCost);
     }
 
     private UUID asset(
