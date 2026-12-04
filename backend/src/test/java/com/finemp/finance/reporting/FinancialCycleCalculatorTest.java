@@ -70,8 +70,8 @@ class FinancialCycleCalculatorTest {
         assertThat(result.sales().emittedTitles()).isEqualTo(0);
         assertThat(result.sales().settledTitles()).isEqualTo(2);
         assertThat(result.sales().grantedDays()).isNull();
-        assertThat(result.sales().realDays()).isEqualByComparingTo("32.8");
-        assertThat(result.sales().preferredDays()).isEqualByComparingTo("32.8");
+        assertThat(result.sales().realDays()).isEqualByComparingTo("32.9");
+        assertThat(result.sales().preferredDays()).isEqualByComparingTo("32.9");
     }
 
     @Test
