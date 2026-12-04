@@ -15,7 +15,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class InventoryKardexExceptionHandler {
 
     @ExceptionHandler({
-            IllegalArgumentException.class,
+            InvalidInventoryKardexRequestException.class,
             ConstraintViolationException.class,
             HandlerMethodValidationException.class,
             MethodArgumentTypeMismatchException.class,

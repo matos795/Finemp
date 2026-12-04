@@ -54,7 +54,7 @@ public class InventoryKardexReadService {
 
         requireRead(actor, companyId);
         if (page < 0 || size < 1 || size > 100 || from != null && to != null && from.isAfter(to)) {
-            throw new IllegalArgumentException("Parâmetros do Kardex inválidos.");
+            throw new InvalidInventoryKardexRequestException();
         }
         if (productId != null && products.findByIdAndCompanyId(productId, companyId).isEmpty()) {
             throw new SaasResourceNotFoundException("Produto de estoque");
