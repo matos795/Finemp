@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { Modal } from "../../../components/finemp/modal"
 import { parseMoneyInput } from "../../../lib/formatters/money-input"
 import { Pager } from "../../../components/finemp/pager"
@@ -13,15 +14,25 @@ import { useCompanyAccess } from "../../companies/company-access-context"
 import { listAllResultCenters } from "../../result-centers/api/result-center-api"
 import {
     createAsset,
+    disposeAsset,
     getAssetSummary,
     listAssets,
+    reverseAssetDisposal,
     updateAsset,
 } from "../api/assets-api"
+import {
+    assetDisposalErrorMessage,
+    assetDisposalReasonLabel,
+    assetDisposalReasonOptions,
+    buildAssetDisposalRequest,
+    reasonHasConsideration,
+} from "../lib/asset-disposal"
 import {
     assetCategoryOptions,
     assetStatusLabel,
     type Asset,
     type AssetCategory,
+    type AssetDisposalReason,
     type AssetFilter,
     type AssetStatus,
     type AssetValues,
@@ -52,6 +63,8 @@ function AssetsCompanyPage() {
     })
     const [searchText, setSearchText] = useState("")
     const [dialog, setDialog] = useState<DialogState>(null)
+    const [disposing, setDisposing] = useState<Asset | null>(null)
+    const [reversing, setReversing] = useState<Asset | null>(null)
     const [page, setPage] = useCompanyPage(companyId, JSON.stringify(filter))
 
     const assets = useQuery({
@@ -86,6 +99,32 @@ function AssetsCompanyPage() {
     }, [assets.data?.totalPages, page, setPage])
 
     const items = assets.data?.items ?? []
+
+    async function refreshAssets() {
+        await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["assets", companyId] }),
+            queryClient.invalidateQueries({ queryKey: ["assets-summary", companyId] }),
+        ])
+    }
+
+    const reverse = useMutation({
+        mutationFn: (asset: Asset) => reverseAssetDisposal(companyId!, asset),
+        onSuccess: async () => {
+            await refreshAssets()
+            showToast("Baixa revertida. O bem voltou a ficar em uso.")
+            setReversing(null)
+        },
+        onError: async (caught) => {
+            setReversing(null)
+            if (caught instanceof ApiError && caught.status === 409) await refreshAssets()
+            showToast(
+                assetDisposalErrorMessage(
+                    caught instanceof ApiError ? caught.code : undefined,
+                    caught instanceof ApiError ? caught.status : undefined,
+                ),
+            )
+        },
+    })
 
     return (
         <>
@@ -273,6 +312,16 @@ function AssetsCompanyPage() {
                                             >
                                                 {assetStatusLabel[asset.status]}
                                             </span>
+                                            {asset.disposal ? (
+                                                <div className="sub">
+                                                    {formatIsoDate(asset.disposal.disposalDate)}
+                                                    {" · "}
+                                                    {assetDisposalReasonLabel[asset.disposal.reason]}
+                                                    {" · "}
+                                                    {asset.disposal.gainLoss.startsWith("-") ? "Perda " : "Ganho "}
+                                                    {formatExactCurrency(asset.disposal.gainLoss.replace(/^-/, ""))}
+                                                </div>
+                                            ) : null}
                                         </td>
                                         {canManage ? (
                                             <td>
@@ -283,7 +332,25 @@ function AssetsCompanyPage() {
                                                     onClick={() => setDialog({ asset })}
                                                 >
                                                     Editar
-                                                </button>
+                                                </button>{" "}
+                                                {asset.status === "DISPOSED" ? (
+                                                    <button
+                                                        type="button"
+                                                        className="btn sec sm"
+                                                        disabled={!asset.disposal || reverse.isPending}
+                                                        onClick={() => setReversing(asset)}
+                                                    >
+                                                        Reverter baixa
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        className="btn sec sm"
+                                                        onClick={() => setDisposing(asset)}
+                                                    >
+                                                        Baixar / vender
+                                                    </button>
+                                                )}
                                             </td>
                                         ) : null}
                                     </tr>
@@ -327,6 +394,32 @@ function AssetsCompanyPage() {
                         setDialog(null)
                     }}
                     onClose={() => setDialog(null)}
+                />
+            ) : null}
+
+            {disposing && companyId ? (
+                <AssetDisposalDialog
+                    key={disposing.id + "-" + disposing.version}
+                    companyId={companyId}
+                    asset={disposing}
+                    onSaved={async () => {
+                        await refreshAssets()
+                        showToast("Baixa registrada.")
+                        setDisposing(null)
+                    }}
+                    onConflict={refreshAssets}
+                    onClose={() => setDisposing(null)}
+                />
+            ) : null}
+
+            {reversing ? (
+                <ConfirmDialog
+                    title="Reverter baixa"
+                    message={`Reverter a baixa de ${reversing.description}? O bem volta a ficar em uso e a baixa revertida fica registrada no histórico.`}
+                    confirmLabel="Reverter baixa"
+                    busy={reverse.isPending}
+                    onConfirm={() => reverse.mutate(reversing)}
+                    onCancel={() => setReversing(null)}
                 />
             ) : null}
         </>
@@ -800,6 +893,188 @@ function AssetDialog({
                     onClick={() => save.mutate()}
                 >
                     {save.isPending ? "Salvando…" : "Salvar"}
+                </button>
+            </div>
+        </Modal>
+    )
+}
+
+/**
+ * Baixa/alienação datada (#783): ação própria, separada do formulário de edição.
+ * Valor e comprador só para venda/troca, como na referência homologada.
+ */
+function AssetDisposalDialog({
+    companyId,
+    asset,
+    onSaved,
+    onConflict,
+    onClose,
+}: {
+    companyId: string
+    asset: Asset
+    onSaved: () => Promise<void>
+    onConflict: () => Promise<void>
+    onClose: () => void
+}) {
+    const [disposalDate, setDisposalDate] = useState("")
+    const [reason, setReason] = useState<AssetDisposalReason>("SALE")
+    const [amount, setAmount] = useState("")
+    const [buyerPartnerId, setBuyerPartnerId] = useState("")
+    const [partnerSearch, setPartnerSearch] = useState("")
+    const [error, setError] = useState("")
+    const withConsideration = reasonHasConsideration(reason)
+
+    const partners = useQuery({
+        queryKey: ["asset-disposal-partners", companyId, partnerSearch] as const,
+        queryFn: ({ signal }) =>
+            listBusinessPartnersPage(
+                companyId,
+                { role: "", active: "true", search: partnerSearch },
+                0,
+                signal,
+            ),
+        enabled: withConsideration,
+        retry: false,
+    })
+
+    const save = useMutation({
+        mutationFn: async () => {
+            setError("")
+            const built = buildAssetDisposalRequest(asset, {
+                disposalDate,
+                reason,
+                amount,
+                buyerPartnerId,
+            })
+            if (!built.ok) throw new Error(built.error)
+            return disposeAsset(companyId, asset.id, built.request)
+        },
+        onSuccess: () => onSaved(),
+        onError: async (caught) => {
+            if (!(caught instanceof ApiError)) {
+                setError(caught instanceof Error ? caught.message : "Confira os dados da baixa.")
+                return
+            }
+            if (caught.status === 409) await onConflict()
+            setError(assetDisposalErrorMessage(caught.code, caught.status))
+        },
+    })
+
+    const partnerItems = partners.data?.items ?? []
+
+    return (
+        <Modal
+            onClose={save.isPending ? undefined : onClose}
+            labelledBy="assetDisposalTitle"
+        >
+            <h2 id="assetDisposalTitle">Baixar / vender bem</h2>
+            <p className="sub">
+                {asset.description} · adquirido em {formatIsoDate(asset.acquisitionDate)} ·
+                valor contábil hoje {formatExactCurrency(asset.bookValue)}
+            </p>
+
+            <div className="fg">
+                <div className="fl">
+                    <label htmlFor="assetDisposalDate">Data da baixa</label>
+                    <input
+                        id="assetDisposalDate"
+                        type="date"
+                        min={asset.acquisitionDate}
+                        value={disposalDate}
+                        onChange={(event) => setDisposalDate(event.target.value)}
+                    />
+                </div>
+
+                <div className="fl">
+                    <label htmlFor="assetDisposalReason">Motivo</label>
+                    <select
+                        id="assetDisposalReason"
+                        value={reason}
+                        onChange={(event) =>
+                            setReason(event.target.value as AssetDisposalReason)
+                        }
+                    >
+                        {assetDisposalReasonOptions.map((option) => (
+                            <option key={option.value} value={option.value}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {withConsideration ? (
+                    <>
+                        <div className="fl">
+                            <label htmlFor="assetDisposalAmount">Valor recebido</label>
+                            <input
+                                id="assetDisposalAmount"
+                                inputMode="decimal"
+                                value={amount}
+                                onChange={(event) => setAmount(event.target.value)}
+                                placeholder="0,00"
+                            />
+                        </div>
+
+                        <div className="fl full">
+                            <label htmlFor="assetDisposalPartnerSearch">Buscar comprador</label>
+                            <input
+                                id="assetDisposalPartnerSearch"
+                                type="search"
+                                value={partnerSearch}
+                                onChange={(event) => setPartnerSearch(event.target.value)}
+                                placeholder="Nome do parceiro…"
+                            />
+                        </div>
+
+                        <div className="fl full">
+                            <label htmlFor="assetDisposalPartner">Comprador (opcional)</label>
+                            <select
+                                id="assetDisposalPartner"
+                                value={buyerPartnerId}
+                                onChange={(event) => setBuyerPartnerId(event.target.value)}
+                            >
+                                <option value="">Sem vínculo</option>
+                                {partnerItems.map((partner) => (
+                                    <option key={partner.id} value={partner.id}>
+                                        {partner.profile.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    </>
+                ) : null}
+            </div>
+
+            <div className="alert i">
+                A depreciação vai até o mês da baixa; a partir da data informada o bem
+                deixa de compor o patrimônio. O ganho ou a perda é calculado sobre o
+                valor contábil nessa data.
+            </div>
+
+            {withConsideration && partners.isError ? (
+                <div className="alert w">
+                    Não foi possível consultar parceiros; a baixa pode ser salva sem comprador.
+                </div>
+            ) : null}
+
+            {error ? <div className="alert e">{error}</div> : null}
+
+            <div className="mact">
+                <button
+                    type="button"
+                    className="btn sec"
+                    disabled={save.isPending}
+                    onClick={onClose}
+                >
+                    Cancelar
+                </button>
+                <button
+                    type="button"
+                    className="btn"
+                    disabled={save.isPending}
+                    onClick={() => save.mutate()}
+                >
+                    {save.isPending ? "Salvando…" : "Registrar baixa"}
                 </button>
             </div>
         </Modal>

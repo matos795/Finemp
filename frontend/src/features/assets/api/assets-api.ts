@@ -2,6 +2,7 @@ import { apiRequest } from "../../../lib/api/api-client.ts"
 import type {
     Asset,
     AssetFilter,
+    AssetDisposalRequest,
     AssetPage,
     AssetSummary,
     AssetValues,
@@ -71,6 +72,33 @@ export function updateAsset(
                 ...values,
                 expectedVersion: asset.version,
             }),
+        },
+    )
+}
+
+export function disposeAsset(
+    companyId: string,
+    assetId: string,
+    request: AssetDisposalRequest,
+): Promise<Asset> {
+    return apiRequest<Asset>(
+        `${assetsPath(companyId)}/${encodeURIComponent(assetId)}/disposal`,
+        {
+            method: "POST",
+            body: JSON.stringify(request),
+        },
+    )
+}
+
+export function reverseAssetDisposal(
+    companyId: string,
+    asset: Pick<Asset, "id" | "version">,
+): Promise<Asset> {
+    return apiRequest<Asset>(
+        `${assetsPath(companyId)}/${encodeURIComponent(asset.id)}/disposal/reversal`,
+        {
+            method: "POST",
+            body: JSON.stringify({ expectedVersion: asset.version }),
         },
     )
 }
