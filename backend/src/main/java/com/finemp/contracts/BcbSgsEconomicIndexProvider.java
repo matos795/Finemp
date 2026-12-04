@@ -1,9 +1,9 @@
 package com.finemp.contracts;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -121,7 +121,7 @@ public final class BcbSgsEconomicIndexProvider implements EconomicIndexProvider 
         final JsonNode root;
         try {
             root = objectMapper.readTree(body);
-        } catch (IOException invalidJson) {
+        } catch (JacksonException invalidJson) {
             throw new BcbSgsEconomicIndexProviderException(
                     "BCB/SGS retornou JSON inválido.",
                     invalidJson);
