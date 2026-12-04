@@ -43,6 +43,8 @@ const COMPANY_PERMISSION_OPTIONS: Array<{
     { value: "MANUAL_ENTRY_MANAGE", label: "Lançamentos contábeis manuais" },
     { value: "QUESTOR_SYNC", label: "Sincronização Questor" },
     { value: "ACCOUNTING_IMPORT_MANAGE", label: "Importar dados contábeis por arquivo" },
+    { value: "CLOSING_CHECKLIST_VIEW", label: "Checklist de fechamento — visualizar" },
+    { value: "CLOSING_CHECKLIST_MANAGE", label: "Checklist de fechamento — gerenciar" },
     { value: "BANK_ACCOUNT_VIEW", label: "Contas bancárias — visualizar" },
     { value: "BANK_ACCOUNT_MANAGE", label: "Contas bancárias — gerenciar" },
     { value: "BUSINESS_PARTNER_VIEW", label: "Clientes/fornecedores — visualizar" },
