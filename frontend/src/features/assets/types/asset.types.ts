@@ -45,7 +45,35 @@ export interface Asset {
     monthlyDepreciation: string
     accumulatedDepreciation: string
     bookValue: string
+    /** Baixa vigente (#783); valor contábil e ganho/perda derivados no backend. */
+    disposal: AssetDisposal | null
     version: number
+}
+
+export type AssetDisposalReason =
+    | "SALE"
+    | "TRADE_IN"
+    | "SCRAP"
+    | "LOSS"
+    | "DONATION"
+
+export interface AssetDisposal {
+    id: string
+    disposalDate: string
+    reason: AssetDisposalReason
+    amount: string
+    buyerPartnerId: string | null
+    buyerPartnerName: string | null
+    bookValueAtDisposal: string
+    gainLoss: string
+}
+
+export interface AssetDisposalRequest {
+    expectedVersion: number
+    disposalDate: string
+    reason: AssetDisposalReason
+    amount: string | null
+    buyerPartnerId: string | null
 }
 
 export interface AssetSummary {
