@@ -13,6 +13,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -24,8 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Leitura do ciclo financeiro sobre os lançamentos canônicos.
  *
- * <p>O serviço escolhe dados, permissões e PME; as fórmulas de prazo ficam em
- * {@link FinancialCycleCalculator}, compartilhadas com a NCG/Fleuriet.
+ * <p>O serviço escolhe dados, permissões e PME; as fórmulas de prazo e
+ * indicadores ficam em {@link FinancialCycleCalculator}, compartilhadas com a
+ * NCG/Fleuriet quando aplicável.
  */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 5)
@@ -33,6 +35,8 @@ public class WorkingCapitalCycleService {
 
     private static final MathContext MC = MathContext.DECIMAL128;
     private static final int DAYS_SCALE = 2;
+    private static final int PERCENT_SCALE = 4;
+    private static final int PARTNER_LIMIT = 10;
 
     private final CompanyPermissionAuthorizationService permissions;
     private final NamedParameterJdbcTemplate jdbc;
@@ -80,12 +84,15 @@ public class WorkingCapitalCycleService {
                         rs.getObject("payment_date", LocalDate.class),
                         rs.getBigDecimal("actual_paid_amount"),
                         CashActivity.valueOf(rs.getString("activity")),
-                        OperationalDreLine.valueOf(rs.getString("dre"))));
+                        OperationalDreLine.valueOf(rs.getString("dre")),
+                        rs.getObject("partner_id", UUID.class),
+                        rs.getString("partner_name")));
 
         /*
-         * Precisamos das duas populações de cicloPeriodo:
+         * cicloPeriodo precisa de três populações:
          * - emitidos: document_date na janela;
-         * - realizados: payment_date na janela, mesmo se o documento nasceu antes.
+         * - realizados: payment_date na janela, mesmo se o documento nasceu antes;
+         * - abertos na data-base: documento já existente e ainda não quitado em :to.
          */
         jdbc.query("""
                 SELECT e.direction,
@@ -94,6 +101,8 @@ public class WorkingCapitalCycleService {
                        e.due_date,
                        e.payment_date,
                        e.actual_paid_amount,
+                       e.partner_id,
+                       COALESCE(NULLIF(bp.trade_name,''),bp.name,'') AS partner_name,
                        COALESCE(c.cash_activity,p.cash_activity,'OPERATING') AS activity,
                        COALESCE(c.dre_line,p.dre_line,'NAO') AS dre
                 FROM financial_entries e
@@ -101,9 +110,13 @@ public class WorkingCapitalCycleService {
                   ON c.company_id=e.company_id AND c.id=e.category_id
                 LEFT JOIN financial_categories p
                   ON p.company_id=e.company_id AND p.id=c.parent_id
+                LEFT JOIN business_partners bp
+                  ON bp.company_id=e.company_id AND bp.id=e.partner_id
                 WHERE e.company_id=:company
                   AND (e.document_date BETWEEN :from AND :to
-                       OR e.payment_date BETWEEN :from AND :to)
+                       OR e.payment_date BETWEEN :from AND :to
+                       OR (e.document_date<=:to
+                           AND (e.payment_date IS NULL OR e.payment_date>:to)))
                 ORDER BY e.document_date ASC,e.id ASC
                 """,
                 params,
@@ -149,7 +162,56 @@ public class WorkingCapitalCycleService {
                 days(financial),
                 money(sales.daily()),
                 money(purchases.daily()),
-                cycleWorkingCapital == null ? null : money(cycleWorkingCapital));
+                cycleWorkingCapital == null ? null : money(cycleWorkingCapital),
+                analytics(sales),
+                analytics(purchases),
+                bands(sales),
+                bands(purchases),
+                partners(sales),
+                partners(purchases));
+    }
+
+    private static SideAnalytics analytics(FinancialCycleCalculator.Side side) {
+        BigDecimal overduePercent = side.openAmount().signum() > 0
+                ? side.overdueAmount().divide(side.openAmount(), MC)
+                : null;
+        return new SideAnalytics(
+                days(side.averageDelayDays()),
+                percent(side.onTimePercent()),
+                money(side.interestAmount()),
+                money(side.discountAmount()),
+                money(side.sightAmount()),
+                side.anticipated().titles(),
+                money(side.anticipated().amount()),
+                days(side.anticipated().averageDays()),
+                money(side.openAmount()),
+                money(side.overdueAmount()),
+                percent(overduePercent),
+                days(side.openDelayDays()),
+                days(side.balanceTermDays()));
+    }
+
+    private static List<BandResponse> bands(FinancialCycleCalculator.Side side) {
+        return side.bands().stream()
+                .map(item -> new BandResponse(
+                        item.label(),
+                        item.titles(),
+                        money(item.amount())))
+                .toList();
+    }
+
+    private static List<PartnerResponse> partners(FinancialCycleCalculator.Side side) {
+        return side.partners().stream()
+                .limit(PARTNER_LIMIT)
+                .map(item -> new PartnerResponse(
+                        item.partnerId(),
+                        item.partnerName(),
+                        money(item.volume()),
+                        days(item.grantedDays()),
+                        days(item.realDays()),
+                        days(item.averageDelayDays()),
+                        money(item.overdueOpen())))
+                .toList();
     }
 
     private void requireRead(UUID actor, UUID company) {
@@ -189,6 +251,10 @@ public class WorkingCapitalCycleService {
         return value == null ? null : value.setScale(DAYS_SCALE, RoundingMode.HALF_UP);
     }
 
+    private static BigDecimal percent(BigDecimal value) {
+        return value == null ? null : value.setScale(PERCENT_SCALE, RoundingMode.HALF_UP);
+    }
+
     private static BigDecimal money(BigDecimal value) {
         return value.setScale(2, RoundingMode.HALF_UP);
     }
@@ -213,7 +279,45 @@ public class WorkingCapitalCycleService {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal financialCycleDays,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal dailyRevenue,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal dailyPurchases,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal cycleWorkingCapital) {
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal cycleWorkingCapital,
+            SideAnalytics receivablesAnalytics,
+            SideAnalytics payablesAnalytics,
+            List<BandResponse> receivableBands,
+            List<BandResponse> payableBands,
+            List<PartnerResponse> receivablePartners,
+            List<PartnerResponse> payablePartners) {
+    }
+
+    public record SideAnalytics(
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal averageDelayDays,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal onTimePercent,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal interestAmount,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal discountAmount,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal sightAmount,
+            long anticipatedTitles,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal anticipatedAmount,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal anticipatedAverageDays,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal openAmount,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal overdueAmount,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal overduePercent,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal openDelayDays,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal balanceTermDays) {
+    }
+
+    public record BandResponse(
+            String label,
+            long titles,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount) {
+    }
+
+    public record PartnerResponse(
+            UUID partnerId,
+            String partnerName,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal volume,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal grantedDays,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal realDays,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal averageDelayDays,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal overdueOpen) {
     }
 
     /** De onde veio o PME usado no cálculo: requisição, configuração da Company ou nenhum. */
