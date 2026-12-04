@@ -7,6 +7,7 @@ import {
     deleteClientSuccessAction,
     getClientSuccessResponsibleSummary,
     listClientSuccessActions,
+    listClosingDecisions,
     updateClientSuccessAction,
     type ClientSuccessAction,
     type ClientSuccessActionPage,
@@ -32,6 +33,7 @@ interface FormState {
     startOn: string
     dueOn: string
     notes: string
+    decisionId: string
 }
 
 const EMPTY: FormState = {
@@ -42,6 +44,7 @@ const EMPTY: FormState = {
     startOn: "",
     dueOn: "",
     notes: "",
+    decisionId: "",
 }
 
 const STATUS_LABEL: Record<ClientSuccessActionStatus, string> = {
@@ -99,6 +102,13 @@ export function ClientSuccessActionsScreen(props: Props) {
         retry: false,
     })
 
+    const decisionsQuery = useQuery({
+        queryKey: accountingQueryKey(userId, "closing-decisions", companyId),
+        queryFn: () => listClosingDecisions(companyId!),
+        enabled: Boolean(companyId && canRead),
+        retry: false,
+    })
+
     const summaryQuery = useQuery({
         queryKey: accountingQueryKey(
             userId,
@@ -128,6 +138,7 @@ export function ClientSuccessActionsScreen(props: Props) {
             startOn: item.startOn ?? "",
             dueOn: item.dueOn ?? "",
             notes: item.notes ?? "",
+            decisionId: item.decisionId ?? "",
         })
         setMutationError("")
         setFormOpen(true)
@@ -163,6 +174,7 @@ export function ClientSuccessActionsScreen(props: Props) {
                 startOn: form.startOn || null,
                 dueOn: form.dueOn || null,
                 notes: form.notes.trim() || null,
+                decisionId: form.decisionId || null,
             }
             if (editing) {
                 await updateClientSuccessAction(companyId, editing.id, {
@@ -191,6 +203,7 @@ export function ClientSuccessActionsScreen(props: Props) {
                         startOn: current.startOn ?? "",
                         dueOn: current.dueOn ?? "",
                         notes: current.notes ?? "",
+                        decisionId: current.decisionId ?? "",
                     })
                     setMutationError(
                         "Esta ação mudou enquanto você editava. Os dados atuais foram recarregados; revise e salve novamente.",
@@ -222,6 +235,7 @@ export function ClientSuccessActionsScreen(props: Props) {
                 startOn: item.startOn,
                 dueOn: item.dueOn,
                 notes: item.notes,
+                decisionId: item.decisionId,
                 expectedVersion: item.version,
             })
             await refetchAndClamp()
@@ -280,9 +294,9 @@ export function ClientSuccessActionsScreen(props: Props) {
                     <div className="l">
                         <h3 style={{ margin: 0 }}>Acompanhamento das Ações</h3>
                         <p className="sub" style={{ marginBottom: 0 }}>
-                            Registre pendências e ações da empresa com responsável, prazo e situação. A primeira
-                            fatia não cria notificações nem vínculo automático com o checklist. As ações são
-                            cadastradas diretamente; o vínculo formal com a Ata de Decisões ainda não está disponível.
+                            Registre pendências e ações da empresa com responsável, prazo e situação. A ação pode
+                            nascer de uma decisão registrada na Ata ou continuar avulsa quando não houver decisão formal.
+                            A primeira fatia não cria notificações nem vínculo automático com o checklist.
                         </p>
                     </div>
                     <div className="rr">
@@ -419,6 +433,7 @@ export function ClientSuccessActionsScreen(props: Props) {
                                         <td className="wrapcell">
                                             <b>{item.title}</b>
                                             {item.description ? <div className="muted">{item.description}</div> : null}
+                                            {item.decisionObjective ? <div className="muted">Ata: {item.decisionObjective}</div> : null}
                                         </td>
                                         <td><span className="tag">{STATUS_LABEL[item.status]}</span></td>
                                         <td>{item.responsible}</td>
@@ -556,6 +571,21 @@ export function ClientSuccessActionsScreen(props: Props) {
                                     value={form.dueOn}
                                     onChange={(event) => setForm((current) => ({ ...current, dueOn: event.target.value }))}
                                 />
+                            </div>
+                            <div className="f fe">
+                                <label htmlFor="clientSuccessDecision">Decisão da Ata (opcional)</label>
+                                <select
+                                    id="clientSuccessDecision"
+                                    value={form.decisionId}
+                                    onChange={(event) => setForm((current) => ({ ...current, decisionId: event.target.value }))}
+                                >
+                                    <option value="">Ação avulsa</option>
+                                    {(decisionsQuery.data ?? []).map((decision) => (
+                                        <option key={decision.id} value={decision.id}>
+                                            {decision.decisionOn} · {decision.objective}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
                             <div className="f fe">
                                 <label htmlFor="clientSuccessDescription">Descrição</label>
