@@ -189,6 +189,44 @@ class WorkingCapitalNeedIntegrationTest {
     }
 
     @Test
+    void cycleEvolutionClosesEachMonthAtItsOwnHistoricalPosition() throws Exception {
+        entry(owner, ownerBank, ownerSales, "100.00", "2026-01-10", "2026-01-20", "2026-03-05", "100.00");
+
+        mvc.perform(get("/api/companies/{companyId}/financial-reports/working-capital-cycle/evolution", owner.getId())
+                        .param("fromMonth", "2026-01")
+                        .param("toMonth", "2026-03")
+                        .with(user(new UserAccountPrincipal(reader))))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$.fromMonth").value("2026-01"))
+                .andExpect(jsonPath("$.toMonth").value("2026-03"))
+                .andExpect(jsonPath("$.points.length()").value(3))
+                .andExpect(jsonPath("$.points[0].month").value("2026-01"))
+                .andExpect(jsonPath("$.points[0].asOf").value("2026-01-31"))
+                .andExpect(jsonPath("$.points[0].receivablesOpenAmount").value("100.00"))
+                .andExpect(jsonPath("$.points[0].receivablesOverdueAmount").value("100.00"))
+                .andExpect(jsonPath("$.points[0].inventoryDays").value("20.00"))
+                .andExpect(jsonPath("$.points[1].asOf").value("2026-02-28"))
+                .andExpect(jsonPath("$.points[1].receivablesOpenAmount").value("100.00"))
+                .andExpect(jsonPath("$.points[2].asOf").value("2026-03-31"))
+                .andExpect(jsonPath("$.points[2].receivablesOpenAmount").value("3400.00"))
+                .andExpect(jsonPath("$.points[2].receivablesOverdueAmount").value("400.00"));
+
+        mvc.perform(get("/api/companies/{companyId}/financial-reports/working-capital-cycle/evolution", other.getId())
+                        .param("fromMonth", "2026-01")
+                        .param("toMonth", "2026-03")
+                        .with(user(new UserAccountPrincipal(reader))))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/companies/{companyId}/financial-reports/working-capital-cycle/evolution", owner.getId())
+                        .param("fromMonth", "2026-01")
+                        .param("toMonth", "2029-02")
+                        .with(user(new UserAccountPrincipal(reader))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_WORKING_CAPITAL_CYCLE"));
+    }
+
+    @Test
     void debtAgreementsWithoutPaymentStatusKeepNcgButHideTreasury() throws Exception {
         jdbc.update("""
                 INSERT INTO debt_agreements(id,company_id,business_partner_id,origin,description,amortization_system,principal_amount,
