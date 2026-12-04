@@ -33,7 +33,10 @@ class AccessCatalogTest {
         assertThat(entries.editPermissions()).contains(CompanyPermission.FINANCIAL_ENTRY_MANAGE);
         assertThat(entries.availabilityCondition()).isEqualTo("FINANCE_ENTRIES_ENABLED");
         assertThat(entries.editAvailabilityCondition()).isEqualTo("FINANCE_ENTRY_COMMANDS_ENABLED");
-        var balance = catalog.companyScreenPresets().get(11);
+        var balance = catalog.companyScreenPresets().stream()
+                .filter(preset -> preset.id().equals("balance-sheet"))
+                .findFirst()
+                .orElseThrow();
         assertThat(balance.viewPermissions()).containsExactly(CompanyPermission.BALANCE_SHEET_VIEW);
         assertThat(balance.editPermissions()).containsExactlyInAnyOrder(
                 CompanyPermission.BALANCE_SHEET_VIEW,
