@@ -343,7 +343,7 @@ export const tutorialCatalog: CatalogTutorial[] = [
             "Para um movimento que não deve virar financeiro, use Ignorar.",
         ],
         guides: [{ tutorialId: "statements", label: "Extratos e conciliação" }],
-    },,
+    },
     {
         title: "Conferir o Balanço patrimonial",
         steps: [
