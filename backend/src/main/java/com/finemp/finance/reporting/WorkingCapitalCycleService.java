@@ -252,7 +252,10 @@ public class WorkingCapitalCycleService {
     }
 
     private static BigDecimal percent(BigDecimal value) {
-        return value == null ? null : value.setScale(PERCENT_SCALE, RoundingMode.HALF_UP);
+        return value == null
+                ? null
+                : value.multiply(new BigDecimal("100"), MC)
+                        .setScale(PERCENT_SCALE, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal money(BigDecimal value) {
