@@ -197,6 +197,7 @@ public class SecurityConfiguration {
                                                                 "/api/companies/{companyId}/financial-reports/received-by-method",
                                                                 "/api/companies/{companyId}/financial-reports/cash-vs-dre",
                                                                 "/api/companies/{companyId}/financial-reports/working-capital-cycle",
+                                                                "/api/companies/{companyId}/financial-reports/working-capital-cycle/evolution",
                                                                 "/api/companies/{companyId}/financial-reports/working-capital-settings",
                                                                 "/api/companies/{companyId}/financial-reports/working-capital",
                                                                 "/api/companies/{companyId}/financial-reports/diagnostics")
@@ -245,7 +246,9 @@ public class SecurityConfiguration {
 
                                                 .requestMatchers(
                                                                 "/api/companies/{companyId}/business-partners",
-                                                                "/api/companies/{companyId}/business-partners/{partnerId}")
+                                                                "/api/companies/{companyId}/business-partners/{partnerId}",
+                                                                "/api/companies/{companyId}/business-partners/import/preview",
+                                                                "/api/companies/{companyId}/business-partners/import/apply")
                                                 .authenticated()
 
                                                 .requestMatchers(
