@@ -29,6 +29,9 @@ export interface DebtPortfolioScheduleItem {
     interestAmount: string
     installmentAmount: string
     balanceAfter: string
+    status: "SCHEDULED" | "OPEN" | "OVERDUE" | "PAID"
+    paymentDate: string | null
+    paidAmount: string
 }
 
 export type DebtPortfolioSchedulePage =
