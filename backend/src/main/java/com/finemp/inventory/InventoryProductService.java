@@ -141,13 +141,17 @@ public class InventoryProductService {
 
         var values = values(request);
         var initialStock = request.initialStock();
-        if (initialStock != null
-                && (initialStock.quantity() == null
+        if (initialStock != null) {
+            if (initialStock.quantity() == null
                     || initialStock.unitCost() == null
                     || initialStock.date() == null
                     || initialStock.quantity().isBlank()
-                    || initialStock.unitCost().isBlank())) {
-            throw invalid();
+                    || initialStock.unitCost().isBlank()) {
+                throw invalid();
+            }
+            InventoryAdjustmentService.validateInitialStockValues(
+                    initialStock.quantity(),
+                    initialStock.unitCost());
         }
         return values;
     }
