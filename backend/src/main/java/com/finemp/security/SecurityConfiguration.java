@@ -309,6 +309,8 @@ public class SecurityConfiguration {
                                                                 "/api/companies/{companyId}/inventory/products",
                                                                 "/api/companies/{companyId}/inventory/products/{productId}",
                                                                 "/api/companies/{companyId}/inventory/products/{productId}/deactivate",
+                                                                "/api/companies/{companyId}/inventory/products/import/preview",
+                                                                "/api/companies/{companyId}/inventory/products/import/apply",
                                                                 "/api/companies/{companyId}/inventory/adjustments",
                                                                 "/api/companies/{companyId}/inventory/adjustments/{adjustmentId}",
                                                                 "/api/companies/{companyId}/inventory/kardex")
