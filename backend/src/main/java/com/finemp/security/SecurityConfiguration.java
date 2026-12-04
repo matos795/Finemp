@@ -291,6 +291,13 @@ public class SecurityConfiguration {
                                                 .authenticated()
 
                                                 .requestMatchers(
+                                                                "/api/companies/{companyId}/managerial-balance/adjustments",
+                                                                "/api/companies/{companyId}/managerial-balance/adjustments/{adjustmentId}",
+                                                                "/api/companies/{companyId}/managerial-balance/adjustments/{adjustmentId}/activate",
+                                                                "/api/companies/{companyId}/managerial-balance/adjustments/{adjustmentId}/deactivate")
+                                                .authenticated()
+
+                                                .requestMatchers(
                                                                 "/api/companies/{companyId}/inventory/products",
                                                                 "/api/companies/{companyId}/inventory/products/{productId}",
                                                                 "/api/companies/{companyId}/inventory/products/{productId}/deactivate",
