@@ -159,6 +159,44 @@ class ContractServiceTest {
     }
 
     @Test
+    void closeSetsEndDateOnlyWhenItWasEmpty() {
+        var company = mock(Company.class);
+        var partner = mock(BusinessPartner.class);
+        var closureDate = LocalDate.of(2026, 12, 4);
+
+        var withoutEnd = new Contract(
+                company,
+                partner,
+                new ContractValues(
+                        ContractDirection.INCOME,
+                        "Mensalidade",
+                        LocalDate.of(2026, 1, 1),
+                        null,
+                        10,
+                        new java.math.BigDecimal("100.00"),
+                        true));
+        withoutEnd.close(closureDate);
+        assertFalse(withoutEnd.getValues().active());
+        assertEquals(closureDate, withoutEnd.getValues().endDate());
+
+        var existingEnd = LocalDate.of(2026, 12, 31);
+        var withEnd = new Contract(
+                company,
+                partner,
+                new ContractValues(
+                        ContractDirection.INCOME,
+                        "Mensalidade",
+                        LocalDate.of(2026, 1, 1),
+                        existingEnd,
+                        10,
+                        new java.math.BigDecimal("100.00"),
+                        true));
+        withEnd.close(closureDate);
+        assertFalse(withEnd.getValues().active());
+        assertEquals(existingEnd, withEnd.getValues().endDate());
+    }
+
+    @Test
     void closeUsesExpectedVersionAndPreservesHistory() {
         var actor = UUID.randomUUID();
         var companyId = UUID.randomUUID();
@@ -172,7 +210,12 @@ class ContractServiceTest {
         when(companies.findLockedById(companyId)).thenReturn(Optional.of(company));
         when(contracts.findByIdAndCompanyId(contractId, companyId)).thenReturn(Optional.of(contract));
         when(contract.getVersion()).thenReturn(3L);
-        when(contract.getBusinessPartner()).thenReturn(mock(BusinessPartner.class));
+        var partner = mock(BusinessPartner.class);
+        var profile = mock(BusinessPartnerProfile.class);
+        when(contract.getCompany()).thenReturn(company);
+        when(contract.getBusinessPartner()).thenReturn(partner);
+        when(partner.getProfile()).thenReturn(profile);
+        when(profile.name()).thenReturn("Cliente sintético");
         when(contract.getValues()).thenReturn(new ContractValues(
                 ContractDirection.INCOME,
                 "Mensalidade",
