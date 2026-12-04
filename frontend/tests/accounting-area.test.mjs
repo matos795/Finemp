@@ -147,7 +147,7 @@ test("no screen is marked available without an official contract", () => {
   // usam contrato em parte; o restante continua "Em breve".
   assert.deepEqual(
     accountingScreens.filter((screen) => screen.status === "partial").map((screen) => screen.id),
-    ["checklist", "cfpre", "diag", "depara"],
+    ["checklist", "cfpre", "diag", "depara", "sucesso"],
   )
 })
 
