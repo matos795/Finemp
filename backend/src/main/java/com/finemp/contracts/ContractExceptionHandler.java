@@ -42,6 +42,7 @@ public class ContractExceptionHandler {
                 switch (exception.reason()) {
                     case REFERENCED_PARTNER_CHANGE -> "CONTRACT_REFERENCED_PARTNER_CHANGE";
                     case AMOUNT_LOCKED_BY_ADJUSTMENTS -> "CONTRACT_AMOUNT_LOCKED_BY_ADJUSTMENTS";
+                    case CONTRACT_HAS_HISTORY -> "CONTRACT_HAS_HISTORY";
                     case STALE_VERSION -> "CONTRACT_STALE_VERSION";
                 });
         return detail;
