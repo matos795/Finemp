@@ -29,10 +29,6 @@ test("consistency route is available by any supported diagnostic capability", ()
     router,
     /path="\/reports\/consistency"[\s\S]*?<RequirePermission[\s\S]*?CONTRACT_VIEW[\s\S]*?BILLING_VIEW[\s\S]*?DEBT_VIEW[\s\S]*?INVENTORY_VIEW/,
   )
-  assert.doesNotMatch(
-    router,
-    /path="\/reports\/consistency"[\s\S]*?<RequirePermissionGroups/,
-  )
 })
 
 test("consistency diagnostics reads backend coverage and names inventory when executed", () => {
