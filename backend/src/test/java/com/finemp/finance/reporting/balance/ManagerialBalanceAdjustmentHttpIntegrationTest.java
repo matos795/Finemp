@@ -250,7 +250,7 @@ class ManagerialBalanceAdjustmentHttpIntegrationTest {
                 group,
                 amount,
                 validFrom,
-                validUntil == null ? "null" : """ + validUntil + """,
+                validUntil == null ? "null" : "\\\"" + validUntil + "\\\"",
                 expectedVersion == null ? "null" : expectedVersion);
     }
 
