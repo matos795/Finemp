@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Modal } from "../../../components/finemp/modal"
 import { ApiError } from "../../../lib/api/api-client"
 import { useAccountingContext } from "../accounting-context"
 import {
@@ -365,74 +364,98 @@ export function ClosingChecklistScreen(props: ClosingChecklistScreenProps) {
             </div>
 
             {formOpen ? (
-                <Modal onClose={busy ? undefined : () => setFormOpen(false)} labelledBy="closingChecklistDialogTitle">
-                    <h2 id="closingChecklistDialogTitle">{editing ? "Editar item" : "Novo item do checklist"}</h2>
+                <div
+                    className="modal"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="closingChecklistDialogTitle"
+                    onClick={(event) => {
+                        if (!busy && event.target === event.currentTarget) setFormOpen(false)
+                    }}
+                >
+                    <div className="dlg">
+                        <h2 id="closingChecklistDialogTitle">{editing ? "Editar item" : "Novo item do checklist"}</h2>
 
-                    <div className="fg">
-                        <div className="fl full">
-                            <label htmlFor="closingChecklistTitle">Item</label>
-                            <input
-                                id="closingChecklistTitle"
-                                maxLength={240}
-                                value={form.title}
-                                onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
-                            />
-                        </div>
-
-                        {editing ? (
-                            <div className="fl">
-                                <label htmlFor="closingChecklistStatus">Situação</label>
-                                <select
-                                    id="closingChecklistStatus"
-                                    value={form.status}
+                        <div className="filtgrid" style={{ marginBottom: 18 }}>
+                            <div className="f">
+                                <label htmlFor="closingChecklistTitle">Item</label>
+                                <input
+                                    id="closingChecklistTitle"
+                                    maxLength={240}
+                                    value={form.title}
                                     onChange={(event) =>
-                                        setForm((current) => ({
-                                            ...current,
-                                            status: event.target.value as ClosingChecklistStatus,
-                                        }))
+                                        setForm((current) => ({ ...current, title: event.target.value }))
                                     }
-                                >
-                                    <option value="PENDING">Pendente</option>
-                                    <option value="DONE">Concluído</option>
-                                    <option value="NOT_APPLICABLE">Não se aplica</option>
-                                </select>
+                                />
                             </div>
-                        ) : null}
 
-                        <div className="fl">
-                            <label htmlFor="closingChecklistResponsible">Responsável</label>
-                            <input
-                                id="closingChecklistResponsible"
-                                maxLength={160}
-                                value={form.responsible}
-                                onChange={(event) =>
-                                    setForm((current) => ({ ...current, responsible: event.target.value }))
-                                }
-                            />
+                            {editing ? (
+                                <div className="f">
+                                    <label htmlFor="closingChecklistStatus">Situação</label>
+                                    <select
+                                        id="closingChecklistStatus"
+                                        value={form.status}
+                                        onChange={(event) =>
+                                            setForm((current) => ({
+                                                ...current,
+                                                status: event.target.value as ClosingChecklistStatus,
+                                            }))
+                                        }
+                                    >
+                                        <option value="PENDING">Pendente</option>
+                                        <option value="DONE">Concluído</option>
+                                        <option value="NOT_APPLICABLE">Não se aplica</option>
+                                    </select>
+                                </div>
+                            ) : null}
+
+                            <div className="f">
+                                <label htmlFor="closingChecklistResponsible">Responsável</label>
+                                <input
+                                    id="closingChecklistResponsible"
+                                    maxLength={160}
+                                    value={form.responsible}
+                                    onChange={(event) =>
+                                        setForm((current) => ({ ...current, responsible: event.target.value }))
+                                    }
+                                />
+                            </div>
+
+                            <div className="f fe">
+                                <label htmlFor="closingChecklistNotes">Observação</label>
+                                <textarea
+                                    id="closingChecklistNotes"
+                                    maxLength={5000}
+                                    value={form.notes}
+                                    onChange={(event) =>
+                                        setForm((current) => ({ ...current, notes: event.target.value }))
+                                    }
+                                />
+                            </div>
                         </div>
 
-                        <div className="fl full">
-                            <label htmlFor="closingChecklistNotes">Observação</label>
-                            <textarea
-                                id="closingChecklistNotes"
-                                maxLength={5000}
-                                value={form.notes}
-                                onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))}
-                            />
+                        {mutationError ? <div className="alert e">{mutationError}</div> : null}
+
+                        <div className="actions">
+                            <button
+                                type="button"
+                                className="btn"
+                                disabled={busy}
+                                onClick={() => setFormOpen(false)}
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                className="btn primary"
+                                disabled={busy || !form.title.trim()}
+                                onClick={() => void save()}
+                            >
+                                {busy ? "Salvando…" : "Salvar"}
+                            </button>
                         </div>
                     </div>
-
-                    {mutationError ? <div className="alert e">{mutationError}</div> : null}
-
-                    <div className="mact">
-                        <button type="button" className="btn sec" disabled={busy} onClick={() => setFormOpen(false)}>
-                            Cancelar
-                        </button>
-                        <button type="button" className="btn" disabled={busy || !form.title.trim()} onClick={() => void save()}>
-                            {busy ? "Salvando…" : "Salvar"}
-                        </button>
-                    </div>
-                </Modal>
+                </div>
             ) : null}
         </section>
     )
