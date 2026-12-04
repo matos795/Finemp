@@ -272,6 +272,37 @@ class InventoryAdjustmentSecurityHttpIntegrationTest {
                 .andExpect(jsonPath("$.items.length()").value(1));
     }
 
+    @Test
+    void valuesBeyondColumnPrecisionAreValidationErrorsAndPersistNothing() throws Exception {
+        var actor = actor("inventory-adjustment-overflow@example.invalid");
+        var company = company("Synthetic Overflow Adjustment Company", "55555555000205");
+        grant(actor, company, CompanyPermission.INVENTORY_MANAGE);
+        UUID productId = createProduct(actor, company, "OVERFLOW-1");
+
+        String[] invalid = {
+                // quantity_delta NUMERIC(19,3): at most 16 integer digits.
+                inboundJson(productId, "2026-06-01", "12345678901234567.000", "1.0000", null),
+                outboundJson(productId, "2026-06-01", "12345678901234567890.000", null),
+                countJson(productId, "2026-06-01", "12345678901234567.000", null),
+                // unit_cost NUMERIC(19,4): at most 15 integer digits.
+                inboundJson(productId, "2026-06-01", "1.000", "1234567890123456.0000", null),
+        };
+        for (String json : invalid) {
+            mvc.perform(post("/api/companies/{companyId}/inventory/adjustments", company.getId())
+                            .with(user(new UserAccountPrincipal(actor))).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(jdbc.queryForObject(
+                "select count(*) from inventory_adjustments where product_id = ?", Integer.class, productId))
+                .isZero();
+
+        // Exactly at the column limits is still accepted.
+        createAdjustment(actor, company, inboundJson(
+                productId, "2026-06-01", "9999999999999999.999", "999999999999999.9999", null));
+    }
+
     @AfterEach
     void cleanupSyntheticInventoryFixtures() {
         jdbc.update("""
