@@ -115,3 +115,12 @@ test("first slice does not require competence or automatic checklist linkage", (
   assert.doesNotMatch(api, /closing-checklist/)
   assert.match(page, /não cria notificações nem vínculo automático com o checklist/)
 })
+
+
+test("stale action edit reloads current data before another save", () => {
+  const page = read("features/accounting-area/pages/client-success-actions-screen.tsx")
+  assert.match(page, /error instanceof ApiError && error\.status === 409 && editing/)
+  assert.match(page, /const refreshed = await query\.refetch\(\)/)
+  assert.match(page, /setEditing\(current\)/)
+  assert.match(page, /dados atuais foram recarregados; revise e salve novamente/)
+})
