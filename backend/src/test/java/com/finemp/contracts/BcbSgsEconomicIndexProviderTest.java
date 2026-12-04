@@ -115,6 +115,24 @@ class BcbSgsEconomicIndexProviderTest {
     }
 
     @Test
+    void httpClientTimeoutWinningTheRaceIsStillReportedAsTimeout() {
+        // #796: o HttpClient usa o mesmo limite do future e pode vencer a corrida.
+        var failure = new java.util.concurrent.ExecutionException(
+                new java.net.http.HttpTimeoutException("request timed out"));
+        assertThat(BcbSgsEconomicIndexProvider.executionFailure(failure))
+                .hasMessageContaining("tempo");
+
+        var connect = new java.util.concurrent.ExecutionException(
+                new java.io.IOException(new java.net.http.HttpConnectTimeoutException("connect")));
+        assertThat(BcbSgsEconomicIndexProvider.executionFailure(connect))
+                .hasMessageContaining("tempo");
+
+        var other = new java.util.concurrent.ExecutionException(new java.io.IOException("reset"));
+        assertThat(BcbSgsEconomicIndexProvider.executionFailure(other))
+                .hasMessage("Falha de comunicação com BCB/SGS.");
+    }
+
+    @Test
     void timesOutWithoutRetryingForever() throws Exception {
         var hits = new java.util.concurrent.atomic.AtomicInteger();
         startServer(exchange -> {
