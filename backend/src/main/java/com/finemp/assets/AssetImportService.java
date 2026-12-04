@@ -95,7 +95,7 @@ public class AssetImportService {
                 normalizedTag = normalizeTag(row.assetTag());
                 try {
                     assetService.validateCreateRequest(companyId, row.toRequest());
-                } catch (RuntimeException exception) {
+                } catch (IllegalArgumentException exception) {
                     status = AssetImportStatus.INVALID_ROW;
                 }
             }
