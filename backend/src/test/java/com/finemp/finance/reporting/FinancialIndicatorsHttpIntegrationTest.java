@@ -1,6 +1,6 @@
 package com.finemp.finance.reporting;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = {
@@ -80,7 +81,8 @@ class FinancialIndicatorsHttpIntegrationTest {
         mvc.perform(get(route(owner))
                         .param("year", "2026")
                         .param("throughMonth", "7")
-                        .with(user(new UserAccountPrincipal(reader))))
+                        .with(authentication(new UsernamePasswordAuthenticationToken(
+                                new UserAccountPrincipal(reader), null, List.of()))))
                 .andExpect(status().isOk())
                 .andExpect(header().string(
                         "Cache-Control",
@@ -93,13 +95,15 @@ class FinancialIndicatorsHttpIntegrationTest {
         mvc.perform(get(route(owner))
                         .param("year", "2026")
                         .param("throughMonth", "7")
-                        .with(user(new UserAccountPrincipal(balanceOnly))))
+                        .with(authentication(new UsernamePasswordAuthenticationToken(
+                                new UserAccountPrincipal(balanceOnly), null, List.of()))))
                 .andExpect(status().isForbidden());
 
         mvc.perform(get(route(foreignCompany))
                         .param("year", "2026")
                         .param("throughMonth", "7")
-                        .with(user(new UserAccountPrincipal(reader))))
+                        .with(authentication(new UsernamePasswordAuthenticationToken(
+                                new UserAccountPrincipal(reader), null, List.of()))))
                 .andExpect(status().isForbidden());
     }
 
@@ -108,7 +112,8 @@ class FinancialIndicatorsHttpIntegrationTest {
         mvc.perform(get(route(owner))
                         .param("year", "2026")
                         .param("throughMonth", "13")
-                        .with(user(new UserAccountPrincipal(reader))))
+                        .with(authentication(new UsernamePasswordAuthenticationToken(
+                                new UserAccountPrincipal(reader), null, List.of()))))
                 .andExpect(status().isBadRequest());
     }
 
