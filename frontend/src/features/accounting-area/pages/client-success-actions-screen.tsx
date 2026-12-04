@@ -5,6 +5,7 @@ import { useAccountingContext } from "../accounting-context"
 import {
     createClientSuccessAction,
     deleteClientSuccessAction,
+    getClientSuccessResponsibleSummary,
     listClientSuccessActions,
     updateClientSuccessAction,
     type ClientSuccessAction,
@@ -94,6 +95,18 @@ export function ClientSuccessActionsScreen(props: Props) {
                 page,
                 size: 50,
             }),
+        enabled: Boolean(companyId && canRead),
+        retry: false,
+    })
+
+    const summaryQuery = useQuery({
+        queryKey: accountingQueryKey(
+            userId,
+            "client-success-actions",
+            companyId,
+            "summary",
+        ),
+        queryFn: () => getClientSuccessResponsibleSummary(companyId!),
         enabled: Boolean(companyId && canRead),
         retry: false,
     })
@@ -268,7 +281,8 @@ export function ClientSuccessActionsScreen(props: Props) {
                         <h3 style={{ margin: 0 }}>Acompanhamento das Ações</h3>
                         <p className="sub" style={{ marginBottom: 0 }}>
                             Registre pendências e ações da empresa com responsável, prazo e situação. A primeira
-                            fatia não cria notificações nem vínculo automático com o checklist.
+                            fatia não cria notificações nem vínculo automático com o checklist. As ações são
+                            cadastradas diretamente; o vínculo formal com a Ata de Decisões ainda não está disponível.
                         </p>
                     </div>
                     <div className="rr">
@@ -321,11 +335,54 @@ export function ClientSuccessActionsScreen(props: Props) {
                         </button>
                     </div>
                 </div>
-                <p className="sub">
-                    O resumo consolidado “Por responsável” continua parcial nesta primeira fatia; o filtro consulta
-                    o backend e não resume somente a página atual.
-                </p>
                 {mutationError ? <div className="alert e">{mutationError}</div> : null}
+            </div>
+
+            <div className="panel">
+                <h3>Por responsável</h3>
+                <p className="sub">
+                    Contagens consolidadas no backend sobre todas as ações da empresa, sem depender da página atual.
+                </p>
+                {summaryQuery.isPending ? <div className="empty">Carregando resumo…</div> : null}
+                {summaryQuery.isError ? (
+                    <div className="alert e">
+                        Não foi possível carregar o resumo por responsável.
+                        <button type="button" className="btn sm" onClick={() => void summaryQuery.refetch()}>
+                            Tentar novamente
+                        </button>
+                    </div>
+                ) : null}
+                {!summaryQuery.isPending && !summaryQuery.isError && (summaryQuery.data?.length ?? 0) === 0 ? (
+                    <div className="empty">Nenhuma ação para resumir.</div>
+                ) : null}
+                {!summaryQuery.isError && summaryQuery.data && summaryQuery.data.length > 0 ? (
+                    <div className="tbl-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Responsável</th>
+                                    <th>Abertas</th>
+                                    <th>Em andamento</th>
+                                    <th>Concluídas</th>
+                                    <th>Canceladas</th>
+                                    <th>Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {summaryQuery.data.map((row) => (
+                                    <tr key={row.responsible}>
+                                        <td><b>{row.responsible}</b></td>
+                                        <td>{row.open}</td>
+                                        <td>{row.inProgress}</td>
+                                        <td>{row.done}</td>
+                                        <td>{row.canceled}</td>
+                                        <td><b>{row.total}</b></td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : null}
             </div>
 
             <div className="panel">

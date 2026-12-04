@@ -13,7 +13,7 @@ function read(path) {
   return readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8")
 }
 
-test("client success action tracking replaces the placeholder as partial", () => {
+test("client success action tracking remains partial until Ata linkage", () => {
   const screen = findAccountingScreenById("sucesso")
   assert.ok(screen)
   assert.equal(screen.status, "partial")
@@ -39,7 +39,7 @@ test("client success uses dedicated permissions and the accounting native dialog
   assert.match(page, /className="dlg"/)
   assert.match(page, /className="filtgrid"/)
   assert.doesNotMatch(page, /<Modal|className="fg"|className="fl/)
-  assert.match(page, /resumo consolidado “Por responsável” continua parcial/)
+  assert.match(page, /Contagens consolidadas no backend sobre todas as ações da empresa/)
 })
 
 test("client success API filters server-side and carries optimistic version", async () => {
@@ -114,6 +114,7 @@ test("first slice does not require competence or automatic checklist linkage", (
   assert.doesNotMatch(api, /competence/)
   assert.doesNotMatch(api, /closing-checklist/)
   assert.match(page, /não cria notificações nem vínculo automático com o checklist/)
+  assert.match(page, /vínculo formal com a Ata de Decisões ainda não está disponível/)
 })
 
 
@@ -132,4 +133,16 @@ test("filtered mutations clamp an empty last page", () => {
   assert.match(page, /async function refetchAndClamp\(\)/)
   assert.match(page, /page >= nextTotalPages/)
   assert.match(page, /await refetchAndClamp\(\)/)
+})
+
+
+test("responsible summary comes from its own backend query, not the current page", () => {
+  const page = read("features/accounting-area/pages/client-success-actions-screen.tsx")
+  const api = read("features/accounting-area/api/client-success-api.ts")
+
+  assert.match(api, /client-success\/actions\/summary/)
+  assert.match(page, /getClientSuccessResponsibleSummary/)
+  assert.match(page, /"client-success-actions",[\s\S]*companyId,[\s\S]*"summary"/)
+  assert.match(page, /summaryQuery\.data\.map/)
+  assert.doesNotMatch(page, /result\.items\.reduce/)
 })

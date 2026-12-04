@@ -11,6 +11,8 @@ import com.finemp.access.*;
 import com.finemp.company.Company;
 import com.finemp.company.CompanyRepository;
 import com.finemp.security.UserAccountPrincipal;
+import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -169,6 +171,49 @@ class ClientSuccessActionHttpIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalItems").value(1))
                 .andExpect(jsonPath("$.items[0].responsible").value("Joana Teste"));
+    }
+
+    @Test
+    void summaryAggregatesAllCompanyActionsByResponsibleAndStatus() throws Exception {
+        var viewer = account("summary");
+        var companyA = company("Synthetic Success Summary A", "60606060000633");
+        var companyB = company("Synthetic Success Summary B", "60606060000714");
+        grant(viewer, companyA, CompanyPermission.CLIENT_SUCCESS_VIEW);
+        var now = Instant.parse("2026-12-04T12:00:00Z");
+
+        var open = new ClientSuccessAction(
+                companyA, "Aberta", null, "Equipe Fiscal ", null, null, null, now);
+        var inProgress = new ClientSuccessAction(
+                companyA, "Em andamento", null, "Equipe Fiscal", null, null, null, now);
+        inProgress.replace(
+                "Em andamento", null, "Equipe Fiscal", ClientSuccessActionStatus.IN_PROGRESS,
+                null, null, null, now);
+        var done = new ClientSuccessAction(
+                companyA, "Concluída", null, "Joana", null, null, null, now);
+        done.replace(
+                "Concluída", null, "Joana", ClientSuccessActionStatus.DONE,
+                null, null, null, now);
+        var foreign = new ClientSuccessAction(
+                companyB, "Outra empresa", null, "Equipe Fiscal", null, null, null, now);
+
+        actions.saveAllAndFlush(List.of(open, inProgress, done, foreign));
+
+        mvc.perform(get("/api/companies/{companyId}/client-success/actions/summary", companyA.getId())
+                        .with(user(new UserAccountPrincipal(viewer))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].responsible").value("Equipe Fiscal"))
+                .andExpect(jsonPath("$[0].open").value(1))
+                .andExpect(jsonPath("$[0].inProgress").value(1))
+                .andExpect(jsonPath("$[0].done").value(0))
+                .andExpect(jsonPath("$[0].canceled").value(0))
+                .andExpect(jsonPath("$[0].total").value(2))
+                .andExpect(jsonPath("$[1].responsible").value("Joana"))
+                .andExpect(jsonPath("$[1].done").value(1))
+                .andExpect(jsonPath("$[1].total").value(1));
+
+        mvc.perform(get("/api/companies/{companyId}/client-success/actions/summary", companyB.getId())
+                        .with(user(new UserAccountPrincipal(viewer))))
+                .andExpect(status().isForbidden());
     }
 
     @Test

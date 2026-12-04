@@ -29,6 +29,13 @@ public class ClientSuccessActionController {
         return service.list(actor.getUserAccountId(), companyId, status, responsible, page, size);
     }
 
+    @GetMapping("/summary")
+    public java.util.List<ClientSuccessResponsibleSummary> summary(
+            @AuthenticationPrincipal UserAccountPrincipal actor,
+            @PathVariable UUID companyId) {
+        return service.summary(actor.getUserAccountId(), companyId);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ClientSuccessActionResponse create(

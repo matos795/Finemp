@@ -26,6 +26,27 @@ public interface ClientSuccessActionRepository
             @Param("responsible") String responsible,
             Pageable pageable);
 
+    @Query("""
+            select new com.finemp.success.ClientSuccessResponsibleSummary(
+                action.responsible,
+                sum(case when action.status = :openStatus then 1 else 0 end),
+                sum(case when action.status = :inProgressStatus then 1 else 0 end),
+                sum(case when action.status = :doneStatus then 1 else 0 end),
+                sum(case when action.status = :canceledStatus then 1 else 0 end),
+                count(action)
+            )
+            from ClientSuccessAction action
+            where action.company.id = :companyId
+            group by action.responsible
+            order by lower(action.responsible)
+            """)
+    java.util.List<ClientSuccessResponsibleSummary> summarizeByResponsible(
+            @Param("companyId") UUID companyId,
+            @Param("openStatus") ClientSuccessActionStatus openStatus,
+            @Param("inProgressStatus") ClientSuccessActionStatus inProgressStatus,
+            @Param("doneStatus") ClientSuccessActionStatus doneStatus,
+            @Param("canceledStatus") ClientSuccessActionStatus canceledStatus);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select action
