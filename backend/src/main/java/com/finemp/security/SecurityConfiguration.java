@@ -328,7 +328,9 @@ public class SecurityConfiguration {
                                                 .requestMatchers(
                                                                 "/api/companies/{companyId}/client-success/actions",
                                                                 "/api/companies/{companyId}/client-success/actions/summary",
-                                                                "/api/companies/{companyId}/client-success/actions/{actionId}")
+                                                                "/api/companies/{companyId}/client-success/actions/{actionId}",
+                                                                "/api/companies/{companyId}/client-success/decisions",
+                                                                "/api/companies/{companyId}/client-success/decisions/{decisionId}")
                                                 .authenticated()
 
                                                 .requestMatchers(
