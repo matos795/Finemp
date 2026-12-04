@@ -11,5 +11,6 @@ public record InventoryProductRequest(
         @NotBlank String minimumQuantity,
         @Size(max = 10) String ncm,
         @Size(max = 14) String ean,
-        Long expectedVersion) {
+        Long expectedVersion,
+        InventoryInitialStockRequest initialStock) {
 }
