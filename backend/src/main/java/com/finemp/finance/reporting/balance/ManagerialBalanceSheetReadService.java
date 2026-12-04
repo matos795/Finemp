@@ -5,6 +5,7 @@ import com.finemp.access.CompanyPermission;
 import com.finemp.access.CompanyPermissionAuthorizationService;
 import com.finemp.administration.OrganizationAccessDeniedException;
 import com.finemp.assets.AssetHistoricalPositionReadService;
+import com.finemp.debt.DebtHistoricalPositionReadService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -25,14 +26,17 @@ public class ManagerialBalanceSheetReadService {
     private final CompanyPermissionAuthorizationService permissions;
     private final NamedParameterJdbcTemplate jdbc;
     private final AssetHistoricalPositionReadService assetPosition;
+    private final DebtHistoricalPositionReadService debtPosition;
 
     public ManagerialBalanceSheetReadService(
             CompanyPermissionAuthorizationService permissions,
             NamedParameterJdbcTemplate jdbc,
-            AssetHistoricalPositionReadService assetPosition) {
+            AssetHistoricalPositionReadService assetPosition,
+            DebtHistoricalPositionReadService debtPosition) {
         this.permissions = permissions;
         this.jdbc = jdbc;
         this.assetPosition = assetPosition;
+        this.debtPosition = debtPosition;
     }
 
     public Report report(UUID actor, UUID companyId, LocalDate asOf) {
@@ -136,6 +140,7 @@ public class ManagerialBalanceSheetReadService {
         }
 
         var assetPositionAtDate = assetPosition.read(companyId, asOf);
+        var debtPositionAtDate = debtPosition.read(companyId, asOf);
 
         var manualItems = jdbc.query(
                 """
@@ -165,8 +170,10 @@ public class ManagerialBalanceSheetReadService {
         BigDecimal totalAssets = currentAssets.add(nonCurrentAssets);
 
         BigDecimal currentLiabilities = position.payables()
+                .add(debtPositionAtDate.currentPrincipal())
                 .add(position.otherCurrentLiabilities());
-        BigDecimal nonCurrentLiabilities = position.otherNonCurrentLiabilities();
+        BigDecimal nonCurrentLiabilities = debtPositionAtDate.nonCurrentPrincipal()
+                .add(position.otherNonCurrentLiabilities());
         BigDecimal totalLiabilities = currentLiabilities.add(nonCurrentLiabilities);
         BigDecimal equity = totalAssets.subtract(totalLiabilities);
 
@@ -178,11 +185,9 @@ public class ManagerialBalanceSheetReadService {
                         Source.RECEIVABLES,
                         Source.PAYABLES,
                         Source.MANUAL_ADJUSTMENTS,
-                        Source.ASSETS),
+                        Source.ASSETS,
+                        Source.DEBTS),
                 List.of(
-                        new MissingSource(
-                                Source.DEBTS,
-                                "Dívidas ainda aguardam situação financeira real por parcela."),
                         new MissingSource(
                                 Source.INVENTORY,
                                 "Estoque possui Kardex parcial e ainda não compõe este Balanço.")),
@@ -198,8 +203,12 @@ public class ManagerialBalanceSheetReadService {
                 money(totalAssets),
                 money(position.payables()),
                 position.payableCount(),
+                money(debtPositionAtDate.currentPrincipal()),
+                debtPositionAtDate.currentInstallments(),
                 money(position.otherCurrentLiabilities()),
                 money(currentLiabilities),
+                money(debtPositionAtDate.nonCurrentPrincipal()),
+                debtPositionAtDate.nonCurrentInstallments(),
                 money(nonCurrentLiabilities),
                 money(totalLiabilities),
                 money(equity),
@@ -282,8 +291,12 @@ public class ManagerialBalanceSheetReadService {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal totalAssets,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal payables,
             long payableCount,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal debtCurrentLiabilities,
+            long debtCurrentInstallments,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal otherCurrentLiabilities,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal currentLiabilities,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal debtNonCurrentLiabilities,
+            long debtNonCurrentInstallments,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal nonCurrentLiabilities,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal totalLiabilities,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal equity,
