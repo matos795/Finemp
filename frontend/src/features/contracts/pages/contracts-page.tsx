@@ -11,7 +11,9 @@ import { ApiError } from "../../../lib/api/api-client"
 import { useCompanyAccess } from "../../companies/company-access-context"
 import {
     applyContractAdjustment,
+    closeContract,
     createContract,
+    deleteContract,
     listContractAdjustments,
     listContractPartnerOptions,
     listContracts,
@@ -55,6 +57,13 @@ function validMoney(value: string) {
     return parseMoneyInput(value) !== null
 }
 
+function todayLocalIso() {
+    const now = new Date()
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
+    return local.toISOString().slice(0, 10)
+}
+
+
 export function ContractsPage() {
     const { selectedCompany } = useCompanyAccess()
     return <ContractsCompanyPage key={selectedCompany?.id ?? "no-company"} />
@@ -97,8 +106,47 @@ function ContractsCompanyPage() {
         }
     }, [contracts.data?.totalPages, page, setPage])
 
+    const closeMutation = useMutation({
+        mutationFn: (contract: Contract) =>
+            closeContract(companyId!, contract, todayLocalIso()),
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: ["contracts", companyId] })
+            showToast("Contrato encerrado. O histórico foi preservado.")
+        },
+        onError: async (error) => {
+            if (error instanceof ApiError && error.status === 409) {
+                await queryClient.invalidateQueries({ queryKey: ["contracts", companyId] })
+                showToast("O contrato mudou. Atualize os dados e tente novamente.")
+                return
+            }
+            showToast("Não foi possível encerrar o contrato.")
+        },
+    })
+
+    const deleteMutation = useMutation({
+        mutationFn: (contract: Contract) => deleteContract(companyId!, contract),
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: ["contracts", companyId] })
+            showToast("Contrato excluído.")
+        },
+        onError: async (error) => {
+            if (error instanceof ApiError && error.code === "CONTRACT_HAS_HISTORY") {
+                await queryClient.invalidateQueries({ queryKey: ["contracts", companyId] })
+                showToast("Este contrato possui histórico. Use Encerrar para preservá-lo.")
+                return
+            }
+            if (error instanceof ApiError && error.status === 409) {
+                await queryClient.invalidateQueries({ queryKey: ["contracts", companyId] })
+                showToast("O contrato mudou. Atualize os dados e tente novamente.")
+                return
+            }
+            showToast("Não foi possível excluir o contrato.")
+        },
+    })
+
     const data = contracts.data
     const items = data?.items ?? []
+    const commandBusy = closeMutation.isPending || deleteMutation.isPending
 
     return (
         <>
@@ -217,6 +265,32 @@ function ContractsCompanyPage() {
                                                     onClick={() => setAdjusting(contract)}
                                                 >
                                                     Reajustar
+                                                </button>{" "}
+                                                {contract.active ? (
+                                                    <button
+                                                        type="button"
+                                                        className="btn sec sm"
+                                                        disabled={commandBusy}
+                                                        onClick={() => {
+                                                            if (window.confirm("Encerrar este contrato hoje? O histórico será preservado.")) {
+                                                                closeMutation.mutate(contract)
+                                                            }
+                                                        }}
+                                                    >
+                                                        Encerrar
+                                                    </button>
+                                                ) : null}{" "}
+                                                <button
+                                                    type="button"
+                                                    className="btn danger sm"
+                                                    disabled={commandBusy}
+                                                    onClick={() => {
+                                                        if (window.confirm("Excluir este contrato? A exclusão só é permitida quando não existe histórico vinculado.")) {
+                                                            deleteMutation.mutate(contract)
+                                                        }
+                                                    }}
+                                                >
+                                                    Excluir
                                                 </button>
                                             </td>
                                         ) : null}
