@@ -56,6 +56,37 @@ class InventoryHistoricalPositionReadServiceIntegrationTest {
     }
 
     @Test
+    void reportsNegativeProductsUsingTheSameHistoricalValuation() {
+        var owner = companies.saveAndFlush(
+                new Company("Synthetic Inventory Negative", "50505050000150"));
+        var other = companies.saveAndFlush(
+                new Company("Synthetic Inventory Negative Foreign", "51515151000151"));
+
+        UUID negative = product(owner, "Negativo");
+        adjustment(owner, negative, "2026-01-01", "INBOUND", "1.000", "10.0000");
+        adjustment(owner, negative, "2026-01-02", "OUTBOUND", "-2.000", null);
+
+        UUID zero = product(owner, "Zero");
+        adjustment(owner, zero, "2026-01-01", "INBOUND", "1.000", "10.0000");
+        adjustment(owner, zero, "2026-01-02", "OUTBOUND", "-1.000", null);
+
+        UUID futureNegative = product(owner, "Negativo futuro");
+        adjustment(owner, futureNegative, "2026-03-01", "OUTBOUND", "-1.000", null);
+
+        UUID foreign = product(other, "Estrangeiro negativo");
+        adjustment(other, foreign, "2026-01-01", "OUTBOUND", "-9.000", null);
+
+        var result = positions.negativeProducts(
+                owner.getId(),
+                java.time.LocalDate.of(2026, 2, 28),
+                50);
+
+        assertThat(result.count()).isEqualTo(1);
+        assertThat(result.productIds()).containsExactly(negative);
+        assertThat(result.coverage()).containsExactly("MANUAL_ADJUSTMENTS");
+    }
+
+    @Test
     void closesWeightedValuationToCentsOnlyAtReportingBoundary() {
         var owner = companies.saveAndFlush(
                 new Company("Synthetic Inventory Rounding", "49494949000149"));
