@@ -237,6 +237,10 @@ test("partner import UI is manage-only, previews before apply and refreshes the 
   )
 
   assert.match(page, /canManage[\s\S]*?Importar CSV/)
+  assert.match(dialog, /<Modal/)
+  assert.match(dialog, /labelledBy="business-partner-import-title"/)
+  assert.match(dialog, /className="mact"/)
+  assert.doesNotMatch(dialog, /className="box"|className="modalhead"|className="modalfoot"/)
   assert.match(dialog, /previewBusinessPartnerImport/)
   assert.match(dialog, /previewGeneration === selectedGeneration/)
   assert.match(dialog, /result\.generation !== generationRef\.current/)
