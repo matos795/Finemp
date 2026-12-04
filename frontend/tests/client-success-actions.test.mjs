@@ -13,10 +13,10 @@ function read(path) {
   return readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8")
 }
 
-test("client success action tracking replaces the placeholder as partial", () => {
+test("client success action tracking is fully available", () => {
   const screen = findAccountingScreenById("sucesso")
   assert.ok(screen)
-  assert.equal(screen.status, "partial")
+  assert.equal(screen.status, "available")
 
   const layout = read("features/accounting-area/components/accounting-area-layout.tsx")
   assert.match(layout, /current\.screen\.id === "sucesso"/)
@@ -39,7 +39,7 @@ test("client success uses dedicated permissions and the accounting native dialog
   assert.match(page, /className="dlg"/)
   assert.match(page, /className="filtgrid"/)
   assert.doesNotMatch(page, /<Modal|className="fg"|className="fl/)
-  assert.match(page, /resumo consolidado “Por responsável” continua parcial/)
+  assert.match(page, /Contagens consolidadas no backend sobre todas as ações da empresa/)
 })
 
 test("client success API filters server-side and carries optimistic version", async () => {
@@ -132,4 +132,16 @@ test("filtered mutations clamp an empty last page", () => {
   assert.match(page, /async function refetchAndClamp\(\)/)
   assert.match(page, /page >= nextTotalPages/)
   assert.match(page, /await refetchAndClamp\(\)/)
+})
+
+
+test("responsible summary comes from its own backend query, not the current page", () => {
+  const page = read("features/accounting-area/pages/client-success-actions-screen.tsx")
+  const api = read("features/accounting-area/api/client-success-api.ts")
+
+  assert.match(api, /client-success\/actions\/summary/)
+  assert.match(page, /getClientSuccessResponsibleSummary/)
+  assert.match(page, /"client-success-actions",[\s\S]*companyId,[\s\S]*"summary"/)
+  assert.match(page, /summaryQuery\.data\.map/)
+  assert.doesNotMatch(page, /result\.items\.reduce/)
 })
