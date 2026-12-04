@@ -163,21 +163,30 @@ public class InventoryProductService {
             BigDecimal salePrice = decimal(request.salePrice(), 2);
             BigDecimal minimumQuantity = decimal(request.minimumQuantity(), 3);
 
+            String sku = text(request.sku());
+            String ncm = text(request.ncm());
+            String ean = text(request.ean());
+
             if (description.length() < 2
+                    || description.length() > 150
                     || unit.isEmpty()
+                    || unit.length() > 10
+                    || sku != null && sku.length() > 40
+                    || ncm != null && ncm.length() > 10
+                    || ean != null && ean.length() > 14
                     || salePrice.signum() < 0
                     || minimumQuantity.signum() < 0) {
                 throw invalid();
             }
 
             return new InventoryProductValues(
-                    text(request.sku()),
+                    sku,
                     description,
                     unit,
                     salePrice,
                     minimumQuantity,
-                    text(request.ncm()),
-                    text(request.ean()));
+                    ncm,
+                    ean);
         } catch (NumberFormatException | ArithmeticException exception) {
             throw invalid();
         }
