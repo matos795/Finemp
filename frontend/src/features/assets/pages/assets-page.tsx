@@ -405,7 +405,7 @@ function AssetsCompanyPage() {
 
             {maintenanceAsset && companyId ? (
                 <AssetMaintenanceDialog
-                    key={maintenanceAsset.id + "-" + maintenanceAsset.version}
+                    key={maintenanceAsset.id}
                     companyId={companyId}
                     asset={maintenanceAsset}
                     canManage={canManage}
