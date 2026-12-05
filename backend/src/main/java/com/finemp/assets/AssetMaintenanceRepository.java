@@ -17,4 +17,9 @@ public interface AssetMaintenanceRepository extends JpaRepository<AssetMaintenan
             UUID id,
             UUID companyId,
             UUID assetId);
+
+    boolean existsByCompanyIdAndAssetIdAndMaintenanceDateBefore(
+            UUID companyId,
+            UUID assetId,
+            java.time.LocalDate acquisitionDate);
 }
