@@ -18,6 +18,16 @@ public interface BillingOccurrenceRepository extends JpaRepository<BillingOccurr
     @EntityGraph(attributePaths = {"contract", "contract.businessPartner"})
     List<BillingOccurrence> findByCompanyIdAndCompetence(UUID companyId, LocalDate competence);
 
+    @EntityGraph(attributePaths = {"contract", "contract.businessPartner"})
+    @Query("""
+            select occurrence from BillingOccurrence occurrence
+             where occurrence.id=:occurrenceId
+               and occurrence.companyId=:companyId
+            """)
+    java.util.Optional<BillingOccurrence> findDetailedByIdAndCompanyId(
+            @Param("occurrenceId") UUID occurrenceId,
+            @Param("companyId") UUID companyId);
+
     interface GeneratedKey {
         UUID getContractId();
         LocalDate getCompetence();

@@ -256,6 +256,7 @@ public class SecurityConfiguration {
                                                                 "/api/companies/{companyId}/contracts",
                                                                 "/api/companies/{companyId}/contracts/partners",
                                                                 "/api/companies/{companyId}/contracts/billing-occurrences/generations",
+                                                                "/api/companies/{companyId}/contracts/billing-occurrences/{occurrenceId}/financial-entry",
                                                                 "/api/companies/{companyId}/contracts/{contractId}",
                                                                 "/api/companies/{companyId}/contracts/{contractId}/closure",
                                                                 "/api/companies/{companyId}/contracts/{contractId}/adjustments")
