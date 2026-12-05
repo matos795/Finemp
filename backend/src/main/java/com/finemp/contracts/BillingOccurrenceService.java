@@ -30,6 +30,7 @@ public class BillingOccurrenceService {
 
     private final ContractRepository contracts;
     private final BillingOccurrenceRepository occurrences;
+    private final BillingOccurrenceEntryLinkRepository entryLinks;
     private final CompanyRepository companies;
     private final CompanyPermissionAuthorizationService permissions;
     private final ContractAdjustmentRepository adjustments;
@@ -37,11 +38,13 @@ public class BillingOccurrenceService {
     public BillingOccurrenceService(
             ContractRepository contracts,
             BillingOccurrenceRepository occurrences,
+            BillingOccurrenceEntryLinkRepository entryLinks,
             CompanyRepository companies,
             CompanyPermissionAuthorizationService permissions,
             ContractAdjustmentRepository adjustments) {
         this.contracts = contracts;
         this.occurrences = occurrences;
+        this.entryLinks = entryLinks;
         this.companies = companies;
         this.permissions = permissions;
         this.adjustments = adjustments;
@@ -54,9 +57,21 @@ public class BillingOccurrenceService {
         if (competence == null || page < 0 || size < 1 || size > 100) throw invalid();
 
         LocalDate day = competence.atDay(1);
+        var generated = occurrences.findByCompanyIdAndCompetence(companyId, day);
+        var linkedOccurrences = new HashSet<UUID>();
+        if (!generated.isEmpty()) {
+            for (var link : entryLinks.findByOccurrences(
+                    companyId,
+                    generated.stream().map(BillingOccurrence::getId).toList())) {
+                linkedOccurrences.add(link.getOccurrence().getId());
+            }
+        }
+
         var lines = new ArrayList<Line>();
-        for (var occurrence : occurrences.findByCompanyIdAndCompetence(companyId, day)) {
-            lines.add(generatedLine(occurrence));
+        for (var occurrence : generated) {
+            lines.add(generatedLine(
+                    occurrence,
+                    linkedOccurrences.contains(occurrence.getId())));
         }
 
         var plan = pending(companyId, competence);
@@ -164,11 +179,12 @@ public class BillingOccurrenceService {
         return contractId + "|" + competence;
     }
 
-    private static Line generatedLine(BillingOccurrence occurrence) {
+    private static Line generatedLine(BillingOccurrence occurrence, boolean financialEntryLinked) {
         var contract = occurrence.getContract();
         return new Line(
                 contract.getId(),
                 occurrence.getId(),
+                financialEntryLinked,
                 contract.getBusinessPartner().getId(),
                 partnerName(contract),
                 occurrence.getDirection(),
@@ -197,6 +213,7 @@ public class BillingOccurrenceService {
         return new Line(
                 contract.getId(),
                 null,
+                false,
                 contract.getBusinessPartner().getId(),
                 partnerName(contract),
                 values.direction(),
@@ -244,6 +261,7 @@ public class BillingOccurrenceService {
     public record Line(
             UUID contractId,
             UUID occurrenceId,
+            boolean financialEntryLinked,
             UUID businessPartnerId,
             String businessPartnerName,
             ContractDirection direction,

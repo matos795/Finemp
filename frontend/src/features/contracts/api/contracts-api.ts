@@ -9,6 +9,7 @@ import type {
     ContractValues,
     BillingGeneration,
     BillingOccurrenceReport,
+    BillingOccurrenceFinancialEntryResult,
 } from "../types/contract.types.ts"
 
 export const CONTRACTS_PAGE_SIZE = 50
@@ -166,6 +167,31 @@ export function generateBillingOccurrences(
         {
             method: "POST",
             body: JSON.stringify({ targetCompetence }),
+        },
+    )
+}
+
+
+export function createBillingOccurrenceFinancialEntry(
+    companyId: string,
+    occurrenceId: string,
+    values: {
+        documentDate: string
+        entryDate: string
+        bankAccountId: string
+        categoryId: string
+        resultCenterId: string | null
+        paymentMethod: string | null
+        documentNumber: string | null
+        notes: string | null
+    },
+): Promise<BillingOccurrenceFinancialEntryResult> {
+    return apiRequest<BillingOccurrenceFinancialEntryResult>(
+        `${contractsPath(companyId)}/billing-occurrences/${encodeURIComponent(occurrenceId)}/financial-entry`,
+        {
+            method: "POST",
+            headers: { "Idempotency-Key": crypto.randomUUID() },
+            body: JSON.stringify(values),
         },
     )
 }

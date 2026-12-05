@@ -62,6 +62,7 @@ export type BillingOccurrenceStatus = "GENERATED" | "PENDING"
 export interface BillingOccurrenceLine {
     contractId: string
     occurrenceId: string | null
+    financialEntryLinked: boolean
     businessPartnerId: string
     businessPartnerName: string
     direction: ContractDirection
@@ -109,4 +110,10 @@ export interface ContractAdjustmentRequest {
     negativeConfirmed: boolean
     indexType: EconomicIndexType | null
     expectedVersion: number
+}
+
+
+export interface BillingOccurrenceFinancialEntryResult {
+    occurrenceId: string
+    financialEntryId: string
 }
