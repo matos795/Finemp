@@ -123,8 +123,8 @@ export function AssetMaintenanceDialog({
         },
         onError: async (caught) => {
             if (caught instanceof ApiError && caught.status === 409) {
-                await history.refetch()
-                setError("A manutenção ou o bem foi alterado. Confira os dados atuais e tente novamente.")
+                await Promise.all([history.refetch(), onChanged()])
+                setError("A manutenção ou o bem foi alterado. Os dados foram atualizados; confira e tente novamente.")
                 return
             }
             setError(
