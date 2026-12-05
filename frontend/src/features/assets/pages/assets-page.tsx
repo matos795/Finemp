@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
 import { AssetImportDialog } from "../components/asset-import-dialog"
+import { AssetMaintenanceDialog } from "../components/asset-maintenance-dialog"
 import { Modal } from "../../../components/finemp/modal"
 import { parseMoneyInput } from "../../../lib/formatters/money-input"
 import { Pager } from "../../../components/finemp/pager"
@@ -65,6 +66,7 @@ function AssetsCompanyPage() {
     const [searchText, setSearchText] = useState("")
     const [dialog, setDialog] = useState<DialogState>(null)
     const [importOpen, setImportOpen] = useState(false)
+    const [maintenanceAsset, setMaintenanceAsset] = useState<Asset | null>(null)
     const [disposing, setDisposing] = useState<Asset | null>(null)
     const [reversing, setReversing] = useState<Asset | null>(null)
     const [page, setPage] = useCompanyPage(companyId, JSON.stringify(filter))
@@ -337,6 +339,15 @@ function AssetsCompanyPage() {
                                                     {formatExactCurrency(asset.disposal.gainLoss.replace(/^-/, ""))}
                                                 </div>
                                             ) : null}
+                                            <div style={{ marginTop: 6 }}>
+                                                <button
+                                                    type="button"
+                                                    className="btn sec sm"
+                                                    onClick={() => setMaintenanceAsset(asset)}
+                                                >
+                                                    Manutenções
+                                                </button>
+                                            </div>
                                         </td>
                                         {canManage ? (
                                             <td>
@@ -390,6 +401,29 @@ function AssetsCompanyPage() {
                     />
                 </div>
             )}
+
+            {maintenanceAsset && companyId ? (
+                <AssetMaintenanceDialog
+                    key={maintenanceAsset.id + "-" + maintenanceAsset.version}
+                    companyId={companyId}
+                    asset={maintenanceAsset}
+                    canManage={canManage}
+                    onChanged={async () => {
+                        await refreshAssets()
+                        const refreshed = await queryClient.fetchQuery({
+                            queryKey: ["asset", companyId, maintenanceAsset.id],
+                            queryFn: () => listAssets(
+                                companyId,
+                                { search: maintenanceAsset.assetTag ?? maintenanceAsset.description, status: "", category: "" },
+                                0,
+                            ),
+                        })
+                        const current = refreshed.items.find((item) => item.id === maintenanceAsset.id)
+                        if (current) setMaintenanceAsset(current)
+                    }}
+                    onClose={() => setMaintenanceAsset(null)}
+                />
+            ) : null}
 
             {importOpen && companyId && canManage ? (
                 <AssetImportDialog
