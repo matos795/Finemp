@@ -65,7 +65,7 @@ public class AssetMaintenanceService {
             UUID assetId,
             AssetMaintenanceRequest request) {
         requireManage(actor, companyId);
-        Asset asset = ownedAsset(companyId, assetId);
+        Asset asset = lockedAsset(companyId, assetId);
         Values values = values(asset, request, false, null);
 
         if (Boolean.TRUE.equals(request.markAssetInMaintenance())) {
@@ -98,7 +98,7 @@ public class AssetMaintenanceService {
             UUID maintenanceId,
             AssetMaintenanceRequest request) {
         requireManage(actor, companyId);
-        Asset asset = ownedAsset(companyId, assetId);
+        Asset asset = lockedAsset(companyId, assetId);
         AssetMaintenance maintenance = maintenances
                 .findByIdAndCompanyIdAndAssetId(maintenanceId, companyId, assetId)
                 .orElseThrow(() -> new SaasResourceNotFoundException("Manutenção patrimonial"));
@@ -153,6 +153,14 @@ public class AssetMaintenanceService {
         }
 
         return new Values(request.maintenanceDate(), description, amount, odometerKm);
+    }
+
+    private Asset lockedAsset(UUID companyId, UUID assetId) {
+        if (companyId == null || assetId == null) {
+            throw new SaasResourceNotFoundException("Bem patrimonial");
+        }
+        return assets.findLockedByIdAndCompanyId(assetId, companyId)
+                .orElseThrow(() -> new SaasResourceNotFoundException("Bem patrimonial"));
     }
 
     private Asset ownedAsset(UUID companyId, UUID assetId) {
