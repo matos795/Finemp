@@ -80,6 +80,13 @@ test("canonical financial form supports source-owned locked fields without locki
   assert.doesNotMatch(entryDialog, /disabled=\{locked\("entryDate"\)\}/)
 })
 
+test("billing creation refreshes canonical financial data and ignores placeholder rows", () => {
+  assert.match(dialog, /refreshCompanyFinancialData\(queryClient, companyId\)/)
+  assert.match(page, /canCreateFinancialEntry && current && line\.occurrenceId/)
+  assert.match(page, /competence: current\.competence/)
+  assert.match(page, /competence=\{financialEntrySelection\.competence\}/)
+})
+
 test("billing-created financial entry is always open in the UI flow", () => {
   assert.match(dialog, /paid: false/)
   assert.match(dialog, /paymentDate: ""/)
