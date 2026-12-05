@@ -230,7 +230,7 @@ class AssetMaintenanceHttpIntegrationTest {
                 json(expectedAssetVersion),
                 date,
                 description,
-                amount == null ? "null" : """ + amount + """,
+                amount == null ? "null" : "\"" + amount + "\"",
                 json(odometerKm),
                 markAssetInMaintenance);
     }
