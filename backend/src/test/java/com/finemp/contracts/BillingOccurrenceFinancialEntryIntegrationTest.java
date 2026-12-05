@@ -1,6 +1,7 @@
 package com.finemp.contracts;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -70,7 +71,7 @@ class BillingOccurrenceFinancialEntryIntegrationTest {
                 company,
                 new BusinessPartnerProfile(
                         PartnerPersonType.LEGAL_ENTITY,
-                        "12ABC34501DE35",
+                        "12345678000195",
                         "Cliente Sintético Billing Link",
                         "",
                         PartnerRole.BOTH,
@@ -187,6 +188,18 @@ class BillingOccurrenceFinancialEntryIntegrationTest {
         assertThat(facts.get("due_date")).isEqualTo("2026-07-10");
         assertThat(facts.get("payment_date")).isNull();
         assertThat(facts.get("business_partner_id")).isEqualTo(client.getId());
+
+        assertThatThrownBy(() -> jdbc.update(
+                "UPDATE financial_entries SET nominal_amount=999.99 WHERE company_id=? AND id=?",
+                company.getId(),
+                entryId))
+                .hasMessageContaining("fatos comerciais");
+
+        assertThat(jdbc.queryForObject(
+                "SELECT nominal_amount::text FROM financial_entries WHERE company_id=? AND id=?",
+                String.class,
+                company.getId(),
+                entryId)).isEqualTo("100.01");
 
         mvc.perform(post(
                         "/api/companies/{companyId}/contracts/billing-occurrences/{occurrenceId}/financial-entry",
