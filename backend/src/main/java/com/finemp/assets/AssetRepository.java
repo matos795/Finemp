@@ -8,6 +8,12 @@ import org.springframework.data.repository.query.Param;
 public interface AssetRepository extends JpaRepository<Asset, UUID> {
 
     Optional<Asset> findByIdAndCompanyId(UUID id, UUID companyId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select asset from Asset asset where asset.id=:id and asset.company.id=:companyId")
+    Optional<Asset> findLockedByIdAndCompanyId(
+            @Param("id") UUID id,
+            @Param("companyId") UUID companyId);
     boolean existsByCompanyIdAndBusinessPartnerId(UUID companyId, UUID businessPartnerId);
     boolean existsByCompanyIdAndResultCenterId(UUID companyId, UUID resultCenterId);
 
