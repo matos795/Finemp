@@ -12,6 +12,11 @@ import type {
     AssetImportPreview,
     AssetImportRow,
 } from "../types/asset-import.types.ts"
+import type {
+    AssetMaintenancePage,
+    AssetMaintenanceRequest,
+    AssetMaintenance,
+} from "../types/asset-maintenance.types.ts"
 
 export const ASSETS_PAGE_SIZE = 50
 
@@ -127,4 +132,50 @@ export function applyAssetImport(
         method: "POST",
         body: JSON.stringify({ rows }),
     })
+}
+
+
+export function listAssetMaintenances(
+    companyId: string,
+    assetId: string,
+    page = 0,
+    signal?: AbortSignal,
+): Promise<AssetMaintenancePage> {
+    const params = new URLSearchParams({
+        page: String(page),
+        size: "50",
+    })
+    return apiRequest<AssetMaintenancePage>(
+        `${assetsPath(companyId)}/${encodeURIComponent(assetId)}/maintenances?${params}`,
+        { signal, cache: "no-store" },
+    )
+}
+
+export function createAssetMaintenance(
+    companyId: string,
+    assetId: string,
+    request: AssetMaintenanceRequest,
+): Promise<AssetMaintenance> {
+    return apiRequest<AssetMaintenance>(
+        `${assetsPath(companyId)}/${encodeURIComponent(assetId)}/maintenances`,
+        {
+            method: "POST",
+            body: JSON.stringify(request),
+        },
+    )
+}
+
+export function updateAssetMaintenance(
+    companyId: string,
+    assetId: string,
+    maintenanceId: string,
+    request: AssetMaintenanceRequest,
+): Promise<AssetMaintenance> {
+    return apiRequest<AssetMaintenance>(
+        `${assetsPath(companyId)}/${encodeURIComponent(assetId)}/maintenances/${encodeURIComponent(maintenanceId)}`,
+        {
+            method: "PUT",
+            body: JSON.stringify(request),
+        },
+    )
 }
