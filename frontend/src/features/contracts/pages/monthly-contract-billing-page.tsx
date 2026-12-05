@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ConfirmDialog } from "../../../components/finemp/confirm-dialog"
+import { BillingOccurrenceFinancialEntryDialog } from "../components/billing-occurrence-financial-entry-dialog"
 import { Pager } from "../../../components/finemp/pager"
 import { Panel } from "../../../components/finemp/panel"
 import { QueryError } from "../../../components/finemp/query-error"
@@ -23,6 +24,7 @@ import {
     generationConfirmation,
     generationResultMessage,
 } from "../lib/billing"
+import type { BillingOccurrenceLine } from "../types/contract.types"
 
 const COMPETENCE = /^\d{4}-\d{2}$/
 
@@ -39,11 +41,17 @@ function MonthlyContractBillingCompanyPage() {
     const { selectedCompany, hasPermission } = useCompanyAccess()
     const companyId = selectedCompany?.id
     const canGenerate = Boolean(companyId) && hasPermission("CONTRACT_MANAGE")
+    const canCreateFinancialEntry =
+        Boolean(companyId) &&
+        hasPermission("CONTRACT_MANAGE") &&
+        hasPermission("FINANCIAL_ENTRY_MANAGE")
     const queryClient = useQueryClient()
     const showToast = useToast()
     const [competence, setCompetence] = useState(todayIso().slice(0, 7))
     const [page, setPage] = useCompanyPage(companyId, competence)
     const [confirming, setConfirming] = useState(false)
+    const [financialEntryLine, setFinancialEntryLine] =
+        useState<BillingOccurrenceLine | null>(null)
 
     const report = useQuery({
         queryKey: ["billing-occurrences", companyId, competence, page] as const,
@@ -190,6 +198,7 @@ function MonthlyContractBillingCompanyPage() {
                                         <th>Vencimento</th>
                                         <th className="n">Valor</th>
                                         <th>Situação</th>
+                                        <th>Financeiro</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -209,6 +218,23 @@ function MonthlyContractBillingCompanyPage() {
                                                 <span className={`badge ${line.status === "GENERATED" ? "b-ok" : "b-gold"}`}>
                                                     {billingStatusLabel[line.status]}
                                                 </span>
+                                            </td>
+                                            <td>
+                                                {line.status !== "GENERATED" ? (
+                                                    <span className="mut">—</span>
+                                                ) : line.financialEntryLinked ? (
+                                                    <span className="badge b-ok">Lançamento criado</span>
+                                                ) : canCreateFinancialEntry && line.occurrenceId ? (
+                                                    <button
+                                                        type="button"
+                                                        className="btn sec sm"
+                                                        onClick={() => setFinancialEntryLine(line)}
+                                                    >
+                                                        Criar lançamento
+                                                    </button>
+                                                ) : (
+                                                    <span className="badge b-gold">Não criado</span>
+                                                )}
                                             </td>
                                         </tr>
                                     ))}
@@ -243,6 +269,15 @@ function MonthlyContractBillingCompanyPage() {
                     busy={generate.isPending}
                     onConfirm={() => generate.mutate(current.competence)}
                     onCancel={() => setConfirming(false)}
+                />
+            ) : null}
+
+            {financialEntryLine && companyId ? (
+                <BillingOccurrenceFinancialEntryDialog
+                    companyId={companyId}
+                    competence={competence}
+                    line={financialEntryLine}
+                    onClose={() => setFinancialEntryLine(null)}
                 />
             ) : null}
         </>
