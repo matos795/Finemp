@@ -32,6 +32,7 @@ public class AssetService {
 
     private final AssetRepository assets;
     private final AssetDisposalRepository disposals;
+    private final AssetMaintenanceRepository maintenances;
     private final CompanyRepository companies;
     private final BusinessPartnerRepository partners;
     private final ResultCenterRepository centers;
@@ -42,6 +43,7 @@ public class AssetService {
     public AssetService(
             AssetRepository assets,
             AssetDisposalRepository disposals,
+            AssetMaintenanceRepository maintenances,
             CompanyRepository companies,
             BusinessPartnerRepository partners,
             ResultCenterRepository centers,
@@ -50,6 +52,7 @@ public class AssetService {
             Clock clock) {
         this.assets = assets;
         this.disposals = disposals;
+        this.maintenances = maintenances;
         this.companies = companies;
         this.partners = partners;
         this.centers = centers;
@@ -143,7 +146,7 @@ public class AssetService {
             throw invalid();
         }
 
-        Asset asset = owned(companyId, assetId);
+        Asset asset = lockedAsset(companyId, assetId);
         if (asset.getVersion() != request.expectedVersion()) {
             throw new AssetConflictException(AssetConflictException.Reason.STALE_VERSION);
         }
@@ -153,6 +156,12 @@ public class AssetService {
 
         AssetValues values = values(companyId, request);
         checkTag(companyId, values.assetTag(), assetId);
+        if (values.acquisitionDate().isAfter(asset.getAcquisitionDate())
+                && maintenances.existsByCompanyIdAndAssetIdAndMaintenanceDateBefore(
+                        companyId, assetId, values.acquisitionDate())) {
+            throw new AssetConflictException(
+                    AssetConflictException.Reason.MAINTENANCE_BEFORE_ACQUISITION);
+        }
 
         asset.replace(values);
         assets.flush();
@@ -243,6 +252,11 @@ public class AssetService {
         asset.markReturnedToUse();
         assets.flush();
         return AssetResponse.from(asset, null, LocalDate.now(clock));
+    }
+
+    private Asset lockedAsset(UUID companyId, UUID assetId) {
+        return assets.findLockedByIdAndCompanyId(assetId, companyId)
+                .orElseThrow(() -> new SaasResourceNotFoundException("Bem patrimonial"));
     }
 
     private Map<UUID, AssetDisposal> activeDisposals(UUID companyId, List<UUID> assetIds) {

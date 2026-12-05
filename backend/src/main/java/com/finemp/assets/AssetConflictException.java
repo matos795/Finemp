@@ -5,7 +5,8 @@ public class AssetConflictException extends RuntimeException {
         STALE_VERSION,
         DUPLICATE_TAG,
         ALREADY_DISPOSED,
-        NOT_DISPOSED
+        NOT_DISPOSED,
+        MAINTENANCE_BEFORE_ACQUISITION
     }
 
     private final Reason reason;

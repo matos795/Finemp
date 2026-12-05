@@ -175,6 +175,14 @@ public class Asset {
         this.status = AssetStatus.IN_USE;
     }
 
+    /** Manutenção operacional (#894): não cria despesa, apenas muda a situação do bem. */
+    void markInMaintenance() {
+        if (status == AssetStatus.DISPOSED) {
+            throw new IllegalStateException("Bem baixado não pode entrar em manutenção.");
+        }
+        this.status = AssetStatus.MAINTENANCE;
+    }
+
     AssetDepreciationCalculator.Input depreciationInput() {
         return depreciationInput(null);
     }

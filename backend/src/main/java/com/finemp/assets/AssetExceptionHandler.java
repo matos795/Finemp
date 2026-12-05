@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-@RestControllerAdvice(assignableTypes = AssetController.class)
+@RestControllerAdvice(assignableTypes = {AssetController.class, AssetMaintenanceController.class})
 public class AssetExceptionHandler {
 
     @ExceptionHandler({
@@ -58,6 +58,7 @@ public class AssetExceptionHandler {
                     case DUPLICATE_TAG -> "ASSET_DUPLICATE_TAG";
                     case ALREADY_DISPOSED -> "ASSET_ALREADY_DISPOSED";
                     case NOT_DISPOSED -> "ASSET_NOT_DISPOSED";
+                    case MAINTENANCE_BEFORE_ACQUISITION -> "ASSET_MAINTENANCE_DATE_CONFLICT";
                 });
     }
 

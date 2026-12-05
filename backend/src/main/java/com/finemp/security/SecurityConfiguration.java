@@ -298,6 +298,8 @@ public class SecurityConfiguration {
                                                                 "/api/companies/{companyId}/assets/import/preview",
                                                                 "/api/companies/{companyId}/assets/import/apply",
                                                                 "/api/companies/{companyId}/assets/{assetId}",
+                                                                "/api/companies/{companyId}/assets/{assetId}/maintenances",
+                                                                "/api/companies/{companyId}/assets/{assetId}/maintenances/{maintenanceId}",
                                                                 "/api/companies/{companyId}/assets/{assetId}/disposal",
                                                                 "/api/companies/{companyId}/assets/{assetId}/disposal/reversal")
                                                 .authenticated()
