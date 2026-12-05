@@ -46,6 +46,17 @@ export function listAssets(
     )
 }
 
+export function getAsset(
+    companyId: string,
+    assetId: string,
+    signal?: AbortSignal,
+): Promise<Asset> {
+    return apiRequest<Asset>(
+        `${assetsPath(companyId)}/${encodeURIComponent(assetId)}`,
+        { signal, cache: "no-store" },
+    )
+}
+
 export function getAssetSummary(
     companyId: string,
     signal?: AbortSignal,
