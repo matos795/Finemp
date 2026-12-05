@@ -46,9 +46,9 @@ BEGIN
         IF NEW.direction::text IS DISTINCT FROM occurrence.direction
             OR NEW.description IS DISTINCT FROM occurrence.description
             OR NEW.nominal_amount IS DISTINCT FROM occurrence.amount
-            OR NEW.competence IS DISTINCT FROM occurrence.competence
+            OR NEW.competence IS DISTINCT FROM to_char(occurrence.competence, 'YYYY-MM')
             OR NEW.due_date IS DISTINCT FROM occurrence.due_date
-            OR NEW.business_partner_id IS DISTINCT FROM (
+            OR NEW.partner_id IS DISTINCT FROM (
                 SELECT business_partner_id
                   FROM contracts
                  WHERE id = occurrence.contract_id
@@ -64,7 +64,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_billing_linked_entry_keep_occurrence_facts
-    BEFORE UPDATE OF direction, description, nominal_amount, competence, due_date, business_partner_id
+    BEFORE UPDATE OF direction, description, nominal_amount, competence, due_date, partner_id
     ON financial_entries
     FOR EACH ROW
     EXECUTE FUNCTION billing_linked_entry_must_keep_occurrence_facts();
