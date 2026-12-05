@@ -9,6 +9,7 @@ import {
     type FinancialEntryForm,
 } from "../../financial-entries/lib/financial-entry-form"
 import type { FinancialEntryCommandValues } from "../../financial-entries/types/financial-entry.types"
+import { refreshCompanyFinancialData } from "../../financial-entries/lib/financial-entry-refresh"
 import { createBillingOccurrenceFinancialEntry } from "../api/contracts-api"
 import type { BillingOccurrenceLine } from "../types/contract.types"
 
@@ -134,9 +135,7 @@ export function BillingOccurrenceFinancialEntryDialog({
                         queryClient.invalidateQueries({
                             queryKey: ["billing-occurrences", companyId],
                         }),
-                        queryClient.invalidateQueries({
-                            queryKey: ["financial-entries", companyId],
-                        }),
+                        refreshCompanyFinancialData(queryClient, companyId),
                     ])
                 },
                 pending: create.isPending,
