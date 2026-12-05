@@ -17,6 +17,7 @@ import { listAllResultCenters } from "../../result-centers/api/result-center-api
 import {
     createAsset,
     disposeAsset,
+    getAsset,
     getAssetSummary,
     listAssets,
     reverseAssetDisposal,
@@ -410,16 +411,8 @@ function AssetsCompanyPage() {
                     canManage={canManage}
                     onChanged={async () => {
                         await refreshAssets()
-                        const refreshed = await queryClient.fetchQuery({
-                            queryKey: ["asset", companyId, maintenanceAsset.id],
-                            queryFn: () => listAssets(
-                                companyId,
-                                { search: maintenanceAsset.assetTag ?? maintenanceAsset.description, status: "", category: "" },
-                                0,
-                            ),
-                        })
-                        const current = refreshed.items.find((item) => item.id === maintenanceAsset.id)
-                        if (current) setMaintenanceAsset(current)
+                        const current = await getAsset(companyId, maintenanceAsset.id)
+                        setMaintenanceAsset(current)
                     }}
                     onClose={() => setMaintenanceAsset(null)}
                 />
