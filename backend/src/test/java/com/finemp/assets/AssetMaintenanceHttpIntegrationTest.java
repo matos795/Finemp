@@ -165,6 +165,50 @@ class AssetMaintenanceHttpIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ASSET_STALE_VERSION"));
     }
 
+    @Test
+    void historicalOdometerRemainsEditableAfterAssetCategoryChanges() throws Exception {
+        var manager = actor("maintenance-category-change@example.invalid");
+        var company = company("Synthetic Maintenance Category", "50505050000611");
+        grant(manager, company, CompanyPermission.ASSET_MANAGE);
+
+        UUID assetId = createAsset(manager, company, "MAINT-CAT", "VEHICLE");
+
+        mvc.perform(post("/api/companies/{companyId}/assets/{assetId}/maintenances",
+                        company.getId(), assetId)
+                        .with(user(new UserAccountPrincipal(manager))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request(null, null, "2026-02-01",
+                                "Revisão com km", "90.00", 1500, false)))
+                .andExpect(status().isCreated());
+
+        long currentAssetVersion = assetVersion(assetId);
+        mvc.perform(put("/api/companies/{companyId}/assets/{assetId}",
+                        company.getId(), assetId)
+                        .with(user(new UserAccountPrincipal(manager))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(assetUpdate("MAINT-CAT", "IT", currentAssetVersion)))
+                .andExpect(status().isOk());
+
+        UUID maintenanceId = jdbc.queryForObject(
+                "select id from asset_maintenances where asset_id=?",
+                UUID.class,
+                assetId);
+        long maintenanceVersion = jdbc.queryForObject(
+                "select version from asset_maintenances where id=?",
+                Long.class,
+                maintenanceId);
+
+        mvc.perform(put("/api/companies/{companyId}/assets/{assetId}/maintenances/{maintenanceId}",
+                        company.getId(), assetId, maintenanceId)
+                        .with(user(new UserAccountPrincipal(manager))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request(maintenanceVersion, null, "2026-02-01",
+                                "Descrição corrigida", "90.00", 1500, false)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Descrição corrigida"))
+                .andExpect(jsonPath("$.odometerKm").value(1500));
+    }
+
     private UUID createAsset(
             UserAccount actor,
             Company company,
@@ -233,6 +277,24 @@ class AssetMaintenanceHttpIntegrationTest {
                 amount == null ? "null" : "\"" + amount + "\"",
                 json(odometerKm),
                 markAssetInMaintenance);
+    }
+
+    private static String assetUpdate(String tag, String category, long expectedVersion) {
+        return """
+                {
+                  "assetTag":"%s",
+                  "description":"Bem para manutenção",
+                  "category":"%s",
+                  "acquisitionDate":"2026-01-10",
+                  "acquisitionValue":"1200.00",
+                  "quantity":1,
+                  "usefulLifeMonths":12,
+                  "residualPercent":"0.00",
+                  "depreciable":true,
+                  "status":"IN_USE",
+                  "expectedVersion":%d
+                }
+                """.formatted(tag, category, expectedVersion);
     }
 
     private static String asset(String tag, String category) {
