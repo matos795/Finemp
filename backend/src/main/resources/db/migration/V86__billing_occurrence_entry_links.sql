@@ -42,18 +42,6 @@ BEGIN
      WHERE link.company_id = NEW.company_id
        AND link.financial_entry_id = NEW.id;
 
-    IF FOUND AND (
-           NEW.direction::text IS DISTINCT FROM occurrence.direction
-        OR NEW.description IS DISTINCT FROM occurrence.description
-        OR NEW.nominal_amount IS DISTINCT FROM occurrence.amount
-        OR NEW.competence IS DISTINCT FROM occurrence.competence
-        OR NEW.due_date IS DISTINCT FROM occurrence.due_date
-        OR NEW.business_partner_id IS DISTINCT FROM occurrence.contract_id
-    ) THEN
-        -- partner is checked separately below via the contract because occurrence stores contract_id.
-        NULL;
-    END IF;
-
     IF FOUND THEN
         IF NEW.direction::text IS DISTINCT FROM occurrence.direction
             OR NEW.description IS DISTINCT FROM occurrence.description
