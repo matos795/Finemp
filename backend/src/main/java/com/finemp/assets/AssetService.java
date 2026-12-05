@@ -146,7 +146,7 @@ public class AssetService {
             throw invalid();
         }
 
-        Asset asset = owned(companyId, assetId);
+        Asset asset = lockedAsset(companyId, assetId);
         if (asset.getVersion() != request.expectedVersion()) {
             throw new AssetConflictException(AssetConflictException.Reason.STALE_VERSION);
         }
@@ -252,6 +252,11 @@ public class AssetService {
         asset.markReturnedToUse();
         assets.flush();
         return AssetResponse.from(asset, null, LocalDate.now(clock));
+    }
+
+    private Asset lockedAsset(UUID companyId, UUID assetId) {
+        return assets.findLockedByIdAndCompanyId(assetId, companyId)
+                .orElseThrow(() -> new SaasResourceNotFoundException("Bem patrimonial"));
     }
 
     private Map<UUID, AssetDisposal> activeDisposals(UUID companyId, List<UUID> assetIds) {
