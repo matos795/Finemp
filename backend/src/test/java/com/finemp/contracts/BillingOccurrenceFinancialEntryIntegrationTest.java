@@ -174,7 +174,7 @@ class BillingOccurrenceFinancialEntryIntegrationTest {
                        competence::text AS competence,
                        due_date::text AS due_date,
                        payment_date,
-                       business_partner_id
+                       partner_id
                   FROM financial_entries
                  WHERE company_id=? AND id=?
                 """, company.getId(), entryId);
@@ -184,10 +184,10 @@ class BillingOccurrenceFinancialEntryIntegrationTest {
         assertThat(facts.get("amount")).isEqualTo("100.01");
         assertThat(facts.get("document_date")).isEqualTo("2026-07-02");
         assertThat(facts.get("entry_date")).isEqualTo("2026-07-03");
-        assertThat(facts.get("competence")).isEqualTo("2026-07-01");
+        assertThat(facts.get("competence")).isEqualTo("2026-07");
         assertThat(facts.get("due_date")).isEqualTo("2026-07-10");
         assertThat(facts.get("payment_date")).isNull();
-        assertThat(facts.get("business_partner_id")).isEqualTo(client.getId());
+        assertThat(facts.get("partner_id")).isEqualTo(client.getId());
 
         assertThatThrownBy(() -> jdbc.update(
                 "UPDATE financial_entries SET nominal_amount=999.99 WHERE company_id=? AND id=?",
