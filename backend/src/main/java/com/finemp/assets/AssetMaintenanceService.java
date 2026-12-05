@@ -66,7 +66,7 @@ public class AssetMaintenanceService {
             AssetMaintenanceRequest request) {
         requireManage(actor, companyId);
         Asset asset = ownedAsset(companyId, assetId);
-        Values values = values(asset, request, false);
+        Values values = values(asset, request, false, null);
 
         if (Boolean.TRUE.equals(request.markAssetInMaintenance())) {
             if (asset.getStatus() == AssetStatus.DISPOSED
@@ -99,11 +99,10 @@ public class AssetMaintenanceService {
             AssetMaintenanceRequest request) {
         requireManage(actor, companyId);
         Asset asset = ownedAsset(companyId, assetId);
-        Values values = values(asset, request, true);
-
         AssetMaintenance maintenance = maintenances
                 .findByIdAndCompanyIdAndAssetId(maintenanceId, companyId, assetId)
                 .orElseThrow(() -> new SaasResourceNotFoundException("Manutenção patrimonial"));
+        Values values = values(asset, request, true, maintenance.getOdometerKm());
 
         if (maintenance.getVersion() != request.expectedVersion()) {
             throw new AssetConflictException(AssetConflictException.Reason.STALE_VERSION);
@@ -120,7 +119,11 @@ public class AssetMaintenanceService {
         return AssetMaintenanceResponse.from(maintenance);
     }
 
-    private Values values(Asset asset, AssetMaintenanceRequest request, boolean update) {
+    private Values values(
+            Asset asset,
+            AssetMaintenanceRequest request,
+            boolean update,
+            Integer existingOdometerKm) {
         if (request == null
                 || request.maintenanceDate() == null
                 || update && (request.expectedVersion() == null || request.expectedVersion() < 0)
@@ -136,7 +139,12 @@ public class AssetMaintenanceService {
 
         BigDecimal amount = optionalMoney(request.amount());
         Integer odometerKm = request.odometerKm();
-        if (odometerKm != null && (odometerKm < 0 || asset.getCategory() != AssetCategory.VEHICLE)) {
+        if (odometerKm != null && odometerKm < 0) {
+            throw invalid();
+        }
+        if (odometerKm != null
+                && asset.getCategory() != AssetCategory.VEHICLE
+                && (!update || !java.util.Objects.equals(existingOdometerKm, odometerKm))) {
             throw invalid();
         }
 
