@@ -48,6 +48,7 @@ interface FinancialEntryDialogProps {
     fixedSource?: boolean
     /** Campos pertencentes a uma origem externa e que não podem ser alterados aqui. */
     lockedFields?: readonly (keyof FinancialEntryForm)[]
+    partnerLabelOverride?: string
     titleOverride?: string
     createOverride?: {
         submit: (values: FinancialEntryCommandValues) => Promise<unknown>
@@ -74,6 +75,7 @@ export function FinancialEntryDialog({
     initialForm,
     fixedSource = false,
     lockedFields = [],
+    partnerLabelOverride,
     titleOverride,
     createOverride,
 }: FinancialEntryDialogProps) {
@@ -98,13 +100,17 @@ export function FinancialEntryDialog({
     const [repeatMonths, setRepeatMonths] = useState("12")
     const [repeatError, setRepeatError] = useState("")
 
-    const partners = useEntryPartners(companyId, form.direction, true)
+    const locked = (field: keyof FinancialEntryForm) => lockedFields.includes(field)
+    const partners = useEntryPartners(
+        companyId,
+        form.direction,
+        !locked("partnerId"),
+    )
     const settings = useResultCenterSettings(companyId, !editing)
     const save = useSaveFinancialEntry(companyId)
 
     const isIncome = form.direction === "INCOME"
     const busy = createOverride?.pending ?? save.isPending
-    const locked = (field: keyof FinancialEntryForm) => lockedFields.includes(field)
 
     function clearErrors(fields: (keyof FinancialEntryForm)[]) {
         setErrors((current) => {
@@ -249,7 +255,11 @@ export function FinancialEntryDialog({
                         onChange={(event) => update({ partnerId: event.target.value })}
                     >
                         <option value="">Sem {isIncome ? "cliente" : "fornecedor"}</option>
-                        {currentPartnerMissing && entry ? (
+                        {locked("partnerId") && form.partnerId ? (
+                            <option value={form.partnerId}>
+                                {partnerLabelOverride ?? entry?.labels.partnerName ?? "Parceiro da origem"}
+                            </option>
+                        ) : currentPartnerMissing && entry ? (
                             <option value={form.partnerId}>
                                 {entry.labels.partnerName ?? "Cadastro atual"}
                             </option>
@@ -264,9 +274,11 @@ export function FinancialEntryDialog({
                         ))}
                     </select>
                     <div className="accinfo mut">
-                        {partners.isError
-                            ? "Seu acesso não inclui clientes e fornecedores desta empresa; o lançamento pode ser salvo sem eles."
-                            : "Opcional."}
+                        {locked("partnerId")
+                            ? "Definido pela origem do lançamento."
+                            : partners.isError
+                                ? "Seu acesso não inclui clientes e fornecedores desta empresa; o lançamento pode ser salvo sem eles."
+                                : "Opcional."}
                     </div>
                 </div>
 
