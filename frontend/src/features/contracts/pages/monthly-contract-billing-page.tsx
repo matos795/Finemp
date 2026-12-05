@@ -50,8 +50,8 @@ function MonthlyContractBillingCompanyPage() {
     const [competence, setCompetence] = useState(todayIso().slice(0, 7))
     const [page, setPage] = useCompanyPage(companyId, competence)
     const [confirming, setConfirming] = useState(false)
-    const [financialEntryLine, setFinancialEntryLine] =
-        useState<BillingOccurrenceLine | null>(null)
+    const [financialEntrySelection, setFinancialEntrySelection] =
+        useState<{ line: BillingOccurrenceLine; competence: string } | null>(null)
 
     const report = useQuery({
         queryKey: ["billing-occurrences", companyId, competence, page] as const,
@@ -224,11 +224,16 @@ function MonthlyContractBillingCompanyPage() {
                                                     <span className="mut">—</span>
                                                 ) : line.financialEntryLinked ? (
                                                     <span className="badge b-ok">Lançamento criado</span>
-                                                ) : canCreateFinancialEntry && line.occurrenceId ? (
+                                                ) : canCreateFinancialEntry && current && line.occurrenceId ? (
                                                     <button
                                                         type="button"
                                                         className="btn sec sm"
-                                                        onClick={() => setFinancialEntryLine(line)}
+                                                        onClick={() =>
+                                                            setFinancialEntrySelection({
+                                                                line,
+                                                                competence: current.competence,
+                                                            })
+                                                        }
                                                     >
                                                         Criar lançamento
                                                     </button>
@@ -272,12 +277,12 @@ function MonthlyContractBillingCompanyPage() {
                 />
             ) : null}
 
-            {financialEntryLine && companyId ? (
+            {financialEntrySelection && companyId ? (
                 <BillingOccurrenceFinancialEntryDialog
                     companyId={companyId}
-                    competence={competence}
-                    line={financialEntryLine}
-                    onClose={() => setFinancialEntryLine(null)}
+                    competence={financialEntrySelection.competence}
+                    line={financialEntrySelection.line}
+                    onClose={() => setFinancialEntrySelection(null)}
                 />
             ) : null}
         </>
