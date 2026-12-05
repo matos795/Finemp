@@ -60,8 +60,8 @@ class BillingOccurrenceFinancialEntryIntegrationTest {
         company = companies.saveAndFlush(new Company(
                 "Synthetic Billing Link Company",
                 "70707070000170"));
-        manager = user("manager");
-        contractOnly = user("contract-only");
+        manager = account("manager");
+        contractOnly = account("contract-only");
         grant(manager, Set.of(
                 CompanyPermission.CONTRACT_MANAGE,
                 CompanyPermission.FINANCIAL_ENTRY_MANAGE));
@@ -145,7 +145,7 @@ class BillingOccurrenceFinancialEntryIntegrationTest {
     void generatedOccurrenceCreatesOneOpenEntryFromFrozenCommercialFacts() throws Exception {
         UUID occurrenceId = occurrenceId();
 
-        String first = mvc.perform(post(
+        mvc.perform(post(
                         "/api/companies/{companyId}/contracts/billing-occurrences/{occurrenceId}/financial-entry",
                         company.getId(), occurrenceId)
                         .with(user(new UserAccountPrincipal(manager))).with(csrf())
@@ -159,13 +159,13 @@ class BillingOccurrenceFinancialEntryIntegrationTest {
                                         "businessPartnerId":"00000000-0000-0000-0000-000000000001"
                                         }""")))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.occurrenceId").value(occurrenceId.toString()))
-                .andReturn().getResponse().getContentAsString();
+                .andExpect(jsonPath("$.occurrenceId").value(occurrenceId.toString()));
 
-        UUID entryId = UUID.fromString(
-                new com.fasterxml.jackson.databind.ObjectMapper()
-                        .readTree(first)
-                        .get("financialEntryId").asText());
+        UUID entryId = jdbc.queryForObject(
+                "SELECT financial_entry_id FROM billing_occurrence_entry_links WHERE company_id=? AND billing_occurrence_id=?",
+                UUID.class,
+                company.getId(),
+                occurrenceId);
 
         var facts = jdbc.queryForMap("""
                 SELECT direction, description, nominal_amount::text AS amount,
@@ -290,7 +290,7 @@ class BillingOccurrenceFinancialEntryIntegrationTest {
                 """.formatted(documentDate, entryDate, bankId, categoryId);
     }
 
-    private UserAccount user(String suffix) {
+    private UserAccount account(String suffix) {
         return users.saveAndFlush(new UserAccount(
                 "Synthetic Billing Link " + suffix,
                 UUID.randomUUID() + "@example.invalid",
