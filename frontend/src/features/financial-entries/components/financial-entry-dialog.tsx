@@ -46,6 +46,8 @@ interface FinancialEntryDialogProps {
     onClose: () => void
     initialForm?: FinancialEntryForm
     fixedSource?: boolean
+    /** Campos pertencentes a uma origem externa e que não podem ser alterados aqui. */
+    lockedFields?: readonly (keyof FinancialEntryForm)[]
     titleOverride?: string
     createOverride?: {
         submit: (values: FinancialEntryCommandValues) => Promise<unknown>
@@ -71,6 +73,7 @@ export function FinancialEntryDialog({
     onClose,
     initialForm,
     fixedSource = false,
+    lockedFields = [],
     titleOverride,
     createOverride,
 }: FinancialEntryDialogProps) {
@@ -101,6 +104,7 @@ export function FinancialEntryDialog({
 
     const isIncome = form.direction === "INCOME"
     const busy = createOverride?.pending ?? save.isPending
+    const locked = (field: keyof FinancialEntryForm) => lockedFields.includes(field)
 
     function clearErrors(fields: (keyof FinancialEntryForm)[]) {
         setErrors((current) => {
@@ -116,7 +120,7 @@ export function FinancialEntryDialog({
     }
 
     function changeDirection(next: FinancialDirection) {
-        if (editing || fixedSource || next === form.direction) {
+        if (editing || fixedSource || locked("direction") || next === form.direction) {
             return
         }
 
@@ -220,7 +224,7 @@ export function FinancialEntryDialog({
                 <button
                     type="button"
                     className={isIncome ? "e on" : "e"}
-                    disabled={editing || fixedSource}
+                    disabled={editing || fixedSource || locked("direction")}
                     onClick={() => changeDirection("INCOME")}
                 >
                     Entrada
@@ -228,7 +232,7 @@ export function FinancialEntryDialog({
                 <button
                     type="button"
                     className={isIncome ? "s" : "s on"}
-                    disabled={editing || fixedSource}
+                    disabled={editing || fixedSource || locked("direction")}
                     onClick={() => changeDirection("EXPENSE")}
                 >
                     Saída
@@ -241,6 +245,7 @@ export function FinancialEntryDialog({
                     <select
                         id="lParc"
                         value={form.partnerId}
+                        disabled={locked("partnerId")}
                         onChange={(event) => update({ partnerId: event.target.value })}
                     >
                         <option value="">Sem {isIncome ? "cliente" : "fornecedor"}</option>
@@ -273,6 +278,7 @@ export function FinancialEntryDialog({
                         maxLength={255}
                         placeholder="Ex.: Venda NF 1234, Aluguel de março"
                         value={form.description}
+                        disabled={locked("description")}
                         onChange={(event) => update({ description: event.target.value })}
                     />
                     {fieldError("description")}
@@ -286,7 +292,7 @@ export function FinancialEntryDialog({
                         inputMode="decimal"
                         placeholder="1.234,56"
                         value={form.amount}
-                        disabled={fixedSource}
+                        disabled={fixedSource || locked("amount")}
                         onChange={(event) => update({ amount: event.target.value })}
                     />
                     {fieldError("amount")}
@@ -328,6 +334,7 @@ export function FinancialEntryDialog({
                     <select
                         id="lCV"
                         value={form.costBehaviorOverride}
+                        disabled={locked("costBehaviorOverride")}
                         onChange={(event) =>
                             update({ costBehaviorOverride: event.target.value as FinancialEntryForm["costBehaviorOverride"] })
                         }
@@ -359,6 +366,7 @@ export function FinancialEntryDialog({
                         type="date"
                         id="lVenc"
                         value={form.dueDate}
+                        disabled={locked("dueDate")}
                         onChange={(event) => update({ dueDate: event.target.value })}
                     />
                     {fieldError("dueDate")}
@@ -370,6 +378,7 @@ export function FinancialEntryDialog({
                         type="month"
                         id="lComp"
                         value={form.competence}
+                        disabled={locked("competence")}
                         onChange={(event) => update({ competence: event.target.value, competenceEdited: true })}
                     />
                     {fieldError("competence")}
@@ -442,7 +451,7 @@ export function FinancialEntryDialog({
                                 <input
                                     type="checkbox"
                                     checked={form.paid}
-                                    disabled={fixedSource}
+                                    disabled={fixedSource || locked("paid")}
                                     onChange={(event) => update({ paid: event.target.checked })}
                                 />{" "}
                                 {isIncome ? "Já foi recebido" : "Já foi pago"}
