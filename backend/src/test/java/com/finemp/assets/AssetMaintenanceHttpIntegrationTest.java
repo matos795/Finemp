@@ -166,6 +166,38 @@ class AssetMaintenanceHttpIntegrationTest {
     }
 
     @Test
+    void assetAcquisitionCannotMovePastExistingMaintenance() throws Exception {
+        var manager = actor("maintenance-acquisition-guard@example.invalid");
+        var company = company("Synthetic Maintenance Acquisition", "50505050000700");
+        grant(manager, company, CompanyPermission.ASSET_MANAGE);
+
+        UUID assetId = createAsset(manager, company, "MAINT-DATE-GUARD", "VEHICLE");
+
+        mvc.perform(post("/api/companies/{companyId}/assets/{assetId}/maintenances",
+                        company.getId(), assetId)
+                        .with(user(new UserAccountPrincipal(manager))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request(null, null, "2026-02-01",
+                                "Revisão histórica", "80.00", 1400, false)))
+                .andExpect(status().isCreated());
+
+        long assetVersion = assetVersion(assetId);
+        mvc.perform(put("/api/companies/{companyId}/assets/{assetId}",
+                        company.getId(), assetId)
+                        .with(user(new UserAccountPrincipal(manager))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(assetUpdateWithAcquisition(
+                                "MAINT-DATE-GUARD", "VEHICLE", "2026-03-01", assetVersion)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ASSET_MAINTENANCE_DATE_CONFLICT"));
+
+        assertThat(jdbc.queryForObject(
+                "select acquisition_date::text from assets where id=?",
+                String.class,
+                assetId)).isEqualTo("2026-01-10");
+    }
+
+    @Test
     void historicalOdometerRemainsEditableAfterAssetCategoryChanges() throws Exception {
         var manager = actor("maintenance-category-change@example.invalid");
         var company = company("Synthetic Maintenance Category", "50505050000611");
@@ -277,6 +309,28 @@ class AssetMaintenanceHttpIntegrationTest {
                 amount == null ? "null" : "\"" + amount + "\"",
                 json(odometerKm),
                 markAssetInMaintenance);
+    }
+
+    private static String assetUpdateWithAcquisition(
+            String tag,
+            String category,
+            String acquisitionDate,
+            long expectedVersion) {
+        return """
+                {
+                  "assetTag":"%s",
+                  "description":"Bem para manutenção",
+                  "category":"%s",
+                  "acquisitionDate":"%s",
+                  "acquisitionValue":"1200.00",
+                  "quantity":1,
+                  "usefulLifeMonths":12,
+                  "residualPercent":"0.00",
+                  "depreciable":true,
+                  "status":"IN_USE",
+                  "expectedVersion":%d
+                }
+                """.formatted(tag, category, acquisitionDate, expectedVersion);
     }
 
     private static String assetUpdate(String tag, String category, long expectedVersion) {
