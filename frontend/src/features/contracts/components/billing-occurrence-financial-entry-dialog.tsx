@@ -125,6 +125,7 @@ export function BillingOccurrenceFinancialEntryDialog({
                 "paid",
                 "paymentDate",
             ]}
+            partnerLabelOverride={line.businessPartnerName}
             titleOverride={"Criar lançamento — " + line.businessPartnerName}
             createOverride={{
                 submit: async (values) => {
