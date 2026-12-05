@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Modal } from "../../../components/finemp/modal"
 import { QueryError } from "../../../components/finemp/query-error"
@@ -47,22 +47,24 @@ export function AssetMaintenanceDialog({
         retry: false,
     })
 
-    useEffect(() => {
-        if (!editing) return
-        setMaintenanceDate(editing.maintenanceDate)
-        setDescription(editing.description)
-        setAmount(editing.amount ?? "")
-        setOdometerKm(editing.odometerKm === null ? "" : String(editing.odometerKm))
-        setMarkAssetInMaintenance(false)
-        setError("")
-    }, [editing])
-
     function resetForm() {
         setEditing(null)
         setMaintenanceDate("")
         setDescription("")
         setAmount("")
         setOdometerKm("")
+        setMarkAssetInMaintenance(false)
+        setError("")
+    }
+
+    function startEditing(maintenance: AssetMaintenance) {
+        setEditing(maintenance)
+        setMaintenanceDate(maintenance.maintenanceDate)
+        setDescription(maintenance.description)
+        setAmount(maintenance.amount ?? "")
+        setOdometerKm(
+            maintenance.odometerKm === null ? "" : String(maintenance.odometerKm),
+        )
         setMarkAssetInMaintenance(false)
         setError("")
     }
@@ -124,7 +126,12 @@ export function AssetMaintenanceDialog({
         onError: async (caught) => {
             if (caught instanceof ApiError && caught.status === 409) {
                 await Promise.all([history.refetch(), onChanged()])
-                setError("A manutenção ou o bem foi alterado. Os dados foram atualizados; confira e tente novamente.")
+                if (editing) {
+                    resetForm()
+                    setError("A manutenção foi alterada. Selecione novamente a versão atualizada antes de editar.")
+                } else {
+                    setError("O bem foi alterado. Os dados foram atualizados; confira e tente novamente.")
+                }
                 return
             }
             setError(
@@ -196,7 +203,7 @@ export function AssetMaintenanceDialog({
                                                 type="button"
                                                 className="btn sec sm"
                                                 disabled={save.isPending}
-                                                onClick={() => setEditing(maintenance)}
+                                                onClick={() => startEditing(maintenance)}
                                             >
                                                 Editar
                                             </button>
