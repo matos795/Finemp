@@ -6,6 +6,7 @@ import com.finemp.administration.OrganizationAccessDeniedException;
 import com.finemp.administration.SaasResourceNotFoundException;
 import com.finemp.company.Company;
 import com.finemp.company.CompanyRepository;
+import com.finemp.finance.category.FinancialDirection;
 import com.finemp.finance.entry.*;
 import java.time.Clock;
 import java.time.Instant;
